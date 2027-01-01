@@ -237,6 +237,9 @@ ExtOwnInstParams
 OpArgHigher
 OpArgRecursive
 ActCdot
+ActCdotOrder
+ActCdotBad
+ActCdotOpen
 InstEnabledAtom
 InstEnabledAtomBad
 InstEnabledQuant
@@ -305,6 +308,8 @@ LambdaLet
 LambdaLetBad
 FcnLazyArg
 FcnLazyArgBad
+FcnLazyCall
+FcnLazyCallBad
 FcnLazyEq
 FcnLazyEqBad
 FcnLazyEqOpen
@@ -327,3 +332,4 @@ RecursiveUnfixedMutual
 RecursiveUnfixedFcn
 RecursiveFiniteDomain
 RecursiveUnfixedDomain
+CfgRowsSubst

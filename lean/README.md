@@ -1201,6 +1201,16 @@ has `ENABLED A` mean), and `enabledOk_blind` (a world with no universe and no an
 whose `EnvRep` is raised to the search's depth, `EnvRep.raise`) give it. Each theorem about a world
 the search runs in has it (`BoxOk.enabledOk`, `mkModel_enabledOk`).
 
+`Core.cdot`: `A \cdot B` of actions of the fragment, where the module has no recursive function or operator (`Kinds.flat`,
+`flatOf`): a step from `s` to `u` through some state `t` that `A` allows from `s` and `B` allows to `u`
+(*Specifying Systems* §16.2.3, `law_cdot`). `ref` answers it from the world's search (`cdotBy`): it enumerates the states
+`A` allows from `s` (`Gen.cdotStates`, `genStates`, every variable given a value, else `unknown`) and keeps
+those `B` allows to `u`. `cdot_rep` says that is what `den` has it mean, in every model, `cdotOk_oracle` carries
+it to the world's depth as `enabledOk_oracle` does `ENABLED`'s, and `cdotOk_world` and `allows_cdot` give
+`states_complete` the states `A` allows from `s` and `B` from each of them (`CdotOk`), so enumeration lists each
+state `A \cdot B` allows. `tests/ref/ActCdot`, `ActCdotOrder` pin it, `ActCdotBad` (a recursive operator makes the module not
+flat) what stays `not proved`.
+
 `enabledAt_marked`: `ENABLED A` where an instance `I == INSTANCE N WITH
 x <- e` marks `A`, its twin `T` of the fragment, is *Specifying Systems*'
 `I!(ENABLED A)` (§17.8): some next state, of any values, `T` allows from
@@ -1316,8 +1326,12 @@ or set ref keeps unevaluated (`tests/ref`):
   to a value that is no `Rep`); a function over a set other than `Nat` and `Int`; `\in` of a set kept unevaluated that is a
   definition's or `f[a]`'s (only `\in DOMAIN f`). `=` of a function kept unevaluated and a value written out, as a tuple
   (`FragPartLazy` OutsideApart), is read since `operand?` takes depth `2` too (`LRep.eq_any` does not care of the depth). The
-  same-expression `=` is limited to a function literal (`fcnLit`): it would also prove `FragPart` OutsideMember
-  (`<<[i \in Nat |-> i]>> = <<[i \in Nat |-> i]>>`), a row this unit does not cover, which stays `not proved`. The violated half
+  same-expression `=` is read of a function literal, a tuple or a record (`fcnLit`: ref answers `e = e` of any expression written
+  alike, so `FragPart` OutsideMember, `<<[i \in Nat |-> i]>> = <<[i \in Nat |-> i]>>`, is proved), and `[x \in S |-> e][a]` of an `S` and
+  an `a` of the fragment and an `e` that `lazyB?` reads at depth `d` (`fcnAt?`, `lazyE_fcnat_rep`: ref writes the function out over
+  the set `S`, each value a function kept unevaluated or not; `FragMapApp` Outside, `[k \in 1 .. 3 |-> [i \in Nat |-> i]][n][2] = 2`).
+  Open: a set holding a function kept unevaluated (`FragUnion` Outside, `UNION {{[i \in Nat |-> i]}} # {}`), which no `LRep` stands for
+  yet. The violated half
   of an invariant `invL?` (not `topF?`) reads has no twin: such a violation still prints `not proved: its violation ... is not covered`.
 - An operator passed to an operator that takes one, `LET F(Op(_)) == Op({{1},{2}}) IN F(SUBSET)`
   (E:59): `Kinds` is by name, so `Op` is a set for `F` and not for another caller.
@@ -1834,7 +1848,7 @@ What the proofs rest on but do not cover, each checked another way:
   could not have decided an `unknown`.
 - Outside the fragment, `manyan-sem proof` says `not proved`: functions over
   a domain left unevaluated (`[i \in Nat |-> i]`, a definition's set as
-  a domain), operators given operators that take arguments, `\cdot`,
+  a domain), operators given operators that take arguments,
   `SYMMETRY`, a counterexample lasso through a state outside a
   `CONSTRAINT`, `ENABLED` with a universe, an instance's `ENABLED` in
   an invariant, TLC's and the community modules' operators
@@ -1902,6 +1916,10 @@ What the proofs rest on but do not cover, each checked another way:
   knows one does where it computes every value. So
   `LET f[x \in {1, 2}] == IF x = 1 THEN 7 ELSE 1 + f[2] IN f[1]` is
   unknown, where TLC says 7.
+- `A \cdot B`, the composition of actions (§16.2.3): `manyan-sem` answers it, and TLC does not: TLC refuses it, and
+  its `-Dtlc2.tool.impl.Tool.cdot=true` is incomplete. So there is no TLC check of it: `tests/ref/ActCdot`,
+  `ActCdotOrder` and `law_cdot` are its reference. Where `A` leaves a variable with no value, or a state of its
+  has a value kept unevaluated, it is `unknown`, as `ENABLED` is.
 - Where the semantics is exact and TLC is stricter, the reference gives
   the semantics. `[f EXCEPT ![k] = e]` with `k` outside the domain is
   `f`, as `[x \in DOMAIN f |-> IF x = k ...]` is. `LET y == <<>>[1] IN 3`

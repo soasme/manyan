@@ -21,9 +21,10 @@ structure World.Blind (w₀ w : World) : Prop where
   vars : w₀.vars = w.vars
   states : w₀.states = none
   enabled : w₀.enabled = none
+  cdot : w₀.cdot = none
 
 theorem World.Blind.wrel {w₀ w : World} (hb : w₀.Blind w) : WRel Refines.rel w₀ w :=
-  ⟨hb.defs, hb.vars, .inr ⟨hb.states, hb.enabled, fun why b => Refines.unknown (why := why) (b := b)⟩⟩
+  ⟨hb.defs, hb.vars, .inr ⟨hb.states, hb.enabled, hb.cdot, fun why b => Refines.unknown (why := why) (b := b)⟩⟩
 
 /-- At every depth, evaluating with no oracle for `ENABLED` answers alike
 where it answers. -/

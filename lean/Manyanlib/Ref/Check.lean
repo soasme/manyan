@@ -1858,18 +1858,6 @@ def Ltl.boxPart : Formula → Option (Expr × Env)
   | .always (.atom a true) => some a
   | _ => none
 
-/-- A state `Gen` enumerates, each variable given its value: as in `s`
-with `any`, where `t` leaves it open. -/
-def fillState (c : Ctx) (s : Option State) (any : Bool) (t : State) : M State :=
-  c.w.vars.mapM fun x => match t.lookup x, s.bind (·.lookup x) with
-    | some v, _ => pure (x, v)
-    | none, some v => if any then pure (x, v) else unknown s!"a state that leaves {x} with no value"
-    | none, none => unknown s!"a state that leaves {x} with no value"
-
-/-- `genStates`, from the states `Gen` enumerates. -/
-def fillStates (c : Ctx) (s : Option State) (any : Bool) (ts : List State) : M (List State) :=
-  ts.mapM (fillState c s any)
-
 theorem genStates_fill {c : Ctx} {s : Option State} {ρ : Env} {e : Expr} {any : Bool} :
     genStates c s ρ e any = (Gen.mk c s).states 1000 [] ρ e >>= fillStates c s any := rfl
 
@@ -1954,10 +1942,10 @@ def leavesT : (fuel : Nat) → Env → Expr → Option (List String)
     | _ => none
 
 /-- `states`, the world's definitions read from `tb`. -/
-def statesT : (fuel : Nat) → State → Env → Expr → M (List State)
-  | 0, _, _, _ => unknown "definitions nested too deep to enumerate"
-  | fuel + 1, t, ρ, e =>
-  let go := statesT fuel
+def statesT : Gen → (fuel : Nat) → State → Env → Expr → M (List State)
+  | _, 0, _, _, _ => unknown "definitions nested too deep to enumerate"
+  | g, fuel + 1, t, ρ, e =>
+  let go := statesT g fuel
   let keeps (t : State) : M (List State) := do pure (if (← g.cond t ρ e) == some false then [] else [t])
   let guard (_ : Unit) := keeps t
   let unchanged (v : Expr) : M (List State) := match g.cur, g.leavesT tb fuel ρ v with
@@ -1997,6 +1985,9 @@ def statesT : (fuel : Nat) → State → Env → Expr → M (List State)
           if vs.all Val.ground then pure (vs.map (g.put t x)) else unknown s!"{x} given a value kept unevaluated"
         | none => guard ()
       | "UNCHANGED", [v] => unchanged v
+      | "\\cdot", [a, b] => match g.cur with
+        | some s => g.cdotStates (fun cur => statesT (Gen.mk g.c cur) fuel) s t ρ a b
+        | none => guard ()
       | _, _ => guard ()
   | .bind .ex x S body => do
     (← asSet (← g.eval t ρ S)).flatMapM fun v => go t ((x, .val v) :: ρ) body
@@ -2038,26 +2029,28 @@ theorem leavesT_eq (ht : g.c.Table tb) : ∀ n, g.leavesT tb n = g.leaves n
     funext ρ e; simp only [leavesT, lookupT_fn ht, argT_fn ht, leavesT_eq ht n]
     rw [leaves.eq_def g (n + 1) ρ e]; cases e <;> first | rfl | (split <;> split <;> first | rfl | simp_all)
 
-theorem statesT_eq (ht : g.c.Table tb) : ∀ n, g.statesT tb n = g.states n
-  | 0 => rfl
-  | n + 1 => by
+theorem statesT_eq {c : Ctx} (ht : c.Table tb) : ∀ n (g : Gen), g.c = c → g.statesT tb n = g.states n
+  | 0, _, _ => rfl
+  | n + 1, g, hg => by
+    subst hg
+    have ih : ∀ cur, statesT tb (Gen.mk g.c cur) n = states (Gen.mk g.c cur) n := fun _ => statesT_eq ht n _ rfl
     funext t ρ e
-    simp only [statesT, lookupT_fn ht, argT_fn ht, targetT_eq ht n, leavesT_eq ht n, statesT_eq ht n]
+    simp only [statesT, lookupT_fn ht, argT_fn ht, targetT_eq ht n, leavesT_eq ht n, ih, statesT_eq ht n g rfl]
     rw [states.eq_def g (n + 1) t ρ e]; cases e <;> rfl
 
 /-- `states`, from a table of the world's definitions. -/
 def statesFast (g : Gen) : Nat → State → Env → Expr → M (List State) := g.statesT (table g.c.w.defs)
 
 @[csimp] theorem states_fast : @states = @statesFast := by
-  funext g n; exact (statesT_eq (table_get _) n).symm
+  funext g n; exact (statesT_eq (table_get _) n g rfl).symm
 
 variable (g tb)
 
 /-- `statesT`, each state with the `Hint` of the part of `e` that gave it. -/
-def statesP : (fuel : Nat) → State → Env → Expr → M (List (State × Hint))
-  | 0, _, _, _ => unknown "definitions nested too deep to enumerate"
-  | fuel + 1, t, ρ, e =>
-  let go := statesP fuel
+def statesP : Gen → (fuel : Nat) → State → Env → Expr → M (List (State × Hint))
+  | _, 0, _, _, _ => unknown "definitions nested too deep to enumerate"
+  | g, fuel + 1, t, ρ, e =>
+  let go := statesP g fuel
   let full (l : M (List State)) : M (List (State × Hint)) := (·.map (·, .full)) <$> l
   let keeps (t : State) : M (List State) := do pure (if (← g.cond t ρ e) == some false then [] else [t])
   let guard (_ : Unit) := full (keeps t)
@@ -2099,6 +2092,9 @@ def statesP : (fuel : Nat) → State → Env → Expr → M (List (State × Hint
           if vs.all Val.ground then pure (vs.map (g.put t x)) else unknown s!"{x} given a value kept unevaluated"
         | none => keeps t
       | "UNCHANGED", [v] => full (unchanged v)
+      | "\\cdot", [a, b] => full <| match g.cur with
+        | some s => g.cdotStates (fun cur => statesT tb (Gen.mk g.c cur) fuel) s t ρ a b
+        | none => keeps t
       | _, _ => guard ()
   | .bind .ex x S body => do
     (← asSet (← g.eval t ρ S)).zipIdx.flatMapM fun p => tag (.pick p.2) <$> go t ((x, .val p.1) :: ρ) body
@@ -2203,6 +2199,15 @@ def enabledBy (c : Ctx) (s : State) (ρ : Env) (e : Expr) : M Bool := do
   if ← anyOfL (ts.map fun t _ => c.ev (.mk s (some t) false) ρ e >>= asBool) then pure true else do
   let _ ← fillStates c (some s) false raw
   pure false
+
+/-- `A \cdot B` of a step from `s` to `u`: whether some state `A` allows from `s` is one `B` allows to `u`.
+`FALSE` only where each state `A` allows gives each variable a value. It tries the states only until
+one does. -/
+def cdotBy (c : Ctx) (s u : State) (ρ : Env) (a b : Expr) : M Bool := do
+  let ts ← genStates c (some s) ρ a
+  if !ts.all (State.plain c.w.vars) then unknown "a state with a value kept unevaluated"
+  anyOfL (ts.map fun t _ => do
+    if ← c.ev (.mk s (some t) false) ρ a >>= asBool then c.ev (.mk t (some u) false) ρ b >>= asBool else pure false)
 
 /-- `ENABLED e` in `s`. Where an instance `I == INSTANCE N WITH v <- e`
 marks it, its `v` is `e` and its `v'` a variable of its own, as
@@ -2331,7 +2336,8 @@ def mkModel (m : Module) (cfg : Config) (univ : Option Expr) : M Model := do
     | none => pure []
   let w := { w with states := univ.map fun _ => states }
   -- over a universe too: ENABLED A FALSE of its states need not be of every state
-  let w := { w with enabled := some (enabledAt (world .exec { w with states := none })) }
+  let w := { w with enabled := some (enabledAt (world .exec { w with states := none })),
+                    cdot := some (cdotBy (world .exec { w with states := none })) }
   let c := modelCtx w
   let vars := Expr.op "<<>>" (m.vars.map .name)
   let (init, box, next, fairness) ← match cfg.spec, cfg.init, cfg.next with
@@ -2486,7 +2492,7 @@ def Model.stepsG (md : Model) (s : State) : M (List State) :=
       intro x; rw [ht x, hl, hc, tie_w, tie_w]
     have hg : genStates md.c (some s) ρ e = fsts <$> ((Gen.mk md.c (some s)).statesP md.guide.tb 1000 [] ρ e >>=
         fillP md.c (some s)) := by
-      rw [genStates_fill, ← Gen.statesT_eq (g := Gen.mk md.c (some s)) ht, ← Gen.statesP_fsts, map_bind,
+      rw [genStates_fill, ← Gen.statesT_eq ht 1000 (Gen.mk md.c (some s)) rfl, ← Gen.statesP_fsts, map_bind,
         bind_map_left]
       exact bind_congr fun ps => (fillP_fsts _ _ ps).symm
     have hs : ∀ (Y : M (List (State × Hint))), soft "states TLA⁺ leaves open" (fsts <$> Y) =

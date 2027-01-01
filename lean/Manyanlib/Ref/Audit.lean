@@ -275,6 +275,10 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.enabled_rep Spec.Model.enabledOk_oracle Spec.Model.enabledOk_blind Spec.Model.EnvRep.raise
 -- `ENABLED A` an instance marks, where ref answers it so, is Specifying Systems' `I!(ENABLED A)` (`atomIn`)
 #assert_axioms Spec.Model.enabledAt_marked
+-- `A \cdot B` of a step, where ref answers it from the states `A` allows (`cdotBy`), is what `den` has it mean: some
+-- state of any values that `A` allows from the first and `B` allows to the last (`Manyanlib/Ref/Spec/Complete.lean`);
+-- and the states it enumerates for it are exactly those it allows (`allows_cdot`, `states_complete`).
+#assert_axioms Spec.Model.cdot_rep Spec.Model.cdotOk_oracle Spec.Model.cdotOk_world allows_cdot
 -- Each behavior a model allows is a run of ref's search, and a property ref reports holds holds of it
 -- (`Manyanlib/Ref/Spec/Complete.lean`).
 #assert_axioms Spec.Model.reached Spec.Model.behavior_run Spec.Model.property_holds_model
@@ -324,6 +328,10 @@ namespace Manyanlib.Ref
 -- (`Manyanlib/Ref/Spec/LazyRep.lean`).
 #assert_axioms Spec.Model.model_invariant_lazy Spec.Model.invariant_holds_lazy Spec.Model.invariant_den_lazy Spec.Model.natRec_lrep
 #assert_axioms Spec.Model.model_assume_lazy Spec.Model.lazyE_sound Spec.Model.LRep.eq_fcn Spec.Model.LRep.eq_lazy_ground
+-- The same where the assumption calls an operator whose arguments are functions kept unevaluated (`At(Id, 3) = 3`, `At(f, k) == f[k]`):
+-- the operators `lazyOps` lists, each read at the depths its body reads (`opL?`), are `OpsLRep` by induction over the list,
+-- from the operator's meaning in the module's scope (`ModOk.lookup_op`).
+#assert_axioms Spec.Model.opsLRep_of_check Spec.Model.ModOk.lookup_op Spec.Model.opsL?_lazyOps
 -- Functions whose values are sets (`Sub == [i \in Nat |-> SUBSET {i}]`), applied, `DOMAIN`'d, `EXCEPT`ed and compared, and sets named by
 -- a definition, read lazily (`Manyanlib/Ref/Spec/LazyFcn.lean`): `=` of any two values kept unevaluated or not, the definitions
 -- as `DefsLRep`, the walk's `topF?`, and the twins of the two headlines above.

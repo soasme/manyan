@@ -1,6 +1,6 @@
 ---- MODULE FragMapApp ----
 \* A function applied, [x \in S |-> e][a], where e is a set expression (SetE.mapApp): over an
-\* enumerated S, and over Nat, which ref keeps unevaluated. Outside has a function as the value.
+\* enumerated S, and over Nat, which ref keeps unevaluated. Outside has a function over Nat as the value, which ref keeps unevaluated.
 EXTENDS Naturals
 VARIABLE n
 Init == n = 1
