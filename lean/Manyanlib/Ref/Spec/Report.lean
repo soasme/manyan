@@ -3,6 +3,7 @@ import Manyanlib.Ref.Spec.TemporalRun
 import Manyanlib.Ref.Spec.OpenRun
 import Manyanlib.Ref.Spec.LazyRep
 import Manyanlib.Ref.Spec.LazyFcn
+import Manyanlib.Ref.Spec.FcnDepth
 import Manyanlib.Ref.Spec.MonoNeg
 import Manyanlib.Ref.Spec.UniqModule
 
