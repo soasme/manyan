@@ -297,7 +297,7 @@ def core? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
         ((o == "=" || o == "#") && partL? θ O R a && partL? θ O R b) ||
         ((o == "\\in" || o == "\\notin") && partE? θ O R a && partMem? θ O R b) ||
         ((o == "=" || o == "#") && setsM? θ O R a && setsM? θ O R b) ||
-        (o == "\\cdot" && (θ.flat && θ.enab) && core? θ O R a && core? θ O R b) ||
+        (o == "\\cdot" && θ.enab && core? θ O R a && core? θ O R b) ||
         match a with
         | .name f => o == "app" && decide (f ∈ O) && decide (f ∈ R) && core? θ O R b
         | .except _ _ => o == "app" && fcnE? θ O R a && core? θ O R b
@@ -816,7 +816,7 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
             · exact .eqPart ho (hpl O R a (by simp at hn; omega) ha) (hpl O R b (by simp at hn; omega) hb)
             · exact .memPart ho (ihp O R a (by simp at hn; omega) ha) (hpm O R b (by simp at hn; omega) hb)
             · exact .eqSets ho (hsm O R a (by simp at hn; omega) ha) (hsm O R b (by simp at hn; omega) hb)
-            · subst ho; exact .cdot hfl.1 hfl.2 (ihc O R a (by simp at hn; omega) ha) (ihc O R b (by simp at hn; omega) hb)
+            · subst ho; exact .cdot hfl (ihc O R a (by simp at hn; omega) ha) (ihc O R b (by simp at hn; omega) hb)
             · split at h
               · rename_i f
                 simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h

@@ -1313,6 +1313,11 @@ Not proved there yet:
   reached). A recursive function's body is proved at the depth it is evaluated at (`FcnRep`, by induction on it), below the
   one `ENABLED`'s search runs at, which `Kinds.shift` does not move it to and `EnvRep.raiseFcn` cannot where an operator is
   recursive. (A recursive operator alone is not in the way: `recprimed/RecActionArgDeadlock`, `recprimed/RecActionArgPlain`.)
+- `A \cdot B` in the next-state action of a module with a recursive operator: `Core.cdot` needs `Kinds.enab`, which `enabOf` sets only
+  of a module with no recursive operator. `EnvRep.raise_unread` (`Spec/Unread.lean`) moves an environment whose derivation is
+  `EnvRep.Clean` for a set of names the module's scopes agree on to any depth with those names meaning the same, so it would,
+  for a recursive operator the action does not read; what is not there yet is that `eval_rep`'s derivations are `Clean` (it does
+  not carry `EnvRep.Clean` through `ev_both`'s constructions) and a `Core.cdot` that asks it of such a module.
 - `[x \in S |-> e]` over a set kept unevaluated, which keeps its
   environment, but applied where it is written or under `DOMAIN`
   (`Core.appMap`, `SetE.domMap`, `e` mentioning no `$self`) (over `S1 \X ... \X Sn` of the fragment it is: `Core.fcnX`,
