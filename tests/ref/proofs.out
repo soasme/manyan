@@ -333,33 +333,67 @@ invariant ES proved
 deadlock proved
 property Fair proved (tsem, spec)
 BookInstance
-invariant BookG not proved: I!G(x, FALSE) is not of the fragment
+invariant BookG proved
 invariant BookC proved
 invariant BookBA proved
 invariant Weird proved
-invariant Arg not proved: I!K(x) is not of the fragment
-invariant OwnPrime not proved: I!P(LAMBDA y : y' = TRUE) is not of the fragment
+invariant Arg proved
+invariant OwnPrime proved
 invariant Unprimed proved
 invariant Both proved
-invariant FromModule not proved: I!H9 is not of the fragment
-invariant Lambda not proved: I!H3 is not of the fragment
+invariant FromModule proved
+invariant Lambda proved
 invariant Named proved
-invariant Let not proved: I!L is not of the fragment
-invariant LetIn not proved: I!L2 is not of the fragment
+invariant Let proved
+invariant LetIn proved
 deadlock proved
-property AlwaysBookG not proved: I!G(x, FALSE) is not of the fragment
+property AlwaysBookG proved
 property AlwaysBookC proved
 property AlwaysBookBA proved (tsem)
 property AlwaysWeird proved (tsem)
-property AlwaysArg not proved: I!K(x) is not of the fragment
-property AlwaysOwnPrime not proved: I!P(LAMBDA y : y' = TRUE) is not of the fragment
+property AlwaysArg proved
+property AlwaysOwnPrime proved
 property AlwaysUnprimed proved (tsem)
 property AlwaysBoth proved (tsem)
-property AlwaysFromModule not proved: I!H9 is not of the fragment
-property AlwaysLambda not proved: I!H3 is not of the fragment
+property AlwaysFromModule proved
+property AlwaysLambda proved
 property AlwaysNamed proved
-property AlwaysLet not proved: I!L is not of the fragment
-property AlwaysLetIn not proved: I!L2 is not of the fragment
+property AlwaysLet proved
+property AlwaysLetIn proved
+BookCall
+invariant Var proved
+invariant Const proved
+invariant ConstTrue proved
+invariant GTrue proved
+invariant GFalse proved
+invariant HAction proved
+invariant HNever proved
+invariant Conn proved
+invariant Name proved
+deadlock proved
+property AlwaysVar proved
+property AlwaysConst proved
+property AlwaysConstTrue proved
+property AlwaysGTrue proved
+property AlwaysGFalse proved
+property AlwaysHAction proved (tsem)
+property AlwaysHNever proved (tsem)
+property AlwaysConn proved
+property AlwaysName proved
+BookLambda
+invariant Own proved
+invariant Clash proved
+invariant Second proved
+invariant Differs proved
+invariant Conn proved
+invariant Name proved
+deadlock proved
+property AlwaysOwn proved
+property AlwaysClash proved
+property AlwaysSecond proved
+property AlwaysDiffers proved
+property AlwaysConn proved
+property AlwaysName proved
 SubsetSet
 invariant Inv proved as written
 invariant Small proved as written

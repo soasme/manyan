@@ -98,6 +98,8 @@ Library
 CaseProp
 InstEnabled
 BookInstance
+BookCall
+BookLambda
 SubsetSet
 EnabledInv
 FiniteSet
