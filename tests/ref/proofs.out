@@ -1260,6 +1260,17 @@ assumption 10 proved
 assumption 11 proved
 FcnLazyUnderBad
 assumption 1 proved
+ExceptSelf
+invariant InvTuple proved
+invariant InvRecord proved
+invariant InvOutside proved
+invariant InvFcn proved as written
+ExceptSelfKey
+invariant Inv not proved: [i \in Nat |-> i] is not of the fragment
+ExceptSelfBad
+invariant Inv not proved: its violation, of functions kept unevaluated, is not covered
+FcnLazyNameFree
+invariant Inv not proved: [i \in Nat |-> i] is not of the fragment
 InstAssumeUndef
 undefined: K!Nope, which InstAssumeUndefK does not define
 InstAssumeUndefEmpty
