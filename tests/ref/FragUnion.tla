@@ -1,7 +1,7 @@
 ---- MODULE FragUnion ----
 \* UNION of a set expression (SetE.unionSet): of SUBSET S, of a definition's set,
 \* of a set operator's result. Outside holds a function over Nat: not of the fragment, but a set with an
-\* element, which `#` finds apart from {}. Gap has a set with none among its sets: left open.
+\* element, which `#` finds apart from {}. Gap has a set with none among its sets.
 EXTENDS Naturals
 VARIABLE n
 Groups == {{1, 2}, {3}}
