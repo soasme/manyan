@@ -158,7 +158,7 @@ theorem Core.args_inv {O R o} {args : List Expr} (ce : Core θ O R (.op o args))
   | prime c => intro a ha; simp only [List.mem_singleton] at ha; subst ha; exact c
   | unchanged c => intro a ha; simp only [List.mem_singleton] at ha; subst ha; exact c
   | enabled _ c => intro a ha; simp only [List.mem_singleton] at ha; subst ha; exact c
-  | cdot _ _ ca cb => intro a ha; simp only [List.mem_cons, List.not_mem_nil, or_false] at ha; rcases ha with rfl | rfl <;> assumption
+  | cdot _ ca cb => intro a ha; simp only [List.mem_cons, List.not_mem_nil, or_false] at ha; rcases ha with rfl | rfl <;> assumption
   | boxAct | angleAct | boxSet | angleSet | appSelf | appMap | appFcn => simp at hm
 
 /-- `[A]_v` and `<<A>>_v`: `A` of the fragment, `v` too or one of `Nat`,
@@ -191,7 +191,7 @@ theorem Core.op_known {O R o} {args : List Expr} (ce : Core θ O R (.op o args))
   | boxAct _ _ | boxSet _ _ => exact .inr (.inr (.inr (.inr (.inl rfl))))
   | angleAct _ _ | angleSet _ _ => exact .inr (.inr (.inr (.inr (.inr (.inl rfl)))))
   | enabled _ _ => exact .inr (.inr (.inr (.inr (.inr (.inr (.inl rfl))))))
-  | cdot _ _ _ _ => exact .inr (.inr (.inr (.inr (.inr (.inr (.inr rfl))))))
+  | cdot _ _ _ => exact .inr (.inr (.inr (.inr (.inr (.inr (.inr rfl))))))
   | appSelf | appMap | appFcn => exact .inl (by decide)
 
 /-- `a \in S`: `a` of the fragment, `S` of its sets, or `a` a tuple, a record or a function of set expressions. -/
@@ -234,7 +234,7 @@ theorem Core.eq_inv {O R o} {a b : Expr} (ce : Core θ O R (.op o [a, b])) (hO :
   | memSet ho' | memPart ho' => rcases ho with rfl | rfl <;> rcases ho' with h | h <;> exact absurd h (by decide)
   | subSet | boxAct | angleAct | boxSet | angleSet | appSelf | appMap | appFcn | cdot => rcases ho with h | h <;> exact absurd h (by decide)
 
-/-- `A \cdot B`: `A` and `B` of the fragment, and a flat module, with no recursive operator. -/
+/-- `A \cdot B`: `A` and `B` of the fragment, and a module with no recursive operator. -/
 theorem Core.cdot_inv {O R o} {a b : Expr} (ce : Core θ O R (.op o [a, b])) (hO : o ∉ O) (ho : o = "\\cdot") :
     θ.enab = true ∧ Core θ O R a ∧ Core θ O R b := by
   cases ce with
@@ -244,7 +244,7 @@ theorem Core.cdot_inv {O R o} {a b : Expr} (ce : Core θ O R (.op o [a, b])) (hO
     subst ho; rcases ho' with h | h <;> exact absurd h (by decide)
   | pre ho' _ => subst ho; exact absurd ho' (by simp only [List.length_cons, List.length_nil]; decide)
   | subSet | boxAct | angleAct | boxSet | angleSet | appSelf | appMap | appFcn => simp at ho
-  | cdot hfl hen ca cb => exact ⟨hfl, hen, ca, cb⟩
+  | cdot hen ca cb => exact ⟨hen, ca, cb⟩
 
 theorem isBool_ofProp {P : Prop} : M.IsBool (M.ofProp P) := by
   unfold ofProp
@@ -1268,7 +1268,7 @@ theorem states_none {cr : _root_.String → U} (n : _root_.Nat) (s : Option Stat
               exact keeps_M h hι hw hv hE (hs s0 rfl) ho hp (by omega) (by omega) hr ce hh cv hlv e hg
         next a b =>
           dsimp only at hg
-          obtain ⟨-, -, ca, cb⟩ := ce.cdot_inv (hr.not_op hw hl) rfl
+          obtain ⟨-, ca, cb⟩ := ce.cdot_inv (hr.not_op hw hl) rfl
           have l := hr.lookup_op (show "\\cdot" ∈ reserved by simp [reserved]) (by decide) (by decide)
           have hden : ∀ m', M.den ρ' (.op "\\cdot" [a, b]) m' = M.ofProp (∃ t', M.holds (M.den ρ' a { cur := m'.cur, nxt := t' }) ∧
               M.holds (M.den ρ' b { cur := t', nxt := m'.nxt })) := fun m' => by rw [den, l.2]; rfl
@@ -1778,7 +1778,7 @@ theorem states_ok {cr : _root_.String → U} (n : _root_.Nat) (s : Option State)
           next => intro hg; exact guard hg
         next a b =>
           dsimp only at hg
-          obtain ⟨-, -, ca, cb⟩ := ce.cdot_inv (hr.not_op hw hl) rfl
+          obtain ⟨-, ca, cb⟩ := ce.cdot_inv (hr.not_op hw hl) rfl
           cases s with
           | none => exact guard hg
           | some s0 =>
@@ -2158,14 +2158,16 @@ theorem cdotOk_oracle (hM : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh 
     StRep M ι σ m → ∀ {ρ : Env} {ρ' : Scope U} {A B : Expr} {v : Val}, EnvRep M ι θ w.defs w N O R ρ ρ' → Core θ O R A →
     Core θ O R B → (tie Oracle.exec w n).eval σ ρ (.op "\\cdot" [A, B]) = .ok v →
     Rep M ι v (M.den ρ' (.op "\\cdot" [A, B]) m) := by
-  intro hfl hen n N O R σ m hs ρ ρ' A B v hr ca cb ev
+  intro hfl n N O R σ m hs ρ ρ' A B v hr ca cb ev
   have hl := hr.lookup_op (show "\\cdot" ∈ reserved by simp [reserved]) (by decide) (by decide)
   have hl' : (tie Oracle.exec w n).lookup ρ "\\cdot" = none := by rw [lookup_eq]; exact hl.1
-  have hrk : EnvRep M ι θ w.defs w₀ (k + 1000) O R ρ ρ' :=
-    EnvRep.raiseFcn hM (θ.recs_enab hfl)
+  have hrk : EnvRep M ι θ w.defs w₀ (k + 1000) O R ρ ρ' := by
+    have hr' := hr.blind hb
+    rw [Kinds.shift_enab hfl, Nat.add_zero] at hr'
+    exact EnvRep.raiseFcn hM (θ.recs_enab hfl)
       (fun j N' hj' {_ _} σ m hs ρ ρ' e v hr ce ev => ev_sound hM hι (w := w₀) hb.defs
         (fun x hx => by rw [hb.vars]; exact hv x hx) (enabledOk_blind hb.defs hb.states ⟨hb.enabled, hb.cdot⟩) hs hr hj' ce ev)
-      (hr.blind hb) (k + 1000)
+      hr' (k + 1000)
   have hden : M.den ρ' (.op "\\cdot" [A, B]) m = M.ofProp (∃ t, M.holds (M.den ρ' A { cur := m.cur, nxt := t }) ∧
       M.holds (M.den ρ' B { cur := t, nxt := m.nxt })) := by
     rw [den, hl.2]; rfl

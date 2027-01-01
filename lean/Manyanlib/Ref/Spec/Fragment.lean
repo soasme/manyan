@@ -1780,7 +1780,7 @@ theorem den_pred {O R : List _root_.String} {e : Expr} (ce : Core θ O R e) {k f
   | .enabled _ ce => exact den_pred_op1 a hp (fun h' => den_pred ce h' a) ce.not_lambda
   | .boxAct ca cv | .angleAct ca cv =>
     exact den_pred_op2 a hp (fun h' => den_pred ca h' a) (fun h' => den_pred cv h' a) ca.not_lambda cv.not_lambda
-  | .cdot _ _ ca cb =>
+  | .cdot _ ca cb =>
     exact den_pred_op2 a hp (fun h' => den_pred ca h' a) (fun h' => den_pred cb h' a) ca.not_lambda cb.not_lambda
   | .boxSet ca _ | .angleSet ca _ =>
     exact den_pred_op2 a hp (fun h' => den_pred ca h' a)
@@ -3910,7 +3910,7 @@ omit h in
 as every model has it. -/
 theorem enabledOk_blind {w : World} (hw : w.defs = Δ) (hst : w.states = none) (hen : w.enabled = none ∧ w.cdot = none) :
     EnabledOk M ι θ Δ w := by
-  refine ⟨fun _ n N O R σ m hs ρ ρ' A v hr ce ev => ?_, fun _ _ n N O R σ m hs ρ ρ' A B v hr ca cb ev => ?_⟩
+  refine ⟨fun _ n N O R σ m hs ρ ρ' A v hr ce ev => ?_, fun _ n N O R σ m hs ρ ρ' A B v hr ca cb ev => ?_⟩
   · exfalso
     cases hp : σ.primed
     · exact eval_enabled_cur_blind hw hst hen.1 hr hp ev

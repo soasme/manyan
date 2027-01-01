@@ -203,7 +203,7 @@ it), a set's, a natural-number recursion's and a function literal's; a recursive
 keeps) reads names of `Ag` but for its own argument, `"$self"` and itself, whether its name is in `Ag` or not. -/
 inductive EnvRep.Clean (OD₀ RD₀ : List _root_.String) (Ag : _root_.String → Prop) {w : World} {N : _root_.Nat} :
     ∀ {O R : List _root_.String} {ρ : Env} {ρ' : Scope U}, EnvRep M ι θ Δ w N O R ρ ρ' → Prop
-  | nil {Δ' : Scope U} (hD : DefsRep M ι θ Δ N Δ' OD₀ RD₀) : Clean OD₀ RD₀ Ag (EnvRep.nil hD)
+  | nil {Δ' : Scope U} (hD : DefsRep M ι θ Δ (N + θ.shift w) Δ' OD₀ RD₀) : Clean OD₀ RD₀ Ag (EnvRep.nil hD)
   | val {O R x v u ρ ρ'} (hx : x ∉ reserved) (hR : x ∉ R) (r : Rep M ι v u) (hr : EnvRep M ι θ Δ w N O R ρ ρ') :
       Clean OD₀ RD₀ Ag hr → Clean OD₀ RD₀ Ag (EnvRep.val hx hR r hr)
   | expr {O R O₀ R₀ x d ρ₀ ρ₀' ρ ρ'} (hx : x ∉ reserved) (hR : x ∉ R) (cd : Core θ O₀ R₀ d)
@@ -215,7 +215,7 @@ inductive EnvRep.Clean (OD₀ RD₀ : List _root_.String) (Ag : _root_.String �
       (hks : ∀ j, kindAt θ x j = true → ks.getD j false = true ∧ kf.getD j false = true)
       (hfo : ∀ p ∈ opsIn ps ks, ∀ j, kindAt θ p j = false)
       (hsl : ∀ j p, ps[j]? = some p → setAt θ x j = true → θ.sets p = true ∧ θ.recs p = false)
-      (hG : OpMeans M ι θ Δ N ps kf d (opsIn ps ks ++ O₀) ρ₀ ρ₀' O₀ R₀ G)
+      (hG : OpMeans M ι θ Δ (N + θ.shift w) ps kf d (opsIn ps ks ++ O₀) ρ₀ ρ₀' O₀ R₀ G)
       (cd : OpBody θ x (opsIn ps ks ++ O₀) R₀ d) (h0 : EnvRep M ι θ Δ w N O₀ R₀ ρ₀ ρ₀') (hr : EnvRep M ι θ Δ w N O R ρ ρ') :
       (Ag x → (∀ y, Mentions y d → y ∈ ps ∨ Ag y) ∧ ∀ as, Fits kf as → G as = M.den (M.bindParams ps as ++ ρ₀') d) →
       Clean OD₀ RD₀ Ag h0 → Clean OD₀ RD₀ Ag hr → Clean OD₀ RD₀ Ag (EnvRep.op hx hps hp hpR hks hfo hsl hG cd h0 hr)
@@ -286,7 +286,7 @@ theorem EnvRep.raise_unread (hM : M.Axioms) {OD₀ RD₀ : List _root_.String}
     ∃ ρ'' : Scope U, EnvRep M ι θ Δ w N' O R ρ ρ'' ∧ ∀ y, Ag y → ρ''.lookup y = ρ'.lookup y := by
   induction hcl with
   | nil hD =>
-    obtain ⟨Δ₀, hD₀⟩ := hmod N'
+    obtain ⟨Δ₀, hD₀⟩ := hmod (N' + θ.shift w)
     exact ⟨Δ₀, .nil hD₀, fun y hy => hD₀.lookup_unread hD r hC y (hAg y hy)⟩
   | val hx hR rr _ _ ih =>
     obtain ⟨ρ'', e1, a1⟩ := ih
@@ -337,7 +337,7 @@ theorem EnvRep.raise_unread (hM : M.Axioms) {OD₀ RD₀ : List _root_.String}
     obtain ⟨ρ'', e1, a1⟩ := ih
     classical
     let G' : List (Arg U) → Exp U := fun as => if Fits kf as then M.den (M.bindParams ps as ++ ρ₀'') d else G as
-    have hG' : OpMeans M ι θ Δ N' ps kf d (opsIn ps ks ++ O₀) ρ₀ ρ₀'' O₀ R₀ G' :=
+    have hG' : OpMeans M ι θ Δ (N' + θ.shift w) ps kf d (opsIn ps ks ++ O₀) ρ₀ ρ₀'' O₀ R₀ G' :=
       .inl fun as hf => by simp only [G']; exact if_pos hf
     refine ⟨(x, .op G') :: ρ'', .op hx hps hp hpR hks hfo hsl hG' cd e0 e1, fun y hy => ?_⟩
     by_cases hyx : y = x
