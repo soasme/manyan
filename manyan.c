@@ -22221,6 +22221,7 @@ static Value **least_permutation(Value **st) {
     int best = -1;   /* -1: st itself */
     for (int p = 0; p < nsymmetry; p++) {
         int c = 0;
+        if (!symmetry[p]->n) continue;   /* the identity is st, never less than the least so far */
         for (int i = 0; i < nvars && !c; i++) c = vcmp(IMAGE(p, i), best < 0 ? st[i] : IMAGE(best, i));
         if (c < 0) best = p;
     }
