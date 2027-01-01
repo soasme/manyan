@@ -187,10 +187,11 @@ def says : Err → _root_.String
   | .undef why | .undefBool why => s!"manyan-sem model says undefined: {why}"
 
 /-- `line`, unless it claims a verdict of `subject` proved that `ref model` does not give, for `why`: a
-theorem says that what `ref` answers is right, and nothing where it answers nothing. -/
+theorem says that what `ref` answers is right, and nothing where it answers nothing; or says `subject` is not of
+the fragment, where `ref` answers nothing of it: that answer is the reason. -/
 def answeredOnly (why : Option _root_.String) (subject line : _root_.String) : _root_.String :=
   match why with
-  | some why => if line.startsWith (subject ++ " proved") then s!"{subject} not proved: {why}" else line
+  | some why => if line.startsWith (subject ++ " proved") || line.endsWith " is not of the fragment" then s!"{subject} not proved: {why}" else line
   | none => line
 
 /-- Of each assumption of `m`, whether a theorem says `ref model` is
@@ -262,6 +263,13 @@ def assumeReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.Strin
           | _ => leftOut
         else notProved
 
+/-- What `ref model` answers of `md`, as `Manyanlib.check` asks it: the assumptions first, and `none` where one is FALSE. -/
+def modelAnswer (w : World) (m : Module) (md : Ref.Model) : Except Err (Option Manyanlib.Ref.Answer) :=
+  match m.assumes.foldlM (fun ok a => if ok then (world .exec w).ev .empty [] a >>= asBool else pure false) true with
+  | .error e => .error e
+  | .ok false => .ok none
+  | .ok true => some <$> md.answer [16, 256, 4096, 65536]
+
 /-- Of each verdict `ref model` gives of `m` and `cfg`, whether a theorem
 says it is right in every model of TLAPS's axioms: the assumptions,
 which it checks first, the invariants, deadlock and each property, one
@@ -272,7 +280,12 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
     (hmd : mkModel m cfg none = .ok md) : List _root_.String :=
   (if (moduleOf? m cfg w).isSome then assumeReport mods₀ m₀ Ns O m cfg w hw else []) ++
   match hf : fragmentOf? m cfg w md with
-  | none => [s!"not proved: {fragmentWhy m cfg w (some md)} is not of the fragment"]
+  -- a theorem says that what `ref model` answers is right: where it answers nothing, so does the proof
+  | none => match modelAnswer w m md with
+    | .error (.unknown why) => [s!"unknown: {why}"]
+    -- undefined is a definite answer, and no theorem here says it is right
+    | .error (.undef why) | .error (.undefBool why) => [s!"not proved: manyan-sem model says undefined: {why}"]
+    | _ => [s!"not proved: {fragmentWhy m cfg w (some md)} is not of the fragment"]
   | some (order, S, Rs) =>
     let ⟨h3, hsub, hord, hok, hspec⟩ := fragmentOf?_sound hf
     let ⟨hinvs, hprops⟩ := mkModel_names hmd
@@ -286,10 +299,10 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
       (es ++ modelExprs md).all (writtenOkL? mods₀ m₀ W.fm W.D'' ((Γ ++ W.vs).map (·.1)) (W.ops.map (·.1)) O)
     -- what `ref model` answers, as `Manyanlib.check` asks it: the assumptions first
     let answer : Except _root_.String Manyanlib.Ref.Answer :=
-      match m.assumes.foldlM (fun ok a => if ok then (world .exec w).ev .empty [] a >>= asBool else pure false) true with
+      match modelAnswer w m md with
       | .error e => .error (says e)
-      | .ok false => .error "an assumption is FALSE, so manyan-sem model answers no more"
-      | .ok true => (md.answer [16, 256, 4096, 65536]).mapError says
+      | .ok none => .error "an assumption is FALSE, so manyan-sem model answers no more"
+      | .ok (some a) => .ok a
     -- why it answers nothing of an invariant `x`, of deadlock (`none`), or of a property `x`
     let cut : _root_.String := "manyan-sem model cuts its search short and does not answer it"
     let noInvariant (x : _root_.String) : Option _root_.String := match answer with
