@@ -310,7 +310,7 @@ def core? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
       core? θ O R body &&
         match hu : unbindParts? b y body with
         | some (S, el, P) => (if el then setE? θ O R S else core? θ O R S) && core? θ O R P
-        | none => false
+        | none => match b with | .all | .ex => true | _ => false
     else
     match b with
     | .recfcn =>
@@ -830,7 +830,11 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
               (fun hel => by subst hel; simpa using ihs O R S (by omega) (by simpa using h.1))
               (fun hel => by subst hel; simpa using ihc O R S (by omega) (by simpa using h.1))
               (ihc O R P (by omega) h.2) (ihc O R body hb hcb)
-          · cases h
+          · rename_i hu
+            cases b with
+            | all => exact .unread (.inl rfl) hy hyR hu (ihc O R body hb hcb)
+            | ex => exact .unread (.inr rfl) hy hyR hu (ihc O R body hb hcb)
+            | _ => simp at h
         · simp only [Bool.false_eq_true, ↓reduceIte] at h
           split at h
           · split at h

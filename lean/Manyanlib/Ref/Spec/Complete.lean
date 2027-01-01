@@ -1301,6 +1301,7 @@ theorem states_none {cr : _root_.String → U} (n : _root_.Nat) (s : Option Stat
           | bind _ _ hx hR cS cb => exact ⟨hx, hR, .core cS, cb⟩
           | quant _ hx hR cS cb => exact ⟨hx, hR, cS, cb⟩
           | unbound => exact absurd rfl hSne
+          | unread => exact absurd rfl hSne
         rw [he] at hg
         simp only [bind, Except.bind] at hg
         cases hset : asSet SV with
@@ -1804,6 +1805,7 @@ theorem states_ok {cr : _root_.String → U} (n : _root_.Nat) (s : Option State)
           | bind _ _ hx hR cS cb => exact ⟨hx, hR, .core cS, cb⟩
           | quant _ hx hR cS cb => exact ⟨hx, hR, cS, cb⟩
           | unbound => exact absurd rfl hSne
+          | unread => exact absurd rfl hSne
         rw [he] at hg
         simp only [bind, Except.bind] at hg
         cases hset : asSet SV with
@@ -3718,6 +3720,7 @@ theorem markedBelow_core {Γ : List (_root_.String × Val)} {defs : List (_root_
       | select _ _ _ cb => rw [markedBelow.eq_4]; simp [ih _ body hb cb]
       | quant _ _ _ _ cb => rw [markedBelow.eq_4]; simp [ih _ body hb cb]
       | unbound _ _ _ _ _ _ _ _ => rw [markedBelow.eq_4]; cases b <;> simp [quantOver]
+      | unread _ _ _ _ _ => rw [markedBelow.eq_4]; cases b <;> simp [quantOver]
       | fcnX _ _ _ cb => simp [markedBelow.eq_4, quantOver]
       | recfcn => simp [markedBelow.eq_4, quantOver]
       | recfcnSet => simp [markedBelow.eq_4, quantOver]

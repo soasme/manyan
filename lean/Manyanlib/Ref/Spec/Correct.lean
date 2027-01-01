@@ -1035,6 +1035,15 @@ theorem eval_rep {n N : _root_.Nat}
     rcases hb with rfl | rfl | rfl <;>
       · simp only [Ctx.eval, Ctx.unbind, hany, ↓reduceIte, unbind?, hu, Option.map_some] at ev
         exact ih σ m hs ρ ρ' _ v hr ce' ev
+  | unread hb hx hxR hu cb =>
+    -- the evaluator reads the set of an unbounded quantifier it takes as it is: `$any`, which has no value
+    rename_i b x body
+    have hun : (tie Oracle.exec w n).unbind ρ b x (.name "$any") body = none := by
+      rcases hb with rfl | rfl <;> simp [Ctx.unbind, unbind?, hu]
+    simp only [Ctx.eval, hun] at ev
+    obtain ⟨S, eS, -⟩ := bind_ok ev
+    obtain ⟨S₀, es, -⟩ := bind_ok eS
+    exact absurd es (hr.any_not_ok hw hv n σ S₀)
   | fcnX hx hxR cs cb =>
     rename_i x Ss body
     have cS : SetE θ O R (.op "\\X" Ss) := .product fun s hs => .core (cs s hs)
