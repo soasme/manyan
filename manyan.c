@@ -21883,8 +21883,10 @@ static Value *permute(Value *v, Value *perm) {
     return v;
 }
 
+static Value *permute_value(Value *v, Value *perm);
+
 /* v with each model value mapped by perm; v itself where none moves. */
-static Value *permute_value(Value *v, Value *perm) {
+static Value *permute_build(Value *v, Value *perm) {
     switch (v->kind) {
     case V_MODEL: return permute(v, perm);
     case V_SET: case V_LAZY: {
@@ -21932,6 +21934,23 @@ static Value *permute_value(Value *v, Value *perm) {
         return v;
     }
 }
+
+/* What permute_build made of a set, tuple or function under a permutation,
+   kept while the addresses name the same values: the states of one
+   expansion share most of theirs (as vmemo_at). */
+typedef struct { Value *v, *perm, *out; unsigned frees, closes; int depth; } PermMemo;
+#define PERM_MEMO (1 << 14)
+static PermMemo perm_memo[PERM_MEMO];
+
+static Value *permute_value(Value *v, Value *perm) {
+    if (v->kind != V_SET && v->kind != V_TUPLE && v->kind != V_FCN) return permute_build(v, perm);
+    PermMemo *m = &perm_memo[(((uintptr_t)v >> 4) * 31 + ((uintptr_t)perm >> 4)) & (PERM_MEMO - 1)];
+    if (m->v == v && m->perm == perm && m->frees == value_frees && m->depth <= nregions && m->closes == closes_below(m->depth)) return m->out;
+    Value *out = permute_build(v, perm);
+    *m = (PermMemo){v, perm, out, value_frees, closes_below(nregions), nregions};
+    return out;
+}
+
 
 /* x mapped by q, then by p, as a permutation without its fixed points. */
 static Value *perm_compose(Value *p, Value *q) {
@@ -56856,7 +56875,7 @@ static void reset_check(void) {
     Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(unmerged_view); Z(tlcsets); Z(precomputing); Z(seeking); Z(recomputing); Z(nrec_sections); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written); Z(view_atoms); Z(subst_reads); Z(live_partial); Z(live_watched); Z(live_checked); Z(live_held); Z(live_quiet); metadir_small = -1; Z(view_pem); Z(variants); Z(vedges); Z(vnode); Z(nvnodes); Z(capvnodes); Z(vframes); Z(nvframes); Z(capvframes); Z(tlc_real); Z(tlc_real_cap); Z(huge_intervals); Z(split_failed); Z(new_strings_refused); Z(evaled_effects); Z(no_checker); Z(again_states); Z(again_cap);
     Z(periodic_expr); Z(symmetry); Z(nsymmetry); Z(fairness); Z(nfairness);
     Z(sym_models); Z(nsym_models); Z(sym_elem); Z(sym_word); Z(sym_bufs); Z(nsym_bufs); Z(fp_fps); Z(fp_vh); Z(perm_hashes_kept);
-    Z(fp_last); Z(fp_last_resets); Z(metadir); Z(run_files); Z(checkpoint_minutes); Z(checkpoint_gzip); Z(recover_from); Z(checkpoint_last); Z(checkpoint_path); Z(checkpoint_tmp); Z(fp_seen); Z(states_mapped); Z(store_mapped); Z(islots); Z(nislots); Z(capids);
+    Z(fp_last); Z(fp_last_resets); Z(perm_memo); Z(metadir); Z(run_files); Z(checkpoint_minutes); Z(checkpoint_gzip); Z(recover_from); Z(checkpoint_last); Z(checkpoint_path); Z(checkpoint_tmp); Z(fp_seen); Z(states_mapped); Z(store_mapped); Z(islots); Z(nislots); Z(capids);
     Z(ioff); Z(own_interned); Z(intern_region); Z(intern_frozen); Z(intern_region_used);
     Z(intern_region_size); Z(enc_tries); Z(enc_saved); Z(enc_whole); Z(enc_last); Z(enc_last_resets);
     Z(enc_last_id); Z(add_one); Z(expanded); Z(view_trace); Z(cur_action); Z(replay_target); Z(replay_fp);
