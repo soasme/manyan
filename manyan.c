@@ -2114,6 +2114,8 @@ struct Env {
         uint64_t primed;   /* PRIMED: the evaluation of a prime it was read in (prime_now) */
     };
     Value **assigned;   /* v, forced as a state was generated: the values it had assigned then, NULL for none */
+    Value **assigned_in;   /* the state generated then, and how often its values had changed (gen_stamp) */
+    unsigned assigned_at;
     unsigned char pure;   /* evaluating e can have no effect: 1 yes, 2 no, 0 unknown (arg_pure) */
     unsigned char unbound;   /* a LET's name in an action walked: TLC binds nothing for it (#843) */
     unsigned char temporal;   /* a definition of a LET around a temporal formula (temporal_let) */
@@ -13438,6 +13440,7 @@ static int unassigned_read;     /* the last error read a primed variable not yet
 static int unchanged_enabled;   /* TLC's error for that, as UNCHANGED in ENABLED reads it */
 static Value **next_state;      /* the next state an action assigns; NULL entries unassigned */
 static Value **gen_target;      /* the state being assigned */
+static unsigned gen_stamp;      /* how often a value of gen_target has changed */
 static int shifted;             /* cur_state is not the outer state: under ', in cdot, or in made_in */
 static int gen_init;            /* assigning unprimed variables: an initial predicate */
 static unsigned long state_reads;        /* incremented by each read of a variable */
@@ -13993,10 +13996,28 @@ static Value **assigned_in_target(void) {
 }
 /* Whether a state being generated has the values b was forced with, or
    more, as TLC reads the cached value of a LazyValue. */
-static int forced_in_target(Env *b) {
-    for (int i = 0; b->assigned && i < nvars; i++)
-        if (b->assigned[i] && !(gen_target && gen_target[i] && veq(b->assigned[i], gen_target[i]))) return 0;
+static inline int forced_in_target(Env *b) {
+    for (int i = 0; b->assigned && i < nvars; i++) {
+        Value *was = b->assigned[i];
+        if (was && !(gen_target && gen_target[i] && (was == gen_target[i] || veq(was, gen_target[i])))) return 0;
+    }
     return 1;
+}
+
+/* v, b's value read again: a state being generated that lacks what b was
+   forced with has TLC compute a LazyValue anew, and cache it for itself. */
+static __attribute__((noinline)) void forced_again(Env *b) {
+    b->assigned_at = gen_stamp, b->assigned_in = gen_target;
+    if (!forced_in_target(b) && b->perm == (arena == &perm_arena)) {
+        Arena *saved = keeping(b->perm);
+        b->assigned = snapshot(gen_target);
+        arena = saved;
+    }
+}
+
+static inline Value *read_again(Env *b, Value *v) {
+    if (__builtin_expect(b->assigned != NULL && (b->assigned_at != gen_stamp || b->assigned_in != gen_target), 0)) forced_again(b);
+    return v;
 }
 
 /* b's value where it holds, or NULL: read as what it was computed from. */
@@ -14100,9 +14121,9 @@ static int is_noisy(Expr *e) {
 static Cov *cov_forced(Def *d);
 static Value *force(Env *b) {
     if (b->e && !enabled_now && !(b->def && b->def->kind == D_FCN) && is_noisy(b->e)) return force_impure(b);
-    if (b->v && !b->stateful) return b->v;
+    if (b->v && !b->stateful) return read_again(b, b->v);
     Value *was = kept_value(b);
-    if (was) return was;
+    if (was) return read_again(b, was);
     /* under -coverage a primed argument is charged once, as TLC's LazyValue */
     if (__builtin_expect(cov_at != NULL, 0) && b->v && b->stateful == COUNTED && !enabled_now && !shifted && forced_in_target(b)) {
         read_state();
@@ -14137,7 +14158,7 @@ static Value *force(Env *b) {
             b->v = v, b->stateful = PRIMED, b->primed = prime_now;   /* for the rest of this prime, one state */
         else if (at && !b->perm && !prime_now && !enabled_now && !shifted && moving != moving_reads)
             b->v = v, b->stateful = COUNTED;
-        if (b->v == v) b->assigned = assigned_in_target();
+        if (b->v == v && v->kind == V_BOOL) b->assigned = assigned_in_target(), b->assigned_at = gen_stamp, b->assigned_in = gen_target;
     }
     arena = saved;
     return v;
@@ -15541,7 +15562,19 @@ static Value *eval_primed(Expr *e, Ctx c) {
     return v;
 }
 
-static __attribute__((noinline)) Value *ev_prime(Expr *e, Ctx c) { return eval_primed(e->args[0], c); }
+/* As TLC, in ENABLED a primed parameter is its argument primed, the prime
+   still written where it is: the parameter keeps no value of that, for its
+   unprimed reads. */
+static __attribute__((noinline)) Value *ev_prime(Expr *e, Ctx c) {
+    Expr *a = e->args[0];
+    Env *b = enabled_now && a->kind == K_BOUND ? env_find(c.env, a->def) : NULL;
+    if (!b || !b->e) return eval_primed(a, c);
+    Inst *saved = prime_inst;
+    prime_inst = c.inst;
+    Value *v = eval_primed_in(b->e, (Ctx){b->ctx_env, b->ctx_inst});
+    prime_inst = saved;
+    return v;
+}
 
 /* Whether e' = e. */
 static int kept(Expr *e, Ctx c) {
@@ -18750,10 +18783,11 @@ static int gen_cont(Cont *k) {
     int assigned = 1;
     for (int i = 0; i < nvars && assigned; i++) assigned = gen_target[i] != NULL;
     if (k->unchanged == 2) return gen_kept(k->e, k->c, k->next, k->pc);
-    if (!assigned || nowarning || gen_emit == enabled_emit) return k->unchanged ? gen_unchanged(k->e, k->c, k->next, k->pc) : gen(k->e, k->c, k->next);
+    if (!assigned || (nowarning && !gen_init) || gen_emit == enabled_emit) return k->unchanged ? gen_unchanged(k->e, k->c, k->next, k->pc) : gen(k->e, k->c, k->next);
     /* Once every variable has a value, TLC evaluates the remaining
-       conjuncts as formulas, but not in ENABLED, nor with -nowarning:
-       a disjunction stops at its first true disjunct. */
+       conjuncts as formulas, but not in ENABLED, nor, in a next-state
+       relation, with -nowarning: a disjunction stops at its first true
+       disjunct. */
     for (; k; k = k->next) {
         Value *v = k->unchanged ? BOOLV(kept(k->e, k->c)) : eval(k->e, k->c);
         if (v->kind != V_BOOL) not_boolean(k->e, v);
@@ -19201,9 +19235,9 @@ static int assignable(Expr *lhs, Ctx c, Inst *pc) {
    another, each time a variable's value changes (fr_kept). */
 static int gen_assign(int var, Value *v, Cont *k) {
     int now = gen_target == cur_state;
-    gen_target[var] = v, fast_stamp += now;
+    gen_target[var] = v, fast_stamp += now, gen_stamp++;
     int r = gen_cont(k);
-    gen_target[var] = NULL, fast_stamp += now;
+    gen_target[var] = NULL, fast_stamp += now, gen_stamp++;
     return r;
 }
 
@@ -19435,8 +19469,10 @@ static int gen_kept(Expr *e, Ctx c, Cont *k, Inst *pc) {
     int n = 0;
     for (int i = 0; i < nvars; i++)
         if (!gen_target[i]) gen_target[i] = cur_state[i], free[n++] = (Value *)(intptr_t)i;
+    gen_stamp++;
     int r = unchanged_now(e, c, pc, NULL) ? gen_cont(k) : 0;
     while (n--) gen_target[(intptr_t)free[n]] = NULL;
+    gen_stamp++;
     return r;
 }
 
@@ -58840,7 +58876,7 @@ static void reset_check(void) {
     Z(cappnodes); Z(pnodes_mapped); Z(psearch); Z(product_file); Z(product_used); Z(product_size); Z(product_backed); Z(natom_files); Z(pnodes_of_own); Z(pnodes_of); Z(product_arena); Z(sccs_file); Z(live_cap); Z(nlive_cap); Z(live_cap_backed); Z(tlc_fps); Z(tlc_fps_backed); Z(step_atoms_backed);
     Z(ntlc_fps); Z(live_orders); Z(nlive_orders); Z(live_order_at); Z(order_slot); Z(order_cap); Z(order_used); Z(order_pend); Z(order_ncap); Z(steps_found);
     Z(steps_cap); Z(steps_order); Z(steps_ncap); Z(sim_edges); Z(nsim_edges); Z(fair_rest); Z(fair_rest_c);
-    Z(value_frees); Z(region_closes); Z(lambda_memo); Z(memo_states); Z(subscripts); Z(nsubscripts); Z(vmemo_at); Z(fast_slots); Z(fast_budget); Z(fast_depth); Z(fast_stamp); Z(check_same); Z(fast_open); Z(fast_ctx); Z(fast_at);
+    Z(value_frees); Z(region_closes); Z(lambda_memo); Z(memo_states); Z(subscripts); Z(nsubscripts); Z(vmemo_at); Z(fast_slots); Z(fast_budget); Z(fast_depth); Z(fast_stamp); Z(gen_stamp); Z(check_same); Z(fast_open); Z(fast_ctx); Z(fast_at);
     Z(formulas); Z(nformulas); Z(formula_cap); Z(fast_inst); Z(fg_assigned); Z(fg_open); Z(fg_slots); Z(fg_out); Z(fg_fps); Z(fg_nout); Z(fg_from); Z(fg_capout); Z(emit_fp); Z(emit_fp_known); Z(fg_env);
     Z(shapes); Z(nshapes); Z(capshapes); Z(exp_vals); Z(exp_ids); Z(search_ids); Z(nsearch_ids); Z(ids_arena); Z(ids_on); Z(state_memos); Z(state_memo_arena); Z(memo_state); Z(memo_epoch); Z(fg_first); Z(fg_last); Z(fg_capacts); Z(seen_first_known); Z(outside); Z(noutside); Z(capoutside); Z(outside_on); Z(outside_cur); Z(outside_h); Z(outside_epoch); Z(outside_frees); Z(step_state); Z(step_fp); Z(step_known); Z(steps_held); Z(nsteps_held); Z(capsteps_held); Z(held_epoch); Z(steps_pure); Z(subst_memos); Z(subst_memo_arena);
     Z(nfair_rest); Z(search_arena); Z(pem_off); Z(pem_blocked); Z(npem_blocked); Z(accepted); Z(naccepted); Z(stamps); Z(nstamps); Z(nsets); Z(pairs); Z(npairs);
