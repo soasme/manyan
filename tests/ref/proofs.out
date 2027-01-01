@@ -123,7 +123,11 @@ deadlock proved as written
 PrimedEnabledRec
 deadlock proved as written
 PrimedEnabledRecBad
-not proved: ENABLED A in the next-state action is not of the fragment
+deadlock proved as written
+PrimedEnabledRecIn
+deadlock proved as written
+PrimedEnabledRecCall
+deadlock proved as written
 Undecided
 invariant Inv proved as written
 deadlock proved as written
