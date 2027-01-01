@@ -66,7 +66,9 @@ differs, both results and the state:
 runs the suite with it, which must report what it does without, and
 `tests/jit_check.py`, which plants a difference in the C of an action, a
 guard and an invariant (`MANYAN_JIT_CC` names a compiler that edits the
-source first) and expects the error. To check a model on its own:
+source first) and expects the error. `make test-jit-models DIR=...` runs it
+on the Replication models (DIR is their specifications directory), which
+must end with the engine's verdicts and counts. To check a model on its own:
 
     manyan -jit-check -config Model.cfg Model
 
