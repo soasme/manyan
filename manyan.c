@@ -2241,6 +2241,7 @@ static __attribute__((cold)) int big_vcmp(Value *a, Value *b) {
 }
 static inline int atoms_cmp(Value **x, Value **y, int n) {
     for (int i = 0; i < n; i++) {
+        if (x[i] == y[i] && ID_ATOM(x[i]->kind)) continue;   /* one atom, as most of a record's keys are */
         if (x[i]->kind != y[i]->kind || !ID_ATOM(x[i]->kind)) return NOT_ATOMS;
         if (x[i]->u.i != y[i]->u.i) return x[i]->u.i < y[i]->u.i ? -1 : 1;
     }
@@ -3789,7 +3790,13 @@ static Value *mk_fcn_from(List *keys, List *vals) {
     int n = keys->n;
     Pair *p = NEWN(Pair, n);
     for (int i = 0; i < n; i++) { p[i].k = keys->v[i]; p[i].v = vals->v[i]; }
-    if (n > 1) qsort(p, (size_t)n, sizeof(Pair), cmp_pair);
+    if (n > 32) qsort(p, (size_t)n, sizeof(Pair), cmp_pair);
+    else for (int i = 1; i < n; i++) {   /* by insertion, as set_normalize: pairs are often nearly in order */
+        Pair x = p[i];
+        int j = i;
+        for (; j > 0 && vcmp(p[j - 1].k, x.k) > 0; j--) p[j] = p[j - 1];
+        p[j] = x;
+    }
     Value *f = mk_fcn(n);
     for (int i = 0; i < n; i++) { f->u.fcn.keys[i] = p[i].k; f->u.fcn.vals[i] = p[i].v; }
     return f;
@@ -14112,8 +14119,8 @@ static int is_noisy(Expr *e) {
 }
 
 static Cov *cov_forced(Def *d);
-static Value *force(Env *b) {
-    if (b->e && !enabled_now && !(b->def && b->def->kind == D_FCN) && is_noisy(b->e)) return force_impure(b);
+static Value *force_slow(Env *b) {
+    if (b->e && (b->e->noisy != 1 && is_noisy(b->e)) && !enabled_now && !(b->def && b->def->kind == D_FCN)) return force_impure(b);
     if (b->v && !b->stateful) return read_again(b, b->v);
     Value *was = kept_value(b);
     if (was) return read_again(b, was);
@@ -14155,6 +14162,12 @@ static Value *force(Env *b) {
     }
     arena = saved;
     return v;
+}
+
+/* A value kept of a binding that prints nothing is returned at once. */
+static inline Value *force(Env *b) {
+    if (__builtin_expect(b->v && !b->stateful && (!b->e || b->e->noisy == 1), 1)) return read_again(b, b->v);
+    return force_slow(b);
 }
 
 static const char *def_name(Def *d) { return S(d->name); }
@@ -21931,7 +21944,111 @@ static Value *permute(Value *v, Value *perm) {
     return v;
 }
 
-static Value *permute_value(Value *v, Value *perm);
+static Value *permute_composite(Value *v, Value *perm);
+
+/* What perm makes of v. */
+static inline Value *permute_value(Value *v, Value *perm) {
+    if (v->kind <= V_MODEL) return v->kind == V_MODEL ? permute(v, perm) : v;
+    return permute_composite(v, perm);
+}
+
+/* Into vals, the values of f, of atoms for keys, each moved to the place of
+   its key's image under perm; 0 if an image is no key of f. Where the
+   permutation maps the domain to itself (as Server), the keys stay sorted:
+   nothing to sort. */
+static int permute_atoms(Value *f, Value *perm, Value **vals) {
+    if (typed_models || (f->n && f->u.fcn.keys[0]->kind > V_MODEL)) return 0;
+    for (int i = 0; i < f->n; i++) {
+        Value *k = f->u.fcn.keys[i], *pk = permute(k, perm);
+        if (k->kind > V_MODEL) return 0;
+        int j = i;
+        if (pk != k) for (j = 0; j < f->n && !(f->u.fcn.keys[j]->kind == V_MODEL && f->u.fcn.keys[j]->u.i == pk->u.i); j++) {}
+        if (j == f->n) return 0;
+        vals[j] = permute_value(f->u.fcn.vals[i], perm);
+    }
+    return 1;
+}
+
+/* The keys of a function under a permutation: their images sorted, and the
+   place in them of each key's image (pos), and the key of each place (from).
+   Kept while the addresses name the same values: the functions of an
+   expansion that differ in their values only (EXCEPT) share their keys,
+   and so what becomes of them; those that differ in a few keys are made of
+   the last one's images, as successors of a state are. Only for keys that
+   are not atoms, of which permute_atoms takes care. */
+typedef struct { Value **keys, *perm, **image; int n, *pos, *from; unsigned frees, closes; int depth; } KeysMemo;
+#define KEYS_MEMO (1 << 12)
+static KeysMemo keys_memo[KEYS_MEMO], keys_base[1024];
+
+static int *keys_to;   /* where each key of a base went: its place in the keys, or -1 */
+static int nkeys_to;
+
+static int keys_kept(KeysMemo *m) { return m->frees == value_frees && m->depth <= nregions && m->closes == closes_below(m->depth); }
+
+/* Into image and from, those of keys made of base's, which has all but a few
+   of the keys; 0 if it has not. */
+static int keys_patched(KeysMemo *base, Value **keys, int n, Value *perm, Value **image, int *from) {
+    if (base->n > nkeys_to) keys_to = xrealloc(keys_to, sizeof(int) * (size_t)(nkeys_to = base->n));
+    int *to = keys_to, n0 = base->n, add[8], nadd = 0, m = 0;
+    /* The keys in both are in the same order, so each is found within a few places. */
+    for (int i = 0, j = 0, cut = 0; i < n || j < n0;) {
+        if (i < n && j < n0 && keys[i] == base->keys[j]) { to[j++] = i++; continue; }
+        int gone = 0, new = 0;   /* base's from j, the keys' from i */
+        for (int t = 1; t <= 4 && !gone && !new; t++) {
+            if (i < n && j + t < n0 && keys[i] == base->keys[j + t]) gone = t;
+            else if (j < n0 && i + t < n && keys[i + t] == base->keys[j]) new = t;
+            else if (i + t < n && j + t < n0 && keys[i + t] == base->keys[j + t]) gone = new = t;
+        }
+        if (!gone && !new) gone = j < n0, new = i < n;   /* what is left, or all that differs */
+        if (cut += gone + new, cut > 8 || nadd + new > 8 || (!gone && !new)) return 0;
+        for (int t = 0; t < gone; t++) to[j++] = -1;
+        for (int t = 0; t < new; t++) add[nadd++] = i++;
+    }
+    for (int q = 0; q < n0; q++) {
+        int key = base->from ? base->from[q] : q;   /* a base that moved nothing has no places */
+        if (to[key] >= 0) image[m] = base->image[q], from[m++] = to[key];
+    }
+    for (int k = 0; k < nadd; k++) {
+        Value *pk = permute_value(keys[add[k]], perm);
+        int j = m++;
+        for (; j > 0 && vcmp(image[j - 1], pk) > 0; j--) image[j] = image[j - 1], from[j] = from[j - 1];
+        image[j] = pk, from[j] = add[k];
+    }
+    return m == n;
+}
+
+#define KEYS_STACK 64   /* the keys of a function that take no room in the arena until they move */
+
+static KeysMemo *keys_permuted(Value *f, Value *perm) {
+    Value **keys = f->u.fcn.keys;
+    int n = f->n;
+    KeysMemo *m = &keys_memo[(((uintptr_t)keys >> 4) * 31 + ((uintptr_t)perm >> 4)) & (KEYS_MEMO - 1)];
+    if (m->keys == keys && m->perm == perm && m->n == n && keys_kept(m)) return m;
+    KeysMemo *base = &keys_base[((uintptr_t)perm >> 4) & 1023];
+    Value *image_stack[KEYS_STACK];
+    int from_stack[KEYS_STACK];
+    Value **image = n <= KEYS_STACK ? image_stack : alloc_raw(sizeof(Value *) * (size_t)n);
+    int *from = n <= KEYS_STACK ? from_stack : alloc_raw(sizeof(int) * (size_t)n), same = 1;
+    if (!(base->perm == perm && keys_kept(base) && keys_patched(base, keys, n, perm, image, from))) {
+        for (int i = 0; i < n; i++) {   /* by insertion: the images are often nearly in order */
+            Value *pk = permute_value(keys[i], perm);
+            int j = i;
+            for (; j > 0 && vcmp(image[j - 1], pk) > 0; j--) image[j] = image[j - 1], from[j] = from[j - 1];
+            image[j] = pk, from[j] = i;
+        }
+    }
+    for (int j = 0; j < n; j++) same &= image[j] == keys[j] && from[j] == j;
+    if (same) *m = (KeysMemo){keys, perm, keys, n, NULL, NULL, value_frees, closes_below(nregions), nregions};
+    else {
+        Value **kept_image = alloc_raw(sizeof(Value *) * (size_t)n);
+        int *pos = alloc_raw(sizeof(int) * (size_t)n), *kept_from = alloc_raw(sizeof(int) * (size_t)n);
+        memcpy(kept_image, image, sizeof(Value *) * (size_t)n), memcpy(kept_from, from, sizeof(int) * (size_t)n);
+        for (int j = 0; j < n; j++) pos[from[j]] = j;
+        *m = (KeysMemo){keys, perm, kept_image, n, pos, kept_from, value_frees, closes_below(nregions), nregions};
+    }
+    *base = *m;
+    return m;
+}
 
 /* v with each model value mapped by perm; v itself where none moves. */
 static Value *permute_build(Value *v, Value *perm) {
@@ -21964,18 +22081,22 @@ static Value *permute_build(Value *v, Value *perm) {
         if (set_is_infinite(v->u.l.a)) return v;
         return permute_value(realize(v), perm);
     case V_FCN: {
-        List keys = {0}, vals = {0};
-        for (int i = 0; i < v->n; i++) {
-            Value *k = v->u.fcn.keys[i], *x = v->u.fcn.vals[i];
-            Value *pk = permute_value(k, perm), *px = permute_value(x, perm);
-            if ((pk != k || px != x) && !keys.n)
-                for (int j = 0; j < i; j++) { list_add(&keys, v->u.fcn.keys[j]); list_add(&vals, v->u.fcn.vals[j]); }
-            if (keys.n || pk != k || px != x) { list_add(&keys, pk); list_add(&vals, px); }
+        Value *stack[KEYS_STACK];
+        int n = v->n;
+        Value **vals = n <= KEYS_STACK ? stack : alloc_raw(sizeof(Value *) * (size_t)n), **keys = v->u.fcn.keys;
+        KeysMemo m = {0};
+        if (!permute_atoms(v, perm, vals)) {
+            m = *keys_permuted(v, perm);   /* the values' own may take its place */
+            keys = m.image;
+            if (!m.pos) for (int i = 0; i < n; i++) vals[i] = permute_value(v->u.fcn.vals[i], perm);
+            else for (int i = 0; i < n; i++) vals[m.pos[i]] = permute_value(v->u.fcn.vals[i], perm);
         }
-        if (!keys.n) return v;
-        Value *f = mk_fcn_from(&keys, &vals);
-        f->made = v->made;
-        f->range = v->range;
+        int changed = keys != v->u.fcn.keys;
+        for (int i = 0; i < n; i++) changed |= vals[i] != v->u.fcn.vals[i];
+        if (!changed) return v;
+        Value *f = NEW(Value);
+        f->kind = V_FCN, f->n = n, f->made = v->made, f->range = v->range;
+        f->u.fcn.keys = keys, f->u.fcn.vals = vals == stack ? memcpy(alloc_raw(sizeof(Value *) * (size_t)n), stack, sizeof(Value *) * (size_t)n) : vals;
         return f;
     }
     default:
@@ -21990,7 +22111,7 @@ typedef struct { Value *v, *perm, *out; unsigned frees, closes; int depth; } Per
 #define PERM_MEMO (1 << 14)
 static PermMemo perm_memo[PERM_MEMO];
 
-static Value *permute_value(Value *v, Value *perm) {
+static Value *permute_composite(Value *v, Value *perm) {
     if (v->kind != V_SET && v->kind != V_TUPLE && v->kind != V_FCN) return permute_build(v, perm);
     PermMemo *m = &perm_memo[(((uintptr_t)v >> 4) * 31 + ((uintptr_t)perm >> 4)) & (PERM_MEMO - 1)];
     if (m->v == v && m->perm == perm && m->frees == value_frees && m->depth <= nregions && m->closes == closes_below(m->depth)) return m->out;
@@ -22146,20 +22267,30 @@ static int permuted_hashes(Value *v, uint64_t *h, int atom, int depth) {
     return moved;
 }
 
+static Value **images;   /* the images least_permutation has made so far, by permutation and variable */
+static size_t nimages;
+
 /* As TLC takes a state under symmetry: the least of its permutations,
-   comparing the variables' values in turn. */
+   comparing the variables' values in turn. A variable is permuted only when
+   a comparison reaches it, and the least state is built at the end. */
 static Value **least_permutation(Value **st) {
-    Value **best = st;
+    size_t cells = (size_t)nsymmetry * (size_t)nvars;
+    if (cells > nimages) images = xrealloc(images, sizeof(Value *) * (nimages = cells));
+    Value **image = memset(images, 0, sizeof(Value *) * cells);
+#define IMAGE(p, i) (image[(size_t)(p) * (size_t)nvars + (size_t)(i)] ? image[(size_t)(p) * (size_t)nvars + (size_t)(i)] \
+                     : (image[(size_t)(p) * (size_t)nvars + (size_t)(i)] = permute_value(st[i], symmetry[p])))
+    int best = -1;   /* -1: st itself */
     for (int p = 0; p < nsymmetry; p++) {
-        Value **t = NEWN(Value *, nvars);
         int c = 0;
-        for (int i = 0; i < nvars && c <= 0; i++) {
-            t[i] = permute_value(st[i], symmetry[p]);
-            if (!c) c = vcmp(t[i], best[i]);
-        }
-        if (c < 0) best = t;
+        if (!symmetry[p]->n) continue;   /* the identity is st, never less than the least so far */
+        for (int i = 0; i < nvars && !c; i++) c = vcmp(IMAGE(p, i), best < 0 ? st[i] : IMAGE(best, i));
+        if (c < 0) best = p;
     }
-    return best;
+    if (best < 0) return st;
+    Value **least = NEWN(Value *, nvars);
+    for (int i = 0; i < nvars; i++) least[i] = IMAGE(best, i);
+    return least;
+#undef IMAGE
 }
 
 /* The level TLC evaluates the view of a state at, as least stands for st:
@@ -22262,10 +22393,85 @@ static uint64_t cut_fp(uint64_t h) { return fmix(h >> (64 - MANYAN_FP_BITS)); }
 static inline uint64_t cut_fp(uint64_t h) { return h; }
 #endif
 
+/* What a value is, as a hash that changes nothing in it and fails on
+   nothing: 0 for a value kept as a definition, or as an interval. The
+   hashes of the larger values are kept while the addresses name the same
+   values, as permute_value's: the states of one expansion share most of
+   theirs. */
+typedef struct { Value *v; uint64_t hash; unsigned frees, closes; int depth; } RawMemo;
+#define RAW_MEMO (1 << 14)
+static RawMemo raw_memo[RAW_MEMO];
+
+static inline uint64_t nonzero(uint64_t h) { return h ? h : 1; }
+
+static uint64_t raw_hash(Value *v) {
+    if (v->kind <= V_MODEL) return nonzero(fmix(atom_word(v->kind, v->u.i)));
+    if (v->kind != V_SET && v->kind != V_TUPLE && v->kind != V_FCN) return 0;
+    RawMemo *m = &raw_memo[((uintptr_t)v >> 4) & (RAW_MEMO - 1)];
+    if (m->v == v && m->frees == value_frees && m->depth <= nregions && m->closes == closes_below(m->depth)) return m->hash;
+    uint64_t sum = 0, out = 0;
+    for (int i = 0; i < v->n; i++) {
+        uint64_t k = v->kind == V_TUPLE ? nonzero(fmix(atom_word(V_INT, i + 1))) : v->kind == V_SET ? 1 : raw_hash(v->u.fcn.keys[i]);
+        uint64_t x = raw_hash(v->kind == V_SET ? v->u.set.elems[i] : v->u.fcn.vals[i]);
+        if (!k || !x) goto done;
+        sum += v->kind == V_SET ? x : wymix(k ^ 0x8ebc6af09c88c6e3ULL, x ^ 0x589965cc75374cc3ULL);
+    }
+    out = nonzero(fmix(sum ^ ((uint64_t)v->kind | (uint64_t)v->n << 8)));
+done:
+    *m = (RawMemo){v, out, value_frees, closes_below(nregions), nregions};
+    return out;
+}
+
+/* The fingerprints of the states under a VIEW, kept by the state as the
+   search made it: it makes the same state again from others, the more where
+   a symmetry leaves many of its states equal (60% of Raft's). The key is a
+   64-bit fingerprint of the state's variables as they are, made as value_hash
+   makes the one the seen-table relies on (each atom mixed by kind and value
+   before sums and pairs combine it), so a hit is as sure as a hit there; the
+   table is not read on a hash that is less. Where the view is of the level,
+   as view_level says, the level is in it. */
+typedef struct { uint64_t key, fp; } RawFp;
+#define RAW_FPS (1 << 19)
+static RawFp *raw_fps;
+static Value **raw_last;
+static uint64_t *raw_last_hash;
+static unsigned *raw_last_resets;
+
+/* The key of a state: its variables' hashes, of those that changed since
+   the last state asked (as fp_last), or 0. */
+static uint64_t raw_key(Value **st) {
+    if (!raw_last) {
+        raw_last = xcalloc((size_t)nvars, sizeof(Value *));
+        raw_last_hash = xcalloc((size_t)nvars, sizeof(uint64_t));
+        raw_last_resets = xcalloc((size_t)nvars, sizeof(unsigned));
+    }
+    uint64_t key = fmix((uint64_t)nvars);
+    for (int i = 0; i < nvars; i++) {
+        if (st[i] != raw_last[i] || raw_last_resets[i] != scratch_resets) {
+            raw_last[i] = st[i], raw_last_resets[i] = scratch_resets;
+            raw_last_hash[i] = raw_hash(st[i]);
+        }
+        if (!raw_last_hash[i]) return 0;
+        key = wymix(key ^ raw_last_hash[i], 0xe7037ed1a0b428dbULL);
+    }
+    return nonzero(key);
+}
+
 static uint64_t own_fingerprint(Value **st, int64_t level) {
     if (view_expr) {
+        uint64_t key = coverage < 0 ? raw_key(st) : 0, at = wymix(key ^ (uint64_t)level, 0x2d358dccaa6c78a5ULL);
+        if (key && !raw_fps) raw_fps = xcalloc(RAW_FPS, sizeof *raw_fps);
+        RawFp *free = &raw_fps[key & (RAW_FPS - 1)], *bound = &raw_fps[at & (RAW_FPS - 1)];   /* where the level is not in it, or is */
+        if (key && free->key == key) return free->fp;
+        if (key && bound->key == nonzero(at)) return bound->fp;
+        unsigned long seen = effects;
         Value **least = nsymmetry ? least_permutation(st) : st;
-        return cut_fp(value_hash(view_of(least, view_level(least, st, level))));
+        uint64_t fp = cut_fp(value_hash(view_of(least, view_level(least, st, level))));
+        if (key && effects == seen) {
+            if (least != st && !strict) *free = (RawFp){key, fp};
+            else *bound = (RawFp){nonzero(at), fp};
+        }
+        return fp;
     }
     uint64_t h = 0;
     if (!nsymmetry) {
@@ -22510,7 +22716,7 @@ static unsigned *enc_last_resets;
 static uint32_t *enc_last_id;
 static void encode_state(Buf *b, Value **st) {
     encoding_register = 0;   /* left set where a register's value failed to encode */
-    if (simulating || dist_port) {   /* a simulation empties the store for each behavior; a worker is sent the bytes */
+    if (simulating) {   /* a simulation empties the store for each behavior */
         for (int i = 0; i < nvars; i++) encode(b, st[i]);
         return;
     }
@@ -30665,6 +30871,9 @@ static uint64_t *ly_cw, *ly_nw;   /* the state's words, its successor's */
 static uint64_t *ly_out;          /* the successors found, ly_words each */
 static int ly_nout, ly_capout;
 static StateId ly_loaded = -1;    /* the state ly_cw holds, -1 none */
+static StateId ly_refused = -1;   /* the last state some value of which does not pack, -1 none: its other actions are the engine's at once */
+static long ly_nrefused, ly_nloaded;   /* the states refused, the states loaded */
+static int ly_asked;
 static uint64_t *ly_chash;        /* each variable's hash in it, once found */
 static char *ly_chashed;
 static uint64_t *ly_csum, *ly_cn; /* a subset variable's: its elements' hashes' sum, their number */
@@ -31128,6 +31337,7 @@ static void ly_words_setup(void) {
 
 static int ly_load(StateId idx) {
     if (ly_loaded == idx) return 1;
+    if (ly_refused == idx) return 0;
     ly_words_setup();
     ly_loaded = -1;
     ly_cgen++;
@@ -31139,14 +31349,19 @@ static int ly_load(StateId idx) {
         if (*p != 'P' || (q = p + 1, get_int(&q) != i)) {
             Value **st = decode_state(idx);
             memset(ly_cw, 0, sizeof(uint64_t) * (size_t)ly_words);
-            for (int j = 0; j < nvars; j++) if (!ly_pack_quiet(layouts[j], st[j], ly_cur[j])) return 0;
+            for (int j = 0; j < nvars; j++) if (!ly_pack_quiet(layouts[j], st[j], ly_cur[j])) {
+                ly_refused = idx;
+                /* the layouts, inferred from too few states, fit few: lowering costs more than it saves (not where MANYAN_LAYOUT or -jit-check asks for it) */
+                if (++ly_nrefused > 1024 && ly_nrefused > 8 * ly_nloaded && !ly_asked && !jit_check) layout_store = layout_lowering = 0;
+                return 0;
+            }
             break;
         }
         size_t bytes = (size_t)(layouts[i]->bits + 7) / 8;
         memcpy(ly_cur[i], q, bytes);
         p = q + bytes;
     }
-    ly_loaded = idx;
+    ly_loaded = idx, ly_nloaded++;
     return 1;
 }
 
@@ -32247,7 +32462,7 @@ static void layout_reset(void) {
     LZ(lid_v); LZ(lid_cls); LZ(lid_n); LZ(lid_cap); LZ(lid_enc); LZ(lid_val); LZ(lid_size); LZ(ly_bool_ids); LZ(ly_int_ids);
     LZ(ly_fail_to); LZ(ly_nslots); LZ(ly_priming); LZ(ly_at); LZ(ly_free_vars); LZ(ly_shared_defs); LZ(ly_shared); LZ(ly_nshared); LZ(ly_sharing); LZ(ly_stamp);
     LZ(ly_cur); LZ(ly_next); LZ(ly_assigned); LZ(ly_nassigned); LZ(ly_capframe); LZ(ly_frame); LZ(ly_nframe); LZ(ly_own); LZ(ly_pairs); LZ(ly_cappairs); LZ(ly_npairs);
-    LZ(ly_acts); LZ(ly_ninit_held); LZ(ly_asked); LZ(ly_syml); LZ(ly_sfps); LZ(ly_csym); LZ(ly_inv_code); LZ(ly_init_run); LZ(ly_init_code); LZ(ly_build_init); LZ(ly_compiled); LZ(ln_chunk); LZ(ln_left); LZ(ln_cold); LZ(ln_cold_left); LZ(ly_build_tick); LZ(ly_unit); LZ(ly_unit_due); LZ(ly_build_t); LZ(ly_build_made); LZ(ly_build_imade); LZ(ly_build_ninv); LZ(ly_comp_from); LZ(ly_why); LZ(ly_words); LZ(ly_cw); LZ(ly_nw); LZ(ly_cid); LZ(ly_cidgen); LZ(ly_cgen); LZ(ly_out); LZ(ly_nout); LZ(ly_capout); ly_loaded = -1;
+    LZ(ly_acts); LZ(ly_ninit_held); LZ(ly_asked); LZ(ly_syml); LZ(ly_sfps); LZ(ly_csym); LZ(ly_inv_code); LZ(ly_init_run); LZ(ly_init_code); LZ(ly_build_init); LZ(ly_compiled); LZ(ln_chunk); LZ(ln_left); LZ(ln_cold); LZ(ln_cold_left); LZ(ly_build_tick); LZ(ly_unit); LZ(ly_unit_due); LZ(ly_build_t); LZ(ly_build_made); LZ(ly_build_imade); LZ(ly_build_ninv); LZ(ly_comp_from); LZ(ly_why); LZ(ly_words); LZ(ly_cw); LZ(ly_nw); LZ(ly_cid); LZ(ly_cidgen); LZ(ly_cgen); LZ(ly_out); LZ(ly_nout); LZ(ly_capout); LZ(ly_nrefused); LZ(ly_nloaded); ly_loaded = ly_refused = -1;
     LZ(ly_chash); LZ(ly_chashed); LZ(ly_csum); LZ(ly_cn); LZ(ly_csummed);
     LZ(ly_invs); LZ(ly_invs_known); LZ(ly_ifilt); LZ(ly_ninit_cands); LZ(ly_ninit_packed); LZ(ly_nifilt_asked); LZ(ly_nifilt); LZ(ly_inv_slots); LZ(ly_nknown); LZ(ly_nadded); LZ(ly_noutside_found); LZ(ly_nengine); LZ(ly_inv_why);
     LZ(ly_outside); LZ(ly_capoutside); LZ(ly_noutside); LZ(ly_compared); LZ(ly_mismatched); LZ(ly_cmp_j); LZ(ly_cmp_bad); LZ(init_tab_now); LZ(init_cmp_tabs); LZ(init_cmp_all); LZ(init_cmp_ids); LZ(init_cmp_n); LZ(init_cmp_j); LZ(init_cmp_bad);
@@ -35933,8 +36148,9 @@ enum { DIST_HELLO = 'H', DIST_SPEC = 'S', DIST_READY = 'R', DIST_BATCH = 'B', DI
        /* the partitions' links to each other: where one listens; the others' addresses; whether it linked to all;
           whether to use the links; a link's greeting; a level's end on a link */
        DIST_PORT = 'L', DIST_MESH = 'M', DIST_LINKED = 'Y', DIST_GO = 'G', DIST_GREET = 'H', DIST_MARK = 'Z' };
-#define DIST_BATCH_STATES 512   /* states a worker is sent at once */
+#define DIST_BATCH_STATES 256   /* states a worker is sent at once */
 #define GAP_CHUNK 4096   /* a partition's fingerprints sent at once, for the estimate */
+#define DIST_KEPT (1 << 20)     /* a worker's buffer, once empty, is kept only up to this many bytes */
 #define DIST_HELD 2             /* batches a worker holds at once, the next sent as it works */
 #define DIST_SILENCE 60         /* seconds a worker holding batches may say nothing: then it is taken for gone */
 
@@ -35985,25 +36201,15 @@ static void dist_keep(const char *path, const char *text, size_t n) {
     dist_bytes(&dist_files, text, n);
 }
 
-/* The end of a value as encode writes it. */
-static const char *plain_end(const char *p) {
-    switch (*p++) {
-    case 'b': return p + 1;
-    case 'i': case 's': case 'm': get_int(&p); return p;
-    case 'L': {
-        int kind = *p++;
-        int64_t n = get_int(&p);
-        if (kind == L_TIMES || kind == L_RCDSET) {
-            for (n *= 2; n-- > 0;) if (*p++) p = plain_end(p);
-        } else if (kind == L_CUP || kind == L_CAP || kind == L_DIFF || kind == L_FCNSET) p = plain_end(plain_end(p));
-        else if (kind != L_NAT && kind != L_INT && kind != L_STRING && kind != L_ANY) p = plain_end(p);
-        return p;
-    }
-    case 'B': { int64_t n = get_int(&p); for (int64_t i = 0; i < llabs(n); i++) get_int(&p); return p; }
-    case 'I': get_int(&p); get_int(&p); return p;
-    case 'S': case 'T': { int64_t n = get_int(&p); while (n-- > 0) p = plain_end(p); return p; }
-    default: { int64_t n = get_int(&p); while (n-- > 0) p = plain_end(plain_end(p)); return p; }   /* a function's keys and values */
-    }
+/* State idx as encode writes it, which a worker is sent: the store interns its values. */
+static Buf dist_plain;
+static const Buf *state_plain(StateId idx) {
+    Region *r = region_open();
+    Value **st = decode_state(idx);
+    dist_plain.n = 0;
+    for (int i = 0; i < nvars; i++) encode(&dist_plain, st[i]);
+    region_close(r);
+    return &dist_plain;
 }
 
 static uint64_t strs_hash(int n) {
@@ -36030,6 +36236,7 @@ static Peer *peers;
 static int npeers, dist_listener = -1;
 typedef struct { int peer; Buf result; } DistBatch;   /* peer: -1 unsent, -2 done */
 static DistBatch *dist_batches;
+static Buf dist_spare;                  /* a merged batch's result, its room for the next */
 static int ndist_batches, dist_serial;   /* serial: the level being merged, as the batches name it */
 static int64_t dist_counts[5];          /* the counts as the level began, which a worker reads, if [0] */
 static int dist_level_min = 256;        /* smaller levels the search expands alone */
@@ -36073,7 +36280,10 @@ static void dist_flush(Peer *w) {
         w->out_at += (size_t)k;
         w->last = time(NULL);
     }
-    if (w->out_at == w->out.n) w->out.n = w->out_at = 0;
+    if (w->out_at == w->out.n) {
+        w->out.n = w->out_at = 0;
+        if (w->out.cap > DIST_KEPT) xfree(w->out.s), w->out = (Buf){0};
+    }
 }
 
 static void dist_drop(int i, const char *why) {
@@ -36168,6 +36378,7 @@ static void dist_handle(int i, char type, const char *p, size_t n) {
         }
         w->held--;
         Buf *r = &dist_batches[b].result;
+        *r = dist_spare, dist_spare = (Buf){0};
         r->n = 0;
         buf_add(r, p, n - 2 * sizeof(uint32_t));
         dist_batches[b].peer = -2;
@@ -36233,6 +36444,7 @@ static void dist_poll(int ms) {
             at += 9 + len;
         }
         if (w->fd >= 0 && at) memmove(w->in.s, w->in.s + at, w->in.n -= at);
+        if (!w->in.n && w->in.cap > DIST_KEPT) xfree(w->in.s), w->in = (Buf){0};
         if (w->fd >= 0 && gone) dist_drop(i, w->ready ? "left" : "left before it loaded the model");
         if (w->fd >= 0) dist_flush(w);
     }
@@ -36273,9 +36485,8 @@ static void dist_send(int i, int b, int first, int end) {
     for (; w->fps < nstates; w->fps++) dist_u64(&w->out, state_fp(w->fps));
     dist_u32(&w->out, (uint32_t)(end - first));
     for (int idx = first; idx < end; idx++) {
-        const char *p = store.s + state_off(idx), *q = p;
-        for (int v = 0; v < nvars; v++) q = plain_end(q);
-        dist_bytes(&w->out, p, (size_t)(q - p));
+        const Buf *plain = state_plain(idx);
+        dist_bytes(&w->out, plain->s, plain->n);
     }
     dist_end(&w->out, at);
     w->held++;
@@ -36283,9 +36494,10 @@ static void dist_send(int i, int b, int first, int end) {
     dist_flush(w);
 }
 
-/* A worker's successor, checked: the search's fingerprint of it is the
-   worker's, or the two do not hold the same model. */
-static void dist_verify(const char *p, uint64_t fp, int depth) {
+/* A worker's successor, stored as the search's own: the search's fingerprint
+   of it is the worker's, or the two do not hold the same model. */
+static void dist_add(const char *p, uint64_t fp, StateId parent, int action, int depth) {
+    exp_vals = NULL;   /* of an expansion that ended */
     Region *r = region_open();
     Value **st = NEWN(Value *, nvars);
     for (int i = 0; i < nvars; i++) st[i] = decode(&p);
@@ -36293,6 +36505,7 @@ static void dist_verify(const char *p, uint64_t fp, int depth) {
         fputs("manyan: a worker's state is not the search's\n", stderr);
         stop(MANYAN_ERROR);
     }
+    add_state(st, fp, parent, action, depth);
     region_close(r);
     scratch_resets++;   /* a value's address may now be another's */
 }
@@ -36326,11 +36539,11 @@ static int dist_merge(int first, int end, const Buf *r) {
             const char *bytes = p;
             p += len;
             if (fp_find(fp, NULL, 0) >= 0 || (npicked_explored && picked_seen(fp))) continue;   /* an earlier batch's, or seen as PickSuccessor marked it */
-            dist_verify(bytes, fp, depth);
-            add_record(store_put(bytes, len), fp, idx, action, depth);
+            dist_add(bytes, fp, idx, action, depth);
             if (depth > max_depth) max_depth = depth;
         }
         note_expanded(idx);
+        arena_reset(&scratch_arena);   /* as expand_state: what verifying the successors made, a VIEW's definitions kept */
     }
     return 0;
 }
@@ -36375,6 +36588,7 @@ static int dist_level(StateId lo, StateId hi) {
             for (int idx = first; idx < end && !status && !exit_requested; idx++) status = expand_state(idx);
         else status = dist_merge(first, end, &dist_batches[b].result);
         dist_batches[b].peer = -2;
+        xfree(dist_spare.s), dist_spare = dist_batches[b].result, dist_batches[b].result = (Buf){0};   /* one is kept for the next: of the level's, the few in flight are held */
         if (status || exit_requested) return status;
         if (nworkers <= 1) let_go(end);
         checkpoint_due(end);   /* the batches after it are expanded again */
@@ -37276,10 +37490,9 @@ static void part_link(void) {
 /* The states the search's store gained past from, to their partitions. */
 static void part_route_new(int from) {
     for (int idx = from; idx < nstates; idx++) {
-        const char *p = store.s + state_off(idx), *q = p;
-        for (int v = 0; v < nvars; v++) q = plain_end(q);
+        const Buf *plain = state_plain(idx);
         StateId parent = state_parent(idx);
-        part_route(state_fp(idx), parent < 0 ? 0 : state_fp(parent), parent < 0 ? 0 : (uint32_t)(state_action(idx) + 2), p, (uint32_t)(q - p));
+        part_route(state_fp(idx), parent < 0 ? 0 : state_fp(parent), parent < 0 ? 0 : (uint32_t)(state_action(idx) + 2), plain->s, (uint32_t)plain->n);
     }
 }
 
@@ -38032,7 +38245,7 @@ static int checkpoint_gzip;
 static const char *recover_from;
 static struct timespec checkpoint_last;
 
-#define CHECKPOINT_BY "manyan " MANYAN_VERSION " record 3"   /* and the layout of its records */
+#define CHECKPOINT_BY "manyan " MANYAN_VERSION " record 4"   /* and the layout of its records */
 
 typedef struct {
     char version[32];
@@ -38041,7 +38254,6 @@ typedef struct {
     int64_t generated, initials, rng_aril;
     uint64_t store_n, store_gone, vals_n, interned, nislots;   /* store_gone: its first bytes, let go, not in it */
     int64_t gone_states;
-    int plain;   /* plain: its store as encode writes it, as with -coordinator */
     double growth;
     JRandom rng;
     int64_t dist_counts[5];   /* as its level began, which workers that joined read for the rest of it */
@@ -38092,7 +38304,7 @@ static void checkpoint_write(StateId next) {
     fflush(stdout);
     size_t high = nworkers > 1 ? atomic_load(&control->encoded) - store.cap : 0, vhigh = nworkers > 1 ? atomic_load(&control->vencoded) - vals.cap : 0;
     Checkpoint h = {CHECKPOINT_BY, state_count(), next - state_base, nvars, nlevels, nstrs, max_depth, live_clean, live_watched, live_checked, live_held, generated, initials,
-                    rng_aril, store.n + high, gone_low + workers_gone(), vals.n + vhigh, atomic_load(interned), nislots, gone_states > state_base ? gone_states - state_base : 0, dist_port != NULL, growth, rng};
+                    rng_aril, store.n + high, gone_low + workers_gone(), vals.n + vhigh, atomic_load(interned), nislots, gone_states > state_base ? gone_states - state_base : 0, growth, rng};
     memcpy(h.dist_counts, dist_counts, sizeof dist_counts);
 #ifdef SIGPIPE
     void (*pipe_was)(int) = signal(SIGPIPE, SIG_IGN);   /* a gzip that stopped fails a write, as a full disk */
@@ -38259,7 +38471,6 @@ static StateId recover(void) {
     if (h.nvars != nvars || h.nstrs < nstrs) checkpoint_bad(path, "it is of another model");
     if (h.nstates < 0 || h.expanded < 0 || h.expanded > h.nstates || h.nlevels < 0 || h.gone_states < 0 || h.store_gone > h.store_n)
         checkpoint_bad(path, "it is damaged");
-    if (h.plain != (dist_port != NULL)) checkpoint_bad(path, h.plain ? "it was written with -coordinator" : "it was written without -coordinator");
     for (int i = 0; i < h.nstrs; i++) {
         int len;
         checkpoint_read(f, &len, sizeof len, path);
@@ -58843,7 +59054,7 @@ static void reset_check(void) {
     Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(unmerged_view); Z(tlcsets); Z(precomputing); Z(seeking); Z(recomputing); Z(nrec_sections); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written); Z(view_atoms); Z(subst_reads); Z(live_partial); Z(live_watched); Z(live_checked); Z(live_held); Z(live_quiet); metadir_small = -1; Z(view_pem); Z(variants); Z(vedges); Z(vnode); Z(nvnodes); Z(capvnodes); Z(vframes); Z(nvframes); Z(capvframes); Z(tlc_real); Z(tlc_real_cap); Z(huge_intervals); Z(split_failed); Z(new_strings_refused); Z(evaled_effects); Z(no_checker); Z(again_states); Z(again_cap);
     Z(periodic_expr); Z(symmetry); Z(nsymmetry); Z(fairness); Z(nfairness);
     Z(sym_models); Z(nsym_models); Z(sym_elem); Z(sym_word); Z(sym_bufs); Z(nsym_bufs); Z(fp_fps); Z(fp_vh); Z(perm_hashes_kept);
-    Z(fp_last); Z(fp_last_resets); Z(perm_memo); Z(metadir); Z(run_files); Z(checkpoint_minutes); Z(checkpoint_gzip); Z(recover_from); Z(checkpoint_last); Z(checkpoint_path); Z(checkpoint_tmp); Z(fp_seen); Z(states_mapped); Z(store_mapped); Z(islots); Z(nislots); Z(capids);
+    Z(fp_last); Z(fp_last_resets); Z(perm_memo); Z(keys_memo); Z(keys_base); Z(keys_to); Z(nkeys_to); Z(images); Z(nimages); Z(raw_memo); Z(raw_fps); Z(raw_last); Z(raw_last_hash); Z(raw_last_resets); Z(metadir); Z(run_files); Z(checkpoint_minutes); Z(checkpoint_gzip); Z(recover_from); Z(checkpoint_last); Z(checkpoint_path); Z(checkpoint_tmp); Z(fp_seen); Z(states_mapped); Z(store_mapped); Z(islots); Z(nislots); Z(capids);
     Z(ioff); Z(own_interned); Z(intern_region); Z(intern_frozen); Z(intern_region_used);
     Z(intern_region_size); Z(enc_tries); Z(enc_saved); Z(enc_whole); Z(enc_last); Z(enc_last_resets);
     Z(enc_last_id); Z(add_one); Z(expanded); Z(view_trace); Z(cur_action); Z(replay_target); Z(replay_fp);
