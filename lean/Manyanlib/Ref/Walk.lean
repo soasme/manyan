@@ -240,10 +240,10 @@ evaluates only where the second does). -/
 structure WRel (r : Rel) (w1 w2 : World) : Prop where
   defs : w1.defs = w2.defs
   vars : w1.vars = w2.vars
-  enabled : (w1.states = w2.states ∧ w1.enabled = w2.enabled) ∨
-    (w1.states = none ∧ w1.enabled = none ∧ ∀ {α : Type} (why : String) (b : M α), r.R (.error (.unknown why)) b)
+  enabled : (w1.states = w2.states ∧ w1.enabled = w2.enabled ∧ w1.cdot = w2.cdot) ∨
+    (w1.states = none ∧ w1.enabled = none ∧ w1.cdot = none ∧ ∀ {α : Type} (why : String) (b : M α), r.R (.error (.unknown why)) b)
 
-theorem WRel.refl (r : Rel) (w : World) : WRel r w w := ⟨rfl, rfl, .inl ⟨rfl, rfl⟩⟩
+theorem WRel.refl (r : Rel) (w : World) : WRel r w w := ⟨rfl, rfl, .inl ⟨rfl, rfl, rfl⟩⟩
 
 /-- Two contexts: worlds read alike, related oracles, and related answers
 at related states. -/
@@ -459,15 +459,16 @@ variable {r : Rel} {E : St → St → Prop} {c1 c2 : Ctx} (h : CRel r E c1 c2)
 include h
 
 theorem op_rel {σ1 σ2} (hσ : E σ1 σ2) (ρ o args) : r.R (c1.op σ1 ρ o args) (c2.op σ2 ρ o args) := by
-  unfold Ctx.op Ctx.op.strictOp
+  unfold Ctx.op Ctx.op.strictOp Ctx.cdot
   rw [lookup_eq h, arg_eq h, ← h.S.primed hσ]
   try rw [h.w.defs]
   try rw [h.w.vars]
-  rcases h.w.enabled with ⟨hs, he⟩ | ⟨hs, he, hu⟩
+  rcases h.w.enabled with ⟨hs, he, hc⟩ | ⟨hs, he, hc, hu⟩
   · try rw [hs]
     try rw [he]
+    try rw [hc]
     walk
-  · rw [hs, he]
+  · rw [hs, he, hc]
     dsimp only
     walk
     all_goals exact hu _ _

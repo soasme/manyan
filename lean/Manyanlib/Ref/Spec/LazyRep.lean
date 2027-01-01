@@ -115,6 +115,27 @@ theorem KRep.canon (h : M.Axioms) {K d : _root_.Nat} {v : Val} {F : U} (r : KRep
     show LRep M ι w K d p.2.canon (M.fapply F (M.ofVal ι p.1.canon))
     rw [← (hrc p hp).2.2]; exact this
 
+/-- `f[a]` of a function ref has written out, whose value at each key is an `LRep` of depth `d`. -/
+theorem app_keyed_lrep (h : M.Axioms) (hι : M.Fresh ι) {k K d : _root_.Nat} {g : List (Val × Val)} {F A : U} {va r : Val}
+    (hk : ∀ p ∈ g, Ground p.1 ∧ M.Wf ι p.1)
+    (hv : ∀ p ∈ g, LRep M ι w K d p.2 (M.fapply F (M.ofVal ι p.1))) (ra : Rep M ι va A)
+    (e : (tie Oracle.exec w k).app (Val.fcn g).canon va = .ok r) : LRep M ι w K d r (M.fapply F A) := by
+  have hg : ∃ g', (Val.fcn g).canon = .fcn g' ∧ (∀ p ∈ g', Ground p.1 ∧ M.Wf ι p.1) ∧
+      ∀ p ∈ g', LRep M ι w K d p.2 (M.fapply F (M.ofVal ι p.1)) := by
+    refine ⟨_, by unfold Val.canon; rfl, fun p hp => ?_, fun p hp => ?_⟩ <;>
+    · obtain ⟨⟨q, hq⟩, -, rfl⟩ := List.mem_map.1 (mem_sortBy _ hp)
+      have rk := rep_canon h (u := M.ofVal ι q.1) ⟨(hk q hq).1, (hk q hq).2, rfl⟩
+      first | exact ⟨rk.1, rk.2.1⟩ | (simp only [← rk.2.2]; exact (hv q hq).canon h)
+  obtain ⟨g', hg', hk', hv'⟩ := hg
+  rw [hg'] at e
+  cases k with
+  | zero => simp [tie, unknown, throw, throwThe, MonadExceptOf.throw] at e
+  | succ j =>
+    change (tie Oracle.exec w j).apply (.fcn g') va = .ok r at e
+    unfold Ctx.apply at e
+    obtain ⟨p, hp, ea, rfl⟩ := lookupIn_rep h hι (n := j) rfl ra.1 ra.2.1 g' hk' e
+    rw [ra.2.2, ea]; exact hv' p hp
+
 /-- `f[a]` of a function ref has written out, whose values are an `LRep` of depth `d`. -/
 theorem KRep.app (h : M.Axioms) (hι : M.Fresh ι) {K k d : _root_.Nat} {v a r : Val} {F A : U}
     (rf : KRep M ι w K d v F) (ra : Rep M ι a A) (e : (tie Oracle.exec w k).app v a = .ok r) :
@@ -636,10 +657,13 @@ theorem lit_lrep (h : M.Axioms) (hι : M.Fresh ι) {θ : Kinds} {n K N d : _root
 
 end Walk
 
-/-- An expression ref answers `e = e` of, whatever it is, that the walk reads: a function literal `[x \in S |-> e]`, or a
-name (an operator's parameter, which may be a function kept unevaluated). -/
+/-- An expression ref answers `e = e` of, whatever it is, that the walk reads: a function literal `[x \in S |-> e]`, a tuple or a
+record (which ref writes out with such a function in it), or a name (an operator's parameter, which may be a function kept
+unevaluated). -/
 def selfEq : Expr → Bool
   | .bind .fcn .. => true
+  | .op "<<>>" _ => true
+  | .record _ => true
   | .name _ => true
   | _ => false
 

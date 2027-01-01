@@ -1,1 +1,4 @@
-unknown: a state that leaves x with no value
+states 3
+init 1
+depth 3
+deadlock 3

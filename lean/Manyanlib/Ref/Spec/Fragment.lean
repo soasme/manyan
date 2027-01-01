@@ -26,7 +26,8 @@ structure Kinds where
   they are applied, under `DOMAIN`, `EXCEPT`ed and compared (`FcnE`). -/
   fcns : _root_.String → Bool := fun _ => false
   /-- The module has no recursive function or operator, so no depth of evaluation matters to what a name stands for:
-  `ENABLED` is of the fragment (`Core.enabled`), as ref answers it from a search at a depth of its own. -/
+  `ENABLED` and `A \cdot B` are of the fragment (`Core.enabled`, `Core.cdot`), as ref answers them from a search at a
+  depth of its own. -/
   flat : Bool := false
   /-- The operator parameters (`kindAt`) a set-valued operator may be passed for (`LAMBDA a : SUBSET a`, `F(SUBSET)`):
   the parameter's own name is then a set (`sets`), and its calls are set expressions. -/
@@ -167,7 +168,7 @@ theorem rep_BOOLEAN : Rep M ι (.set [.bool false, .bool true]) (M.enum [M.TRUE,
 /-- The names a binder or definition does not take: the operators
 `coreOps` and the prime. -/
 def reserved : List _root_.String :=
-  "$self" :: "$in" :: "'" :: "UNCHANGED" :: "[A]_" :: "<<A>>_" :: "ENABLED" :: "Nat" :: "Int" :: "STRING" :: "SUBSET" :: "Seq" :: "->" :: "\\X" :: "\\EE" :: "\\AA" :: coreOps ++ prelude.map (·.1)
+  "$self" :: "$in" :: "'" :: "UNCHANGED" :: "[A]_" :: "<<A>>_" :: "ENABLED" :: "\\cdot" :: "Nat" :: "Int" :: "STRING" :: "SUBSET" :: "Seq" :: "->" :: "\\X" :: "\\EE" :: "\\AA" :: coreOps ++ prelude.map (·.1)
 
 omit h in
 theorem reserved_of_core {o : _root_.String} (ho : o ∈ coreOps) : o ∈ reserved := by simp [reserved, ho]
@@ -448,6 +449,7 @@ inductive Core (θ : Kinds) : List _root_.String → List _root_.String → Expr
   | prime {O R e} : Core θ O R e → Core θ O R (.op "'" [e])
   | enabled {O R y} : θ.flat = true → Core θ O R y → Core θ O R (.op "ENABLED" [y])
   | unchanged {O R e} : Core θ O R e → Core θ O R (.op "UNCHANGED" [e])
+  | cdot {O R a b} : θ.flat = true → Core θ O R a → Core θ O R b → Core θ O R (.op "\\cdot" [a, b])
   | boxAct {O R a v} : Core θ O R a → Core θ O R v → Core θ O R (.op "[A]_" [a, v])
   | angleAct {O R a v} : Core θ O R a → Core θ O R v → Core θ O R (.op "<<A>>_" [a, v])
   | boxSet {O R a x} : Core θ O R a → x ∈ ["Nat", "Int", "STRING"] → Core θ O R (.op "[A]_" [a, .name x])
@@ -962,13 +964,17 @@ theorem EnvRep.raise (hflat : θ.flat = true) {w N O R} {ρ : Env} {ρ' : Scope 
   | hideVal hx hO _ ih => exact .hideVal hx hO ih
 
 omit h in
-/-- Where ref answers `ENABLED A` of an action of the fragment, the world answers as every model does. Ref's answer
-is the search of a world with no answer of its own, at a depth of its own (`enabledAt`): not one `eval_rep`'s
-induction on depth reaches, so `eval_rep` asks it of the world (`enabledOk_oracle`). -/
+/-- Where ref answers `ENABLED A` or `A \cdot B` of actions of the fragment, the world answers as every model does. Ref's
+answer is the search of a world with no answer of its own, at a depth of its own (`enabledAt`, `cdotBy`): not one
+`eval_rep`'s induction on depth reaches, so `eval_rep` asks it of the world (`enabledOk_oracle`). -/
 def EnabledOk (M : Model U) (ι : _root_.String → U) (θ : Kinds) (Δ : Env) (w : World) : Prop :=
-  θ.flat = true → ∀ {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U},
+  (θ.flat = true → ∀ {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U},
     StRep M ι σ m → ∀ {ρ : Env} {ρ' : Scope U} {A : Expr} {v : Val}, EnvRep M ι θ Δ w N O R ρ ρ' → Core θ O R A →
-    (tie Oracle.exec w n).eval σ ρ (.op "ENABLED" [A]) = .ok v → Rep M ι v (M.den ρ' (.op "ENABLED" [A]) m)
+    (tie Oracle.exec w n).eval σ ρ (.op "ENABLED" [A]) = .ok v → Rep M ι v (M.den ρ' (.op "ENABLED" [A]) m)) ∧
+  (θ.flat = true → ∀ {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U},
+    StRep M ι σ m → ∀ {ρ : Env} {ρ' : Scope U} {A B : Expr} {v : Val}, EnvRep M ι θ Δ w N O R ρ ρ' → Core θ O R A →
+    Core θ O R B → (tie Oracle.exec w n).eval σ ρ (.op "\\cdot" [A, B]) = .ok v →
+    Rep M ι v (M.den ρ' (.op "\\cdot" [A, B]) m))
 
 /-- Each expression of the fragment ref evaluates at a depth below `K`
 stands for its value: what a set kept unevaluated asks of its
@@ -1638,6 +1644,8 @@ theorem den_pred {O R : List _root_.String} {e : Expr} (ce : Core θ O R e) {k f
   | .enabled _ ce => exact den_pred_op1 a hp (fun h' => den_pred ce h' a) ce.not_lambda
   | .boxAct ca cv | .angleAct ca cv =>
     exact den_pred_op2 a hp (fun h' => den_pred ca h' a) (fun h' => den_pred cv h' a) ca.not_lambda cv.not_lambda
+  | .cdot _ ca cb =>
+    exact den_pred_op2 a hp (fun h' => den_pred ca h' a) (fun h' => den_pred cb h' a) ca.not_lambda cb.not_lambda
   | .boxSet ca _ | .angleSet ca _ =>
     exact den_pred_op2 a hp (fun h' => den_pred ca h' a)
       (fun h' => by cases h' with | name h1 h2 => rw [den, den, a.other _ h1 h2]) ca.not_lambda (by simp)
@@ -2626,6 +2634,9 @@ theorem const_den {k : _root_.Nat} (n : _root_.Nat) {N O R ρ ρ' e} (hr : EnvRe
       simp [Ctx.constLevel, lookup_eq, hw, l1, Ctx.strictOps] at hk
     | enabled =>
       obtain ⟨l1, -⟩ := hr.lookup_op (show "ENABLED" ∈ reserved by simp [reserved]) (by decide) (by decide)
+      simp [Ctx.constLevel, lookup_eq, hw, l1, Ctx.strictOps] at hk
+    | cdot =>
+      obtain ⟨l1, -⟩ := hr.lookup_op (show "\\cdot" ∈ reserved by simp [reserved]) (by decide) (by decide)
       simp [Ctx.constLevel, lookup_eq, hw, l1, Ctx.strictOps] at hk
     | boxAct | boxSet =>
       obtain ⟨l1, -⟩ := hr.lookup_op (show "[A]_" ∈ reserved by simp [reserved]) (by decide) (by decide)
@@ -3657,30 +3668,37 @@ theorem eval_enabled_cur_blind {w : World} (hw : w.defs = Δ) (hst : w.states = 
 omit h in
 /-- Where a world has no universe of states and no answer of its own, ref answers no `ENABLED`: `ENABLED` is vacuously
 as every model has it. -/
-theorem enabledOk_blind {w : World} (hw : w.defs = Δ) (hst : w.states = none) (hen : w.enabled = none) :
+theorem enabledOk_blind {w : World} (hw : w.defs = Δ) (hst : w.states = none) (hen : w.enabled = none ∧ w.cdot = none) :
     EnabledOk M ι θ Δ w := by
-  intro _ n N O R σ m hs ρ ρ' A v hr ce ev
-  exfalso
-  cases hp : σ.primed
-  · exact eval_enabled_cur_blind hw hst hen hr hp ev
-  · have hl := hr.lookup_op (show "ENABLED" ∈ reserved by simp [reserved]) (by decide) (by decide)
-    have hl' : (tie Oracle.exec w n).lookup ρ "ENABLED" = none := by rw [lookup_eq, hw]; exact hl.1
+  refine ⟨fun _ n N O R σ m hs ρ ρ' A v hr ce ev => ?_, fun _ n N O R σ m hs ρ ρ' A B v hr ca cb ev => ?_⟩
+  · exfalso
+    cases hp : σ.primed
+    · exact eval_enabled_cur_blind hw hst hen.1 hr hp ev
+    · have hl := hr.lookup_op (show "ENABLED" ∈ reserved by simp [reserved]) (by decide) (by decide)
+      have hl' : (tie Oracle.exec w n).lookup ρ "ENABLED" = none := by rw [lookup_eq, hw]; exact hl.1
+      generalize hc : tie Oracle.exec w n = c at hl' ev
+      simp only [Ctx.eval] at ev
+      rw [op_enabled_primed c hl' hp] at ev
+      unfold Ctx.whole at ev
+      split at ev
+      · simp [unknown, throw, throwThe, MonadExceptOf.throw] at ev
+      · obtain ⟨cur, nxt, p⟩ := σ
+        cases nxt with
+        | none => simp only [St.nxt] at ev; cases ev
+        | some t =>
+          simp only [St.nxt] at ev
+          cases n with
+          | zero => simp [← hc, tie, unknown, throw, throwThe, MonadExceptOf.throw] at ev
+          | succ n =>
+            subst hc
+            obtain ⟨u, eu, -⟩ := ok_map ev
+            exact eval_enabled_cur_blind hw hst hen.1 hr rfl eu
+  · exfalso
+    have hl := hr.lookup_op (show "\\cdot" ∈ reserved by simp [reserved]) (by decide) (by decide)
+    have hl' : (tie Oracle.exec w n).lookup ρ "\\cdot" = none := by rw [lookup_eq, hw]; exact hl.1
     generalize hc : tie Oracle.exec w n = c at hl' ev
-    simp only [Ctx.eval] at ev
-    rw [op_enabled_primed c hl' hp] at ev
-    unfold Ctx.whole at ev
-    split at ev
-    · simp [unknown, throw, throwThe, MonadExceptOf.throw] at ev
-    · obtain ⟨cur, nxt, p⟩ := σ
-      cases nxt with
-      | none => simp only [St.nxt] at ev; cases ev
-      | some t =>
-        simp only [St.nxt] at ev
-        cases n with
-        | zero => simp [← hc, tie, unknown, throw, throwThe, MonadExceptOf.throw] at ev
-        | succ n =>
-          subst hc
-          obtain ⟨u, eu, -⟩ := ok_map ev
-          exact eval_enabled_cur_blind hw hst hen hr rfl eu
+    have hcw : c.w = w := by rw [← hc, tie_w]
+    simp only [Ctx.eval, Ctx.op, hl', Ctx.cdot, hcw, hen.2] at ev
+    split at ev <;> cases ev
 
 end Manyanlib.Ref.Spec.Model
