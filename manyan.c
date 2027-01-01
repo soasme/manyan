@@ -21962,8 +21962,10 @@ static int keys_patched(KeysMemo *base, Value **keys, int n, Value *perm, Value 
         for (int t = 0; t < gone; t++) to[j++] = -1;
         for (int t = 0; t < new; t++) add[nadd++] = i++;
     }
-    for (int q = 0; q < n0; q++)
-        if (to[base->from[q]] >= 0) image[m] = base->image[q], from[m++] = to[base->from[q]];
+    for (int q = 0; q < n0; q++) {
+        int key = base->from ? base->from[q] : q;   /* a base that moved nothing has no places */
+        if (to[key] >= 0) image[m] = base->image[q], from[m++] = to[key];
+    }
     for (int k = 0; k < nadd; k++) {
         Value *pk = permute_value(keys[add[k]], perm);
         int j = m++;
