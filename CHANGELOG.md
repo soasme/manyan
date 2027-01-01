@@ -1,5 +1,15 @@
 Unreleased:
 
+2027-01-01 0.39.3:
+
+Manyan 0.39.3 gives installed tlasm packages to TLC and 10 more checkers from any directory, and its npm package checks with the tlasm_modules of the project above it. Install: https://manyan.julin.ai/install.sh
+
+Fixed:
+
+- `-backend` runs TLC, stla, tlac and tlc-static in the spec's directory when the spec is named with one (`-backend tlc proj/Spec`), with its file options made absolute, so a project's `tlasm_modules/` is found from any directory; it exited 150 from the directory above. Eight more checkers get `tlasm_modules/` through their own library path; the table is in `docs/backends.md` (#2086, #2075, #2076).
+- `@soasme/manyan` finds `tlasm.json` and `tlasm_modules/` above the current directory, as the native build does, so a spec below a project's top that `EXTENDS` an installed module checks instead of exiting 150. `-add`, `-remove`, `-lock`, `-sync` and `-test` need git, which WebAssembly cannot run: the package refuses them with exit 255 and names the native build, where it used to say `unrecognized option` (#2079, #2077).
+- Also: tlasm conformance cases and the tlasm format's wording (#2059, #1800, #1801, #1805), and the roadmap (#2060).
+
 2027-01-01 0.39.2:
 
 Manyan 0.39.2 makes tlasm -sync all or nothing: a failed sync leaves the lock, the manifest and tlasm_modules as they were, and the next one cleans up after a killed one. Install: https://manyan.julin.ai/install.sh

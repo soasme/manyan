@@ -291,29 +291,65 @@ it has not ended in 10 seconds.
 ## Installed modules
 
 In a project with a `tlasm_modules/` ([tlasm.md](tlasm.md)), `-backend` has
-the checker search it, in the way the checker's README or `--help` gives.
-Manyan reads it itself. TLC, stla and tlac search it only for a module named
-without a directory, so run them from the spec's directory; Manyan says so.
+the checker search it, in the way the checker's source, README or `--help`
+gives. Manyan reads it itself.
 
 | checker | how Manyan gives it `tlasm_modules/` |
 |---|---|
 | TLC | `-DTLA-Library=`, unless `JAVA_TOOL_OPTIONS` gives a `TLA-Library` |
-| stla | `-DTLA-Library=` before `tlc`, unless `JAVA_TOOL_OPTIONS` gives a `TLA-Library` |
-| everystate | `-DTLA-Library=`, unless `JAVA_TOOL_OPTIONS` gives a `TLA-Library` |
-| tlac | the variable `TLA_LIBRARY`, unless you set it |
+| stla, tlc-static | `-DTLA-Library=` before `tlc`, or first, unless `JAVA_TOOL_OPTIONS` gives a `TLA-Library` |
+| everystate, tla-ts | `-DTLA-Library=`, unless `JAVA_TOOL_OPTIONS` gives a `TLA-Library` |
+| tlac, tlc-rs | the variable `TLA_LIBRARY`, unless you set it |
+| tlaplusplus | the variable `TLA_LIBRARY_PATH`, unless you set it |
+| irontla | `-TLA-Library DIR` |
 | bbcvc-tla-rs, diodor | `--library DIR` |
 | dive | `--library-path DIR` |
 | taehoon-tla-rs, warpspec | `--lib DIR` |
 | tla-lean, tlago, tlx | `-I DIR` |
 | tla-mc | `-lib DIR` |
+| Apalache, moon-tla, tla-rs | links, as below |
 
-For any other checker (aemiformal, Apalache, fasttlc, irontla, moon-tla,
-statehound, tla-rs, tla-ts, tlaplusplus, tlc-rs, tlc-static and any new one),
-neither text gives a library directory: Manyan says on standard error that the
-modules are not visible to it, and runs it. It copies no file beside the spec.
+TLC, stla, tlac and tlc-static search `tlasm_modules/` only for a module named
+without a directory. For a spec named with one, as `manyan -backend tlc
+proj/Spec`, Manyan runs the checker in `proj/` and names the module `Spec`. A
+path you give (`-config`, `-metadir`, `-userFile`, `-recover`, `-dump`) is made
+absolute first, so it means what it meant where you are. What follows `--` is
+the checker's, as written, and is read from `proj/`. Files the checker writes
+in its working directory, such as TLC's `Spec_TTrace_*.tla`, are now beside the
+spec.
+
+Apalache, moon-tla and tla-rs look for a module in the spec's directory and
+nowhere else. When `tlasm_modules/` has a module, Manyan makes a scratch
+directory in `$TMPDIR` with a link to each `.tla` and `.cfg` file of the spec's
+directory and to each module of `tlasm_modules/` that the spec's directory has
+no file of, and gives the checker the spec in it. The links are removed when
+Manyan ends, and Manyan writes nothing in your project. The checker's working
+directory is unchanged, so Apalache's `_apalache-out/` is where it was. The
+checker's own messages name the scratch directory, not the project. Apalache
+replaces `FiniteSetsExt` and `SequencesExt`, among others, with its own
+(`StandardLibrary.scala:90`), so a link does not change those.
 
 The table follows each checker's current version. An older build may refuse
 the option, and then says so.
+
+For any other checker (aemiformal, fasttlc, statehound and any new one), no
+way is known: Manyan says on standard error that the modules are not visible to
+it, and runs it. The sources were read at the commit of the registry's build,
+and each way was run on a spec whose module only `tlasm_modules/` has.
+
+| checker | what its source does | where |
+|---|---|---|
+| tlc-rs 0.9.1 | takes a path list in `TLA_LIBRARY`; also `-I`, `--lib` and `-DTLA-Library=` | `tla-cli/src/options/library.rs:3-15` and `:22-52`, read at `tla-cli/src/options.rs:326` |
+| Apalache 0.63.0 | no variable, option or JVM property: SANY looks in the working directory, the spec's directory, then its own library; `-DTLA-Library` in `JVM_ARGS` did not find `React` | `tla-parser/src/main/scala/at/forsyte/apalache/tla/imp/SanyImporter.scala:111-141`, `SanyNameToStream.scala:32`, `docs/src/apalache/running.md:283-295` |
+| tla-rs 0.24.12 | the directory of the importing module only; `add_search_path` has no caller outside tests | `src/modules.rs:106-122`, `:57`, `:1092` |
+| moon-tla 20261228 | the spec's directory only | `cmd/main/main.mbt:101` and `:110` |
+| tlaplusplus 1.2.34 | takes a path list in `TLA_LIBRARY_PATH`, after the importing module's directory | `src/tla/module.rs:151-155` and `:168-190` |
+| irontla 1.6.2 | `-TLA-Library DIR`, or `TLA_LIBRARY`, after the spec's directory | `src/main.ll:469-470`, `:1538`, `:2751`; `research/cli_spec.md:187` |
+| tla-ts 0.0.37 | `-DTLA-Library=` before the main class, also for a spec named with a directory | `packages/tla-ts/src/cli/java-launch.ts:7` and `:23-24`, `packages/tla-ts/src/cli/tlc.ts:375-380` |
+| tlc-static 2026.12.24 | TLC's `-DTLA-Library=`, which a native build takes, and for a module named without a directory only; the TLC is built from tlaplus at the `TLA_REV` of the Dockerfile (found by running it) | `Dockerfile:7`, `README.md:40-41` |
+| aemiformal 1.2.0 | no way: the `EXTENDS` list is parsed and dropped, so no module is read, from any directory | `Sources/TLACore/TLAParser.swift:62-64` |
+| fasttlc 0.7.0 | `-DTLA-Library=` only in its `java` emulation (`fasttlc java ...`), which Manyan does not run; its own mode is given no library | `src/main.rs:13` and `:30`, `src/cli.rs:1865-1867` |
+| statehound 0.4.2 | `-I DIR` is read and passed to its engine, which exits 1 with "more than one input files" (found by running it) | `crates/statehound/src/args.rs:73`, `crates/statehound/src/main.rs:193-197` |
 
 ## Exit statuses
 

@@ -9,7 +9,7 @@ const port = node ? (await import("node:worker_threads")).parentPort : self;
 const listen = node ? (fn) => port.on("message", fn) : (fn) => port.addEventListener("message", (e) => fn(e.data));
 
 let model;
-listen(async ({ module, args, files, stdin, explore, op, id, expr, ir }) => {
+listen(async ({ module, args, files, stdin, dir, explore, op, id, expr, ir }) => {
   try {
     if (op) port.postMessage(model.ask(op, id, expr));
     else if (ir) port.postMessage(await checkIR(module, ir, args));
@@ -17,7 +17,7 @@ listen(async ({ module, args, files, stdin, explore, op, id, expr, ir }) => {
       model = await load(module, args, files);
       port.postMessage({ status: model.status, output: model.output });
     } else {
-      const result = await check(module, args, files, stdin);
+      const result = await check(module, args, files, stdin, dir);
       port.postMessage(result, Object.values(result.files).map((f) => f.buffer));
     }
   } catch (e) {
