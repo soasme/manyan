@@ -23942,6 +23942,7 @@ struct Fast {
     Def **defs;     /* what the interpreter's part reads */
     Inst *inst;     /* the instance it is in */
     void **jt;      /* -jit's: the nodes its code reads */
+    struct FastMemo *memo;   /* fr_memo's cache */
 };
 
 /* What a name stands for as a check compiles: a node, or an operator of
@@ -25916,6 +25917,65 @@ static inline int fg_bool(Fast *f, Value **s) {
     return (int)v->u.i;
 }
 
+/* A pure Boolean part that reads only variables (at most FAST_MEMO_VARS), its
+   value kept by the interned ids of the variables' values in the state being
+   expanded. A value stands for its id only where it is the one the search
+   decoded for that id (search_ids), so a stale id is a miss, never a wrong
+   hit. A node that hits under half its lookups stops keeping. */
+#define FAST_MEMO_VARS 4
+#define FAST_MEMO_SLOTS 512
+#define FAST_MEMO_TRIAL 1024
+typedef struct { uint32_t id[FAST_MEMO_VARS]; int8_t v; } FastMemoEntry;   /* v: 0 empty, 1 FALSE, 2 TRUE */
+typedef struct FastMemo { int nvars, var[FAST_MEMO_VARS]; long lookups, hits; FastMemoEntry *tab; } FastMemo;
+
+/* Whether f is pure and reads only variables, naming them in m. */
+static int fast_memo_reads(Fast *f, FastMemo *m) {
+    FastFn r = f->run;
+    if (r == fr_var) {
+        for (int i = 0; i < m->nvars; i++) if (m->var[i] == f->i) return 1;
+        if (m->nvars == FAST_MEMO_VARS) return 0;
+        m->var[m->nvars++] = f->i;
+        return 1;
+    }
+    if (!(r == fr_const || r == fr_and || r == fr_or || r == fr_not || r == fr_implies || r == fr_equiv || r == fr_eq || r == fr_eq_atom ||
+          r == fr_in || r == fr_in_const || r == fr_indomain || r == fr_apply || r == fr_apply_var || r == fr_dot || r == fr_if ||
+          r == fr_intop || r == fr_lt_k || r == fr_le_k || r == fr_gt_k || r == fr_ge_k || r == fr_add_k || r == fr_sub_k ||
+          r == fr_tuple || r == fr_subseteq || r == fr_setop || r == fr_cup)) return 0;
+    for (int i = 0; i < f->n; i++) if (!f->a[i] || !fast_memo_reads(f->a[i], m)) return 0;
+    return 1;
+}
+
+FRUN(fr_memo) {
+    FastMemo *m = f->memo;
+    uint32_t id[FAST_MEMO_VARS] = {0};
+    if (m->lookups < 0 || !exp_ids) return RUN(f->a[0]);   /* given up, or no state expanded yet */
+    for (int i = 0; i < m->nvars; i++) {
+        uint32_t k = exp_ids[m->var[i]];
+        if (!k || k > nsearch_ids || search_ids[k - 1] != cur_state[m->var[i]]) return RUN(f->a[0]);
+        id[i] = k;
+    }
+    uint32_t h = 2166136261u;
+    for (int i = 0; i < FAST_MEMO_VARS; i++) h = (h ^ id[i]) * 16777619u;
+    if (!m->tab) m->tab = xcalloc(FAST_MEMO_SLOTS, sizeof *m->tab);
+    FastMemoEntry *e = &m->tab[(h ^ h >> 15) % FAST_MEMO_SLOTS];
+    if (++m->lookups == FAST_MEMO_TRIAL && m->hits * 2 < m->lookups) m->lookups = -1;
+    if (e->v && !memcmp(e->id, id, sizeof id)) return m->hits++, e->v == 2 ? TRUEV : FALSEV;
+    Value *v = RUN(f->a[0]);
+    if (v && v->kind == V_BOOL) memcpy(e->id, id, sizeof id), e->v = v->u.i ? 2 : 1;
+    return v;
+}
+
+/* f, kept by what it reads where it is pure and reads variables alone. */
+static Fast *fast_memoize(Fast *f) {
+    FastMemo probe = {0};
+    if (!fast_memo_reads(f, &probe) || !probe.nvars || f->run == fr_var || f->run == fr_const) return f;
+    Fast *g = fast_node(fr_memo, 1);
+    g->a[0] = f;
+    g->memo = xcalloc(1, sizeof *g->memo);
+    *g->memo = probe;
+    return g;
+}
+
 static int mark_steps(Expr *e, int on, int depth);
 static Fast *gform(GNode *g) {
     if (!g->f) {
@@ -25923,6 +25983,7 @@ static Fast *gform(GNode *g) {
         fast_budget = 5000, fast_depth = 0, fast_open = fg_open, fast_slots = *fg_slots, fast_inst = g->inst;
         mark_steps(g->e, 1, 0);
         g->f = fast_compile(g->e, g->env);
+        if (g->f) g->f = fast_memoize(g->f);
         mark_steps(g->e, 0, 0);
         fast_inst = NULL;
         if (!g->f || fast_slots > 256) g->f = &fast_none;
