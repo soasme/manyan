@@ -10,9 +10,9 @@ Added:
 
 Changed:
 
-- Under a VIEW and a SYMMETRY, the least permutation of a state is found by permuting a variable only when a comparison reaches it, and a state made again is not fingerprinted again. Instructions, against 0.40.1: PullRaft, PullRaftVariant2, RaftFsync and Raft take 14% to 16%, and RaftWithReconfigJointConsensus 7%. Raft checks in 2.0 seconds where it took 9.7. The state counts are unchanged (#2127).
-- `-jit` decodes a state that its layouts cannot pack once, not once for each action, and stops lowering when they fit almost no state: 3.4 to 4.8 times fewer instructions on counters, symmetry, queue and mutex with `MANYAN_COMP_WAIT=1`, where `-jit` took more than the default engine (#2141, #2135).
-- A LET name or an argument that cannot print, set a register or draw keeps its value where the state being generated changes, as #843 evaluated it again: 1.5% to 3.1% fewer instructions on symmetry, recursion, mutex, counters, marks and walk (#2137, #2121).
+- Under a VIEW and a SYMMETRY, the least permutation of a state is found by permuting a variable only when a comparison reaches it, and a state made again is not fingerprinted again. Instructions (cachegrind, `-workers 1`), against 0.40.1: PullRaft, PullRaftVariant2, RaftFsync and Raft take 14% to 16%, and RaftWithReconfigJointConsensus 7%. Raft checks in 2.0 seconds where it took 9.7. The state counts are unchanged (#2127).
+- `-jit` decodes a state that its layouts cannot pack once, not once for each action, and stops lowering when they fit almost no state: 3.4 to 4.8 times fewer instructions (cachegrind, `-workers 1`) on counters, symmetry, queue and mutex with `MANYAN_COMP_WAIT=1`, where `-jit` took more than the default engine (#2141, #2135).
+- A LET name or an argument that cannot print, set a register or draw keeps its value where the state being generated changes, as #843 evaluated it again: 1.5% to 3.1% fewer instructions (cachegrind, `-workers 1`) on symmetry, recursion, mutex, counters, marks and walk (#2137, #2121).
 
 Fixed:
 
