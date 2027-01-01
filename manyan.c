@@ -22333,10 +22333,76 @@ static uint64_t cut_fp(uint64_t h) { return fmix(h >> (64 - MANYAN_FP_BITS)); }
 static inline uint64_t cut_fp(uint64_t h) { return h; }
 #endif
 
+/* What a value is, as a hash that changes nothing in it and fails on
+   nothing: 0 for a value kept as a definition, or as an interval. The
+   hashes of the larger values are kept while the addresses name the same
+   values, as permute_value's: the states of one expansion share most of
+   theirs. */
+typedef struct { Value *v; uint64_t hash; unsigned frees, closes; int depth; } RawMemo;
+#define RAW_MEMO (1 << 14)
+static RawMemo raw_memo[RAW_MEMO];
+
+static uint64_t raw_hash(Value *v) {
+    if (v->kind <= V_MODEL) return ((uint64_t)v->u.i * 0x9e3779b97f4a7c15ULL + v->kind) | 1;
+    if (v->kind != V_SET && v->kind != V_TUPLE && v->kind != V_FCN) return 0;
+    RawMemo *m = &raw_memo[((uintptr_t)v >> 4) & (RAW_MEMO - 1)];
+    if (m->v == v && m->frees == value_frees && m->depth <= nregions && m->closes == closes_below(m->depth)) return m->hash;
+    uint64_t sum = 0, out = 0;
+    for (int i = 0; i < v->n; i++) {
+        uint64_t k = v->kind == V_TUPLE ? ((uint64_t)(i + 1) * 0x9e3779b97f4a7c15ULL + V_INT) | 1 : v->kind == V_SET ? 1 : raw_hash(v->u.fcn.keys[i]);
+        uint64_t x = raw_hash(v->kind == V_SET ? v->u.set.elems[i] : v->u.fcn.vals[i]);
+        if (!k || !x) goto done;
+        sum += v->kind == V_SET ? x : wymix(k ^ 0x8ebc6af09c88c6e3ULL, x ^ 0x589965cc75374cc3ULL);
+    }
+    out = fmix(sum ^ ((uint64_t)v->kind | (uint64_t)v->n << 8)) | 1;
+done:
+    *m = (RawMemo){v, out, value_frees, closes_below(nregions), nregions};
+    return out;
+}
+
+/* The fingerprints of the states under a VIEW, kept by the state as the
+   search made it: it makes the same state again from others, the more where
+   a symmetry leaves many of its states equal (60% of Raft's). The hash
+   says what the state is, with the odds a fingerprint has. The level is
+   kept where the view is of it, as view_level says. */
+typedef struct { uint64_t key, fp; int64_t level; int free; } RawFp;
+#define RAW_FPS (1 << 19)
+static RawFp *raw_fps;
+static Value **raw_last;
+static uint64_t *raw_last_hash;
+static unsigned *raw_last_resets;
+
+/* The key of a state: its variables' hashes, of those that changed since
+   the last state asked (as fp_last), or 0. */
+static uint64_t raw_key(Value **st) {
+    if (!raw_last) {
+        raw_last = xcalloc((size_t)nvars, sizeof(Value *));
+        raw_last_hash = xcalloc((size_t)nvars, sizeof(uint64_t));
+        raw_last_resets = xcalloc((size_t)nvars, sizeof(unsigned));
+    }
+    uint64_t key = fmix((uint64_t)nvars);
+    for (int i = 0; i < nvars; i++) {
+        if (st[i] != raw_last[i] || raw_last_resets[i] != scratch_resets) {
+            raw_last[i] = st[i], raw_last_resets[i] = scratch_resets;
+            raw_last_hash[i] = raw_hash(st[i]);
+        }
+        if (!raw_last_hash[i]) return 0;
+        key = wymix(key ^ raw_last_hash[i], 0xe7037ed1a0b428dbULL);
+    }
+    return key | 1;
+}
+
 static uint64_t own_fingerprint(Value **st, int64_t level) {
     if (view_expr) {
+        uint64_t key = coverage < 0 ? raw_key(st) : 0;
+        if (key && !raw_fps) raw_fps = xcalloc(RAW_FPS, sizeof *raw_fps);
+        RawFp *kept = key ? &raw_fps[key & (RAW_FPS - 1)] : NULL;
+        if (kept && kept->key == key && (kept->free || kept->level == level)) return kept->fp;
+        unsigned long seen = effects;
         Value **least = nsymmetry ? least_permutation(st) : st;
-        return cut_fp(value_hash(view_of(least, view_level(least, st, level))));
+        uint64_t fp = cut_fp(value_hash(view_of(least, view_level(least, st, level))));
+        if (kept && effects == seen) *kept = (RawFp){key, fp, level, least != st && !strict};
+        return fp;
     }
     uint64_t h = 0;
     if (!nsymmetry) {
