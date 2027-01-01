@@ -268,29 +268,6 @@ theorem S_none {U : Type} (M : Model U) (c : Consts U) (x : _root_.String)
     (h : (D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)).contains x = false) : (S M c).lookup x = none :=
   constsScope_none h
 
-/-- The names a definition may mean: the module's, its constants' and the prelude's. -/
-def defNames : List _root_.String := D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)
-
-/-- Double reads each argument only where it is applied, as each operator it applies does. -/
-theorem «pw_Double» {U : Type} (M : Model U) (c : Consts U) : PwScope M none defNames ["Double"] (S M c) :=
-  PwScope.op (PwScope.nil (fr := none) fun x hx => S_none M c x hx) («lookup_Double» M c) (by kdecide)
-
-/-- Double of arguments that mean the same at a moment means the same there. -/
-theorem «agree_Double» {U : Type} (M : Model U) (c : Consts U) :
-    ∀ f, (S M c).lookup "Double" = some (.op f) → ∀ as as' m, ArgsAt m m as as' → f as m = f as' m :=
-  fun f hf as as' m => PwScope.agree («pw_Double» M c) (by decide +kernel) hf (Model.FreeAgree.refl _ m) as as'
-
-/-- Double reads no variable: it reads each argument only where it is applied, at any moment. -/
-theorem «rigid_Double» {U : Type} (M : Model U) (c : Consts U) : PwScope M (some stdNames) defNames ["Double"] (S M c) :=
-  PwScope.op (PwScope.nil (fr := (some stdNames)) fun x hx => S_none M c x hx) («lookup_Double» M c) (by kdecide)
-
-/-- Double of expressions means a function of their values, at any moment. -/
-theorem «val_Double» {U : Type} (M : Model U) (c : Consts U) :
-    ∀ f, (S M c).lookup "Double" = some (.op f) → ∃ g : List U → U, (∀ (e1 : Exp U) (m : Moment U), f [.exp e1] m = g [e1 m]) ∧
-      ∀ (ae1 : U) (m : Moment U), f [.const ae1] m = g [ae1] :=
-  fun f hf => (PwScope.val («rigid_Double» M c) (by decide +kernel) hf).imp fun g hg =>
-    ⟨fun e1 m => hg [e1] m, fun ae1 m => hg [fun _ => ae1] m⟩
-
 /-- `e` holds of every two states, in the module's definitions. -/
 def Valid {U : Type} (M : Model U) (c : Consts U) (e : Expr) : Prop :=
   ∀ s t, M.holds (M.den (S M c) e { cur := s, nxt := t })
@@ -500,6 +477,29 @@ theorem none_7 {U : Type} (M : Model U) (c : Consts U) :
 theorem none_8 {U : Type} (M : Model U) (c : Consts U) :
     (S M c).lookup "=>" = none := S_none M c _ (by decide +kernel)
 
+/-- The names a definition may mean: the module's, its constants' and the prelude's. -/
+def defNames : List _root_.String := D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)
+
+/-- Double reads each argument only where it is applied, as each operator it applies does. -/
+theorem «pw_Double» {U : Type} (M : Model U) (c : Consts U) : PwScope M none defNames ["Double"] (S M c) :=
+  PwScope.op (PwScope.nil (fr := none) fun x hx => S_none M c x hx) («lookup_Double» M c) (by kdecide)
+
+/-- Double of arguments that mean the same at a moment means the same there. -/
+theorem «agree_Double» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "Double" = some (.op f) → ∀ as as' m, ArgsAt m m as as' → f as m = f as' m :=
+  fun f hf as as' m => PwScope.agree («pw_Double» M c) (by decide +kernel) hf (Model.FreeAgree.refl _ m) as as'
+
+/-- Double reads no variable: it reads each argument only where it is applied, at any moment. -/
+theorem «rigid_Double» {U : Type} (M : Model U) (c : Consts U) : PwScope M (some stdNames) defNames ["Double"] (S M c) :=
+  PwScope.op (PwScope.nil (fr := (some stdNames)) fun x hx => S_none M c x hx) («lookup_Double» M c) (by kdecide)
+
+/-- Double of expressions means a function of their values, at any moment. -/
+theorem «val_Double» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "Double" = some (.op f) → ∃ g : List U → U, (∀ (e1 : Exp U) (m : Moment U), f [.exp e1] m = g [e1 m]) ∧
+      ∀ (ae1 : U) (m : Moment U), f [.const ae1] m = g [ae1] :=
+  fun f hf => (PwScope.val («rigid_Double» M c) (by decide +kernel) hf).imp fun g hg =>
+    ⟨fun e1 m => hg [e1] m, fun ae1 m => hg [fun _ => ae1] m⟩
+
 /-- THEOREM Double(0) = 0 -/
 def claim_DoubleZero : Expr :=
   .op "=" [.op "Double" [.int 0], .int 0]
@@ -558,7 +558,7 @@ set_option maxHeartbeats 9000000 in
 theorem Safe_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Safe_11 { cur := s, nxt := t }) := by
-  first | tla_bounded 2000000 (tla [«lookup_Init», «lookup_Inv»]) | (intro s t; have late_0 := (DoubleZero_steps M c h hA) s t; tla_bounded 1000000 (tla [«lookup_Init», «lookup_Inv»])) | tla_capped (intro s t; have late_0 := (DoubleZero_steps M c h hA) s t; tla [«lookup_Init», «lookup_Inv», «lookup_Double»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Init», «lookup_Inv»]) | (intro s t; have late_0 := (DoubleZero_steps M c h hA) s t; tla_bounded 400000 (tla [«lookup_Init», «lookup_Inv»])) | tla_capped (intro s t; have late_0 := (DoubleZero_steps M c h hA) s t; tla [«lookup_Init», «lookup_Inv», «lookup_Double»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Safe_12 {U : Type} (M : Model U) (c : Consts U)

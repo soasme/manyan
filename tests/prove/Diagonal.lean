@@ -474,7 +474,7 @@ set_option maxHeartbeats 9000000 in
 theorem NoSetContainsAllValues_1_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_NoSetContainsAllValues_1_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 2000000 (tla []) | (intro s t; have late_0 := (NoSetContainsAllValues_1_u2_qed M c h hA (NoSetContainsAllValues_1_u2_2 M c h hA) (NoSetContainsAllValues_1_u2_2_qed M c h hA)) s t; have late_1 := (Cantor_steps M c h hA) s t; tla_bounded 1000000 (tla [])) | tla_capped (intro s t; have late_0 := (NoSetContainsAllValues_1_u2_qed M c h hA (NoSetContainsAllValues_1_u2_2 M c h hA) (NoSetContainsAllValues_1_u2_2_qed M c h hA)) s t; have late_1 := (Cantor_steps M c h hA) s t; tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | (intro s t; have late_0 := (NoSetContainsAllValues_1_u2_qed M c h hA (NoSetContainsAllValues_1_u2_2 M c h hA) (NoSetContainsAllValues_1_u2_2_qed M c h hA)) s t; have late_1 := (Cantor_steps M c h hA) s t; tla_bounded 400000 (tla [])) | tla_capped (intro s t; have late_0 := (NoSetContainsAllValues_1_u2_qed M c h hA (NoSetContainsAllValues_1_u2_2 M c h hA) (NoSetContainsAllValues_1_u2_2_qed M c h hA)) s t; have late_1 := (Cantor_steps M c h hA) s t; tla []) | sorry
 
 theorem NoSetContainsAllValues_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)

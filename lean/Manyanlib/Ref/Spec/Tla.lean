@@ -940,17 +940,20 @@ elab "tla_redex" : tactic => withMainContext do
     unless d.isImplementationDetail do found := found || redex (← instantiateMVars d.type)
   unless found do throwError "tla_redex: nothing to read"
 
+-- A side condition `x \in DOMAIN f` is discharged by `grind` within 300 thousand heartbeats (the most one
+-- that did in `tests/prove` cost 222): a side condition that is not going to hold is tried for each
+-- redex, and a step of `tla_close` tries `tla_read` again in every branch.
 macro_rules
   | `(tactic| tla_read $h) => `(tactic|
     first
       | (tla_next
          try (tla_redex
               simp (config := { contextual := true })
-                (disch := first | assumption | tla_bounded 100000 grind)
+                (disch := first | assumption | tla_bounded 300 grind)
                 only [update_apply $h, Fcn_apply $h, fapply_ite, eq_self, ↓reduceIte] at *))
       | (tla_redex
          simp (config := { contextual := true })
-           (disch := first | assumption | tla_bounded 100000 grind)
+           (disch := first | assumption | tla_bounded 300 grind)
            only [update_apply $h, Fcn_apply $h, fapply_ite, eq_self, ↓reduceIte] at *))
 
 open Lean Meta Elab Tactic in
