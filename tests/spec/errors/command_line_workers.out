@@ -1,0 +1,3 @@
+Error: Error: at least one worker required.
+Usage: java tlc2.TLC [-help] [-option] inputfile
+exit 1

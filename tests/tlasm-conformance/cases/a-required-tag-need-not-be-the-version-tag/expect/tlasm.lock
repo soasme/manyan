@@ -1,0 +1,29 @@
+{
+  "tlasm": 1,
+  "requires": {
+    "p": {
+      "git": "@REPO:p@",
+      "tag": "paper"
+    },
+    "b": {
+      "git": "@REPO:b@",
+      "tag": "t"
+    }
+  },
+  "packages": {
+    "p": {
+      "git": "@REPO:p@",
+      "commit": "@COMMIT:p:paper@",
+      "tag": "paper",
+      "files": ["modules/A.tla"],
+      "hash": "sha256:0952bdc3a374d4a229dfa262482ae405e89e86a0c34ab6039ad1531412a0df91"
+    },
+    "b": {
+      "git": "@REPO:b@",
+      "commit": "@COMMIT:b:t@",
+      "tag": "t",
+      "files": ["B.tla"],
+      "hash": "sha256:a2353f58dcce52cb2e1f98f9cd1de8eee8fb1bab79f5c20c3a63ade0de5418df"
+    }
+  }
+}

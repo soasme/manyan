@@ -1,0 +1,14 @@
+{
+  "tlasm": 1,
+  "requires": {
+    "seqs": {
+      "git": "@REPO:seqs@",
+      "version": "^1.0.0"
+    }
+  },
+  "packages": {
+    "seqs": {
+      "git": "@REPO:seqs@"
+    }
+  }
+}

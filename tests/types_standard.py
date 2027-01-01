@@ -100,7 +100,7 @@ def one_way():
 def coverage():
     """For each rule, its tests that are accepted and those that are not."""
     found = {rule: ([], []) for rule in rules()}
-    for path in sorted((ROOT / "tests").rglob("*.tla")):
+    for path in sorted(p for p in (ROOT / "tests").rglob("*.tla") if p.is_file()):
         covers = re.search(r"^\\\* covers: (R.*)$", path.read_text(errors="replace"), flags=re.M)
         for rule in re.split(r"[ ,]+", covers.group(1)) if covers else []:
             found[rule][not path.with_suffix(".out").read_text().endswith("exit 0\n")].append(path.stem)

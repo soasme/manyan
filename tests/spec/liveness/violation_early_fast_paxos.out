@@ -139,6 +139,6 @@ State 11: <ClassicAccepted line 120, col 5 to line 121, col 20 of module FastPax
 /\ maxVBallot = (r1 :> 3 @@ r2 :> 2 @@ r3 :> 4)
 
 State 12: Stuttering
-10855 states generated, 1357 distinct states found, 238 states left on queue.
-The depth of the complete state graph search is 14.
+16709 states generated, 1563 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 18.
 exit 13

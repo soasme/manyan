@@ -81,15 +81,14 @@ def value(x: Any) -> Any:
 def run(args, cwd=None, stdin=None):
     """Run manyan with the command line args in the directory cwd: its exit
     status, its output and what the check found."""
-    fd, path = tempfile.mkstemp(suffix=".json")
-    os.close(fd)
-    try:
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "result.json")
         done = subprocess.run([find_manyan_bin(), "-result", path, *args], cwd=cwd, input=stdin,
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace")
-        with open(path, encoding="utf-8") as f:
-            text = f.read()
-    finally:
-        os.remove(path)
+        text = ""   # no file where the command was refused before a check
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as f:
+                text = f.read()
     r = json.loads(text) if text else None
     if r is not None:
         r = Result(**{**r, "states": list(value(r["states"])), "actions": list(value(r["actions"]))})

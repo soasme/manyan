@@ -852,6 +852,49 @@ without, checked by the spec tests and the differential sweeps on both
 engines. What the instructions are is open, and so is which constructs
 compile.
 
+### `-aot`
+
+`manyan -aot -o NAME Spec.tla` ([#2057](https://github.com/soasme/manyan/issues/2057))
+compiles a spec's `Init`, `Next`, invariants and properties to C once, then
+builds a native checker program from it with `cc`. The program takes the usual
+flags and runs again and again without parsing the spec or calling `cc`. That
+is the difference from `-jit`, which compiles at check time and counts the `cc`
+time in every run: `-aot` pays it once, which helps a CI matrix over constants,
+a nightly sweep, or a model edited only in its `.cfg`. It also differs from
+`-compile` ([#1455](https://github.com/soasme/manyan/issues/1455)), which
+translates to instructions that Manyan runs itself and builds no program.
+`-aot` shares `-jit`'s generator ([#1645](https://github.com/soasme/manyan/issues/1645)),
+and code the generator cannot lower runs in the engine linked into the
+program, so every spec builds. The build is cached under a content hash of the
+spec, its modules, the Manyan version and the compiler. Verdicts, state counts
+and traces must equal the default engine's and TLC's, and the spec tests and
+differential sweeps run on `-aot` too. The generated C passes
+[safe-c](https://github.com/safe-c-project/safe-c). Whether constants are baked
+in or stay a runtime input is open. It is opt-in, and it stays opt-in until the
+owner says otherwise. A design spec in `specs/aot/` covers build, cache, run
+and the engine fallback, and is in CI before any code.
+
+### FSST string compression
+
+Store string values in compressed form with
+[FSST](https://www.vldb.org/pvldb/vol13/p2649-boncz.pdf) (Boncz, Neumann and
+Leis, VLDB 2020, [#2058](https://github.com/soasme/manyan/issues/2058)). FSST
+keeps a table of up to 255 symbols of 1 to 8 bytes, built from a sample. It
+decodes at GB/s and reads each string on its own. Strings live in the value
+store (`vals` with `-metadir`) and its in-memory table, as model value names,
+record field names, and string constants and variables in specs that use
+`STRING` a lot, such as trace validation, React.tla and Json-backed specs. They
+also fill the states on disk with `-metadir`, and the trace files and dumps.
+Compressed, they read fewer bytes. Fingerprints stay computed on the decoded
+bytes, so they and every answer match TLC's. Open: whether the table is trained
+per run from the first N strings or per spec, and how it fits with interning,
+which already stores each value once. A measurement gates it: memory and time on
+string-heavy specs from the arena and the React.tla corpus, with and without
+FSST, kept only if it wins with no slowdown in `bench/quick.sh`. It is our own
+implementation from the paper, and its C passes safe-c. A design spec in
+`specs/fsst/` covers the encoder and decoder round trip and the value store's
+invariants with compressed entries, and is in CI before any code.
+
 ## Not planned
 
 - **Monotonic data types.** A speed and library idea, not a gap in TLA⁺'s

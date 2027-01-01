@@ -32,10 +32,15 @@ output as it comes, and exits with its status, as Manyan's own
 ([Exit statuses](#exit-statuses)). It prints one line of its own on standard
 error first, `manyan: running tlc 1.8.0`.
 
+TLC 1.5.6 and 1.5.7 exit 0 even where they find a violation, and the status
+passed on is theirs. Installing, running or pinning a build whose entry says so
+(`violation_exit_code`) prints `manyan: tlc 1.5.7 exits 0 even on a violation:
+read the verdict from its output`.
+
 | command | does |
 |---|---|
 | `-backend-list` | list the installed checkers |
-| `-backend-list -all` | list what the index offers for this system, and which are installed |
+| `-backend-list -all` | list every version ever released that has a build for this system, newest first within a checker, and which are installed; from `registry.json`, else `versions.json`; without either, the latest release's, with a note |
 | `-backend-install NAME[@VERSION]` | install a checker; without a version, the index's |
 | `-backend-remove NAME[@VERSION]` | delete a version, or every version of the checker |
 | `-backend-pin NAME[@VERSION]` | write the version into the project's `tlasm.json` |
@@ -65,7 +70,8 @@ The first that applies:
 4. the index's version, installed first.
 
 A version that is installed runs with no network. A version that is not is
-installed from the latest index. The index holds one version of each checker
+installed from the latest index, else from the registry (see
+[the registry](#the-registry)). The index holds one version of each checker
 per release, and a new release is made every week, so a version leaves the
 latest index. The pin therefore records the release that had it, and a version
 the latest index lacks is read from that release's index (see
@@ -75,6 +81,35 @@ lists every version ever released
 ([tlaplus-mc-standalone#27](https://github.com/soasme/tlaplus-mc-standalone/issues/27):
 until a release has it, such a version is refused). A version found nowhere is
 refused with the versions the latest index has and the command that pins one.
+
+### The registry
+
+`registry.json`, beside the latest index, lists every build of every checker
+with its SHA-256: an asset of a release of ours, or an upstream's own release
+file. A version the latest index lacks is taken from it: the last build of ours
+that is listed, else the last upstream one, which may lack the licenses and the
+runtime that our archives bundle. A pin's SHA-256 picks any build. A version the
+latest index has is taken from the index, unless the pin names another hash.
+
+An upstream build installs the program its entry names, from a `tar.gz` or as
+the bare file, and keeps its arguments in `installed.json`. Its release is
+recorded as `upstream`.
+
+Where `registry.json` cannot be had, `versions.json` and the release's index are
+read instead, as above.
+
+### Other registries
+
+A project can name its own registries, private ones too, in `tlasm.json`
+(`"registries": [...]`), and a run can override them with
+`MANYAN_BACKENDS_REGISTRY` or `-backend-registry URL`.
+[backend-registry.md](backend-registry.md) says which one answers, what a
+registry serves, and where a password comes from. With registries named,
+`MANYAN_BACKENDS_INDEX` and `MANYAN_BACKENDS_RELEASES` are not used.
+
+```sh
+manyan -backend tlc Spec -backend-registry https://example.org/registry/
+```
 
 ### The pin
 
@@ -94,6 +129,9 @@ project, and makes one if there is none, as `-add` does:
 }
 ```
 
+A bare `-backend-pin NAME` takes the version of the latest index, whatever is
+installed or pinned; where the index cannot be read, the newest installed one.
+
 `-backend-pin` installs the checker if it is not installed, and writes the
 release it was installed from and the SHA-256 of its archive for every system
 that release's index lists, so a pin made on a Mac protects a Linux CI runner.
@@ -112,7 +150,14 @@ with the command that completes it. A system with no hash is not checked. Only
 A `-backend` run finds the project from the module's directory upward, so
 `manyan -backend tlc spec/Spec` uses the pin from anywhere under the project.
 Other `tlasm.json` fields stay, and `-add` keeps the key ([tlasm.md](tlasm.md)).
-The hash is in the pin, not in `tlasm.lock`: the lock is for packages.
+`tlasm.json` holds the hash the pin asks for. `-backend-pin` also records in
+`tlasm.lock`, under `backends`, the pin and the registry the build came from, and
+a pinned install looks there first ([backend-registry.md](backend-registry.md));
+`-lock` and `-sync` write the key from `tlasm.json`'s pins, and `-sync` installs
+them ([tlasm.md](tlasm.md#backends)). Releases before 0.39.0 ignore it, and one that
+rewrites a stale lock drops it: after such a rewrite, pin again with 0.39.0 or
+later. A project that has dependencies and no lock yet gets none from a pin,
+which says so: run `manyan -lock`, then `manyan -backend-pin NAME@VERSION`.
 
 ## What is checked
 
@@ -123,7 +168,8 @@ The index lists the SHA-256 of every archive. An install:
 3. lists the archive, and stops if any entry is outside the checker's own
    directory, or has a `..` component;
 4. unpacks it, and stops if it holds anything but directories, files and
-   links that lead to somewhere inside; checks that `NAME/bin/NAME` exists
+   links that lead to somewhere inside; checks that the program, `NAME/bin/NAME`
+   in the index's archives and the entry's `path` in a registry's, exists
    and can run;
 5. writes `installed.json` (checker, version, target, release, sha256), and
    only then renames the directory into place.
@@ -193,9 +239,8 @@ two steps away adds no Java code unseen. The jars must be as `tlasm.lock`
 pins them. They run with your privileges. With jars to add, Manyan starts
 the archive's Java itself, with the flags its `tlc` script gives.
 
-`-backend tlc` also has TLC search the project's `tlasm_modules/`, unless
-`JAVA_TOOL_OPTIONS` gives a `TLA-Library`. tlc-rs and bbcvc-tla-rs get
-neither.
+Jars go to TLC alone. For the modules of `tlasm_modules/`, see
+[Installed modules](#installed-modules).
 
 An option TLC has that Manyan does not is passed on, and the checker answers
 for it. A checker may refuse an option that TLC takes: tlc-rs
@@ -226,6 +271,8 @@ The `checker.json` of each archive has the arguments that check a spec, as
 no table for, Manyan runs those, with the module and `-config` (or `SPEC.cfg`,
 if it exists; else the config's argument is left out, with the flag before it),
 and refuses every other option.
+The module is `SPEC.tla` if that file exists, so `Spec` and `Spec.tla` check
+the same file; else it goes as written.
 A `run` with no `{module}` is refused, as is `-config` when it has no
 `{config}`: nothing is run, so nothing passes unchecked.
 This is untested for most of the index: whether it runs depends on the
@@ -240,6 +287,33 @@ exits 0 on a passing spec and 12 on an invariant violation, as TLC, and
 
 SIGTERM or SIGHUP sent to Manyan is passed on to the checker, which is killed if
 it has not ended in 10 seconds.
+
+## Installed modules
+
+In a project with a `tlasm_modules/` ([tlasm.md](tlasm.md)), `-backend` has
+the checker search it, in the way the checker's README or `--help` gives.
+Manyan reads it itself. TLC, stla and tlac search it only for a module named
+without a directory, so run them from the spec's directory; Manyan says so.
+
+| checker | how Manyan gives it `tlasm_modules/` |
+|---|---|
+| TLC | `-DTLA-Library=`, unless `JAVA_TOOL_OPTIONS` gives a `TLA-Library` |
+| stla | `-DTLA-Library=` before `tlc`, unless `JAVA_TOOL_OPTIONS` gives a `TLA-Library` |
+| everystate | `-DTLA-Library=`, unless `JAVA_TOOL_OPTIONS` gives a `TLA-Library` |
+| tlac | the variable `TLA_LIBRARY`, unless you set it |
+| bbcvc-tla-rs, diodor | `--library DIR` |
+| dive | `--library-path DIR` |
+| taehoon-tla-rs, warpspec | `--lib DIR` |
+| tla-lean, tlago, tlx | `-I DIR` |
+| tla-mc | `-lib DIR` |
+
+For any other checker (aemiformal, Apalache, fasttlc, irontla, moon-tla,
+statehound, tla-rs, tla-ts, tlaplusplus, tlc-rs, tlc-static and any new one),
+neither text gives a library directory: Manyan says on standard error that the
+modules are not visible to it, and runs it. It copies no file beside the spec.
+
+The table follows each checker's current version. An older build may refuse
+the option, and then says so.
 
 ## Exit statuses
 
@@ -283,8 +357,9 @@ Manyan never turns a status into 0. These checkers use Manyan's statuses:
 
 ## Tests
 
-`make test-backends` checks it against a fake index of fake checkers over
-`file://`: the arguments each checker gets, the statuses, a wrong hash, an
+`make test-backends` checks named registries with
+`tests/backend_registry.py`, over local `https` and `http` servers, and the
+default one against a fake index of fake checkers over `file://`: the arguments each checker gets, the statuses, a wrong hash, an
 archive that unpacks outside its directory, an install with no marker, the
 pin, and that `-add` keeps it. `make test-backends-net` also runs the real
 release's TLC, Apalache, tlc-rs and bbcvc-tla-rs on a passing, a failing and a

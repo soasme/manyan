@@ -297,7 +297,7 @@ TLA⁺'s definition of the construct, and no citation is made up.
 | 48 | A product or record set with `Any` and an empty factor, compared | refuses: `Shouldn't call isEmpty() on value ANY` | as TLC | empty, as any set with an empty factor | definitions of `\X` and record sets; #555 |
 | 49 | `Cardinality` of a record set or product with a field TLC cannot enumerate, before an empty one | refuses: `Attempted to enumerate S \ T` | as TLC | `0` | a set with an empty factor is empty; #556 |
 | 53 | Equality of an interval of 2^31 or more elements † | `Size of interval value exceeds...` where it is on the left, as in `H = H` | as TLC | compares the bounds | intervals are equal where their elements are; #854 |
-| 50 | `TLCEval` of a constant set of values that do not compare, as `{1, "a"}` | refuses: `Attempted to compare string "a" with non-string` | as TLC | the set | TLC.tla defines `TLCEval(v) == v`; #557 |
+| 50 | `TLCEval` of a constant set of values that do not compare, as `{1, "a"}`, or of an infinite function or set | refuses: `Attempted to compare string "a" with non-string` | as TLC | the set | TLC.tla defines `TLCEval(v) == v`; #557 |
 | 51 | An operator whose body is a numeral or a string, given to a CommunityModules override such as `FoldLeft` † | `Cannot cast ... to tlc2.value.impl.OpValue` | as TLC | applied | it is an operator; #824 |
 | 52 | `TLCGet("level")` in a `VIEW` under `SYMMETRY` † | 1 for a state a permutation changes | as TLC | the state's level | it is the state's level, whichever state stands for its orbit; #840 |
 | 54 | A variable an `INSTANCE` keeps, under the instance's `ENABLED`, primed by an argument † | the module's own `v'` | as TLC | a variable of its own: renamed as with `v <- v` | §17.8; #899 |
@@ -309,6 +309,9 @@ TLA⁺'s definition of the construct, and no citation is made up.
 | 60 | `\A` as a condition of an action, a later member raising an error † | reports the error: it takes the first member, then the others from the last | as TLC | no step, where a member it takes first is `FALSE` | a conjunction with a `FALSE` conjunct is `FALSE`; #1126 |
 | 61 | A register only a successor's invariant sets, with `-workers` 2 or more † | set in the worker that checks the state; a postcondition reads worker 0's | as TLC | all set in worker 0: the same every run | a flag or a count then does not depend on the scheduling; #1488 |
 | 62 | Strings alike in the low byte of each UTF-16 unit, as `"é"` and `"ǩ"`, in a state † | not equal, but one fingerprint: states that differ only by them are one, so an invariant false in one of them can pass | as TLC | two states | they are two strings; #1416 |
+| 63 | `TLCEval` of a constant where TLC's context binds no parameter, bound name or `LET` definition, as `C == TLCEval(TLCGet("level")) < 3` † | computed once and kept: `C` passes in the state of level 3 | as TLC | evaluated each time | `TLC.tla` defines `TLCEval(v) == v`; #1293 |
+| 64 | `-validateTrace` under `SYMMETRY` † | keeps one state of each orbit, so a line that names a permuted value may miss its behavior: a behavior of the specification is rejected | as a trace specification in TLC (it has no `-validateTrace`) | checks every state, `SYMMETRY` left out | the behavior exists; #1908 |
+| 65 | A constant-level invariant that is `FALSE`, as `T` with `CONSTANT T <- F` † | "The invariant of T is equal to FALSE", exit 151, no states | as TLC | violated by the initial state | it is false in every state; #1248 |
 
 Rows 1 to 37 are the list that was in the manual, split where one item
 covers two constructs. Row 38 is `-strict -lint`, described in the manual's
