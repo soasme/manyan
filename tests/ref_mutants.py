@@ -180,7 +180,7 @@ MUTANTS = [
      '    | some (.op ps d ρ\') => if ps.length == args.length then var n (ps.zip (args.map (g.c.arg ρ)) ++ ρ\') d else none\n', ''),
     ("a fairness subscript's arguments taken as the action", 'Manyanlib/Ref/Parse.lean',
      '      if ← isSym "(" then\n        let _ ← next\n        let act ← expr', '      if false then\n        let _ ← next\n        let act ← expr'),
-    ("a configuration's rows not told apart by their arguments", 'Manyanlib/Ref/Check.lean',
+    ("a configuration's rows not told apart by their arguments", 'Manyanlib/Ref/Spec/Decide.lean',
      '(ps.zip args).foldr (fun (p, a) g => Expr.op "/\\\\" [.op "=" [.name p, a], g]) (.bool true)', '.bool true'),
     ("modules inside a module not read", 'Manyanlib/Ref/Parse.lean',
      '        inner := inner ++ n :: ns.map within\n', '        inner := inner ++ ns.map within\n'),

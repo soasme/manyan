@@ -326,3 +326,4 @@ RecursiveUnfixedFcn
 RecursiveFiniteDomain
 RecursiveUnfixedDomain
 CfgRowsSubst
+CfgRowsSubstWins

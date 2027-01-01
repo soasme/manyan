@@ -1733,7 +1733,7 @@ universe u in
 the module of the fragment and the assumption one `lazyE?` reads (functions kept unevaluated, applied, `EXCEPT`ed,
 compared, as `model_assume_holds` has only of functions of the fragment), so does every model of TLAPS's axioms
 where the constants are as ref has them, at the moment of no variables' values. -/
-theorem model_assume_lazy {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+theorem model_assume_lazy {m : Module} {cfg : Config}
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {order S Rs : List _root_.String}
     (hord : (substDefs cfg.allSubsts m.defs ++ m.defs).all
@@ -1753,7 +1753,7 @@ theorem model_assume_lazy {m : Module} {cfg : Config} (h3 : cfg.rows = [])
         (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a (M.moment ι [] [])) ↔ b = true) := by
   intro V M hM ι hι
   have hΓw := (modOk?_sound hok).wf hM hι
-  obtain ⟨hv, hwd⟩ := mkWorld_defs h3 hsub hw hord
+  obtain ⟨hv, hwd⟩ := mkWorld_defs hsub hw hord
   obtain ⟨v, ev, eb⟩ := bind_ok ev
   cases asBool_ok eb
   have mo := modOk?_sound hok
@@ -1882,7 +1882,7 @@ such a configuration and the checkers find the
 module and what `ref model` checks of it of the fragment, the invariant
 holds at every state of every behavior of the specification, in every
 model of TLAPS's axioms where the constants are as ref has them. -/
-theorem model_invariant_lazy {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+theorem model_invariant_lazy {m : Module} {cfg : Config}
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
@@ -1904,7 +1904,7 @@ theorem model_invariant_lazy {m : Module} {cfg : Config} (h3 : cfg.rows = [])
         (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) →
       ∀ k, M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length))
         (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) e ⟨b k, b k, false⟩) := by
-  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
+  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world hsub hw hmd hord
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec

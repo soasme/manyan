@@ -656,7 +656,7 @@ end
 `whileOk?` covers it, each behavior of the specification in a model of
 TLAPS's axioms, where the constants are as ref has them, satisfies it,
 `F` and `G` read as `tsem` reads them. -/
-theorem model_whilePlus_holds {θ : Kinds} {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+theorem model_whilePlus_holds {θ : Kinds} {m : Module} {cfg : Config}
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
@@ -671,7 +671,7 @@ theorem model_whilePlus_holds {θ : Kinds} {m : Module} {cfg : Config} (h3 : cfg
       (∀ i, modelStep M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) →
       M.WhilePlus m.vars (M.scopeRec (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) ++ M.preludeScope) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order))
         (M.tscopeOf (M.scopeRec (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) ++ M.preludeScope) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) f g b := by
-  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
+  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world hsub hw hmd hord
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, -, -⟩ := specOk?_sound hspec
@@ -681,7 +681,7 @@ theorem model_whilePlus_holds {θ : Kinds} {m : Module} {cfg : Config} (h3 : cfg
 
 /-- `model_whilePlus_holds` of `tden`: `F -+-> G` as `tden` reads it, `F` and `G` too, of every behavior of the
 specification. -/
-theorem model_tWhile_holds {θ : Kinds} {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+theorem model_tWhile_holds {θ : Kinds} {m : Module} {cfg : Config}
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
@@ -696,7 +696,7 @@ theorem model_tWhile_holds {θ : Kinds} {m : Module} {cfg : Config} (h3 : cfg.ro
       (∀ i, modelStep M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) →
       M.tden (M.scopeRec (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) ++ M.preludeScope) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order))
         (M.tscopeOf (M.scopeRec (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) ++ M.preludeScope) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) (.op "-+->" [f, g]) b := by
-  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
+  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world hsub hw hmd hord
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, -, -⟩ := specOk?_sound hspec
@@ -710,7 +710,7 @@ theorem model_tWhile_holds {θ : Kinds} {m : Module} {cfg : Config} (h3 : cfg.ro
 lasso draws, in every model of TLAPS's axioms where the constants are as
 ref has them, a fair behavior of the specification that does not satisfy
 it, `F` and `G` read as `tsem` reads them. -/
-theorem model_whilePlus_violated {θ : Kinds} {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+theorem model_whilePlus_violated {θ : Kinds} {m : Module} {cfg : Config}
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
@@ -729,7 +729,7 @@ theorem model_whilePlus_violated {θ : Kinds} {m : Module} {cfg : Config} (h3 : 
       (md.fairness.foldl Ltl.and Ltl.tt).Sat (AtomSat M ι (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) b ∧
       ¬ M.WhilePlus m.vars (M.scopeRec (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) ++ M.preludeScope) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order))
         (M.tscopeOf (M.scopeRec (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) ++ M.preludeScope) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) f g b) := by
-  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
+  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world hsub hw hmd hord
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, -, -⟩ := specOk?_sound hspec
@@ -740,7 +740,7 @@ theorem model_whilePlus_violated {θ : Kinds} {m : Module} {cfg : Config} (h3 : 
 
 /-- `model_whilePlus_violated` of `tden`: its lasso draws a fair behavior of the specification that does not
 satisfy `F -+-> G` as `tden` reads it. -/
-theorem model_tWhile_violated {θ : Kinds} {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+theorem model_tWhile_violated {θ : Kinds} {m : Module} {cfg : Config}
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
@@ -759,7 +759,7 @@ theorem model_tWhile_violated {θ : Kinds} {m : Module} {cfg : Config} (h3 : cfg
       (md.fairness.foldl Ltl.and Ltl.tt).Sat (AtomSat M ι (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) b ∧
       ¬ M.tden (M.scopeRec (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) ++ M.preludeScope) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order))
         (M.tscopeOf (M.scopeRec (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) ++ M.preludeScope) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) (.op "-+->" [f, g]) b) := by
-  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
+  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world hsub hw hmd hord
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, -, -⟩ := specOk?_sound hspec
@@ -774,7 +774,7 @@ fragment, no universe, the formula `toLtl` writes of `g`, each `CASE` of it take
 covering `g`: each behavior of the specification in a model of TLAPS's axioms, where the constants are as ref
 has them and the fairness holds, satisfies `F -+-> g` for any `F`, its constraints too. `g` holds of the
 behavior, so it is the behavior that extends each of its prefixes. -/
-theorem model_whilePlus_of_property {θ : Kinds} {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+theorem model_whilePlus_of_property {θ : Kinds} {m : Module} {cfg : Config}
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
@@ -794,7 +794,7 @@ theorem model_whilePlus_of_property {θ : Kinds} {m : Module} {cfg : Config} (h3
       M.WhilePlus m.vars (M.scopeRec (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) ++ M.preludeScope) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order))
         (M.tscopeOf (M.scopeRec (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) ++ M.preludeScope) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) f g b := by
   intro V M hM ι hι b hb0 hbs hfair
-  obtain ⟨w', n, hc, hv', hu, hwd⟩ := model_world h3 hsub hw hmd hord
+  obtain ⟨w', n, hc, hv', hu, hwd⟩ := model_world hsub hw hmd hord
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
@@ -809,7 +809,7 @@ theorem model_whilePlus_of_property {θ : Kinds} {m : Module} {cfg : Config} (h3
   exact ⟨fun _ => hg, fun n _ => ⟨b, hSt, fun _ _ => rfl, hg⟩⟩
 
 /-- `model_whilePlus_of_property` of `tden`: `F -+-> g` as `tden` reads it, for any `F`. -/
-theorem model_tWhile_of_property {θ : Kinds} {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+theorem model_tWhile_of_property {θ : Kinds} {m : Module} {cfg : Config}
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
@@ -829,7 +829,7 @@ theorem model_tWhile_of_property {θ : Kinds} {m : Module} {cfg : Config} (h3 : 
       M.tden (M.scopeRec (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) ++ M.preludeScope) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order))
         (M.tscopeOf (M.scopeRec (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) ++ M.preludeScope) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) (.op "-+->" [f, g]) b := by
   intro V M hM ι hι b hb0 hbs hfair
-  obtain ⟨w', n, hc, hv', hu, hwd⟩ := model_world h3 hsub hw hmd hord
+  obtain ⟨w', n, hc, hv', hu, hwd⟩ := model_world hsub hw hmd hord
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec

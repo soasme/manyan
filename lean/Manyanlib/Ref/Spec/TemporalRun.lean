@@ -3416,7 +3416,7 @@ the property: each behavior of the specification in a model of TLAPS's
 axioms, where the constants are as ref has them and the fairness holds
 (its atoms meaning what `atomIn` has them mean), satisfies the property
 as `tsem` reads it. -/
-theorem model_property_holds_tsem {θ : Kinds} {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+theorem model_property_holds_tsem {θ : Kinds} {m : Module} {cfg : Config}
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
@@ -3435,8 +3435,8 @@ theorem model_property_holds_tsem {θ : Kinds} {m : Module} {cfg : Config} (h3 :
       (∀ i, modelStep M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) →
       (∀ g ∈ md.fairness, g.Sat (AtomSat M ι (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) b) →
       M.tsem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) e b) := by
-  obtain ⟨e, f, Z, hxe, hf, hn⟩ := model_property_holds_model h3 hsub hw hmd hord hok hspec h hx
-  obtain ⟨w', n, hc, hv, -, hwd⟩ := model_world h3 hsub hw hmd hord
+  obtain ⟨e, f, Z, hxe, hf, hn⟩ := model_property_holds_model hsub hw hmd hord hok hspec h hx
+  obtain ⟨w', n, hc, hv, -, hwd⟩ := model_world hsub hw hmd hord
   refine ⟨e, f, Z, hxe, hf, fun ha hb V M hM ι hι b hb0 hbs hfair => Classical.byContradiction fun ht =>
     (hn ha V M hM ι hι b hb0 hbs).2 ((foldl_and_sat _ _).2 ⟨?_, hfair⟩)⟩
   have hcalm := (hn ha V M hM ι hι b hb0 hbs).1
@@ -3449,7 +3449,7 @@ covers the specification too: each behavior of the specification in a
 model of TLAPS's axioms, where the constants are as ref has them and the
 specification holds as `tsem` reads it, satisfies the property as `tsem`
 reads it. -/
-theorem model_property_holds_spec {θ : Kinds} {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+theorem model_property_holds_spec {θ : Kinds} {m : Module} {cfg : Config}
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
@@ -3469,8 +3469,8 @@ theorem model_property_holds_spec {θ : Kinds} {m : Module} {cfg : Config} (h3 :
       (∀ i, modelStep M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) →
       M.tsem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) (.name s) b →
       M.tsem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) e b) := by
-  obtain ⟨e, f, Z, hxe, hf, hn⟩ := model_property_holds_tsem h3 hsub hw hmd hord hok hspec h hx
-  obtain ⟨w', n, hc, hv, -, hwd⟩ := model_world h3 hsub hw hmd hord
+  obtain ⟨e, f, Z, hxe, hf, hn⟩ := model_property_holds_tsem hsub hw hmd hord hok hspec h hx
+  obtain ⟨w', n, hc, hv, -, hwd⟩ := model_world hsub hw hmd hord
   obtain ⟨-, ps, hps, hmem⟩ := mkModel_fairness hmd hs
   obtain ⟨parts, hparts, -⟩ := mkModel_spec hmd hs
   obtain ⟨ps', hps', hpok⟩ := specParts_ok hparts
@@ -3491,7 +3491,7 @@ states that, in every model of TLAPS's axioms where the constants are as
 ref has them, draws a behavior of the specification where the fairness
 holds (its atoms meaning what `atomIn` has them mean) and the property,
 as `tsem` reads it, does not. -/
-theorem model_property_violated_tsem {θ : Kinds} {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+theorem model_property_violated_tsem {θ : Kinds} {m : Module} {cfg : Config}
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
@@ -3514,8 +3514,8 @@ theorem model_property_violated_tsem {θ : Kinds} {m : Module} {cfg : Config} (h
       (∀ g ∈ md.fairness, g.Sat (AtomSat M ι (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) b) ∧
       ¬ M.tsem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) e b) := by
   obtain ⟨e, f, hxe, trace, j, hj, hf, hn⟩ :=
-    model_property_violated_model h3 hsub hw hmd hcon hacon hord hok hspec h hx
-  obtain ⟨w', n, hc, hv, -, hwd⟩ := model_world h3 hsub hw hmd hord
+    model_property_violated_model hsub hw hmd hcon hacon hord hok hspec h hx
+  obtain ⟨w', n, hc, hv, -, hwd⟩ := model_world hsub hw hmd hord
   refine ⟨e, f, hxe, trace, j, hj, hf, fun ha hb V M hM ι hι => ?_⟩
   obtain ⟨h0, hs, hcalm, hsat⟩ := hn ha V M hM ι hι
   rw [foldl_and_sat] at hsat
@@ -3530,7 +3530,7 @@ too, its initial atoms and actions not `ENABLED` at their top
 (`initPlain?`): the lasso draws a behavior of the specification as
 `tsem` reads it, of which the property, as `tsem` reads it, does not
 hold. -/
-theorem model_property_violated_spec {θ : Kinds} {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+theorem model_property_violated_spec {θ : Kinds} {m : Module} {cfg : Config}
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
@@ -3553,7 +3553,7 @@ theorem model_property_violated_spec {θ : Kinds} {m : Module} {cfg : Config} (h
       (∀ i, modelStep M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) ∧
       M.tsem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) (.name s) b ∧
       ¬ M.tsem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) e b) := by
-  obtain ⟨w', n, hc, hv, -, hwd⟩ := model_world h3 hsub hw hmd hord
+  obtain ⟨w', n, hc, hv, -, hwd⟩ := model_world hsub hw hmd hord
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, -, -⟩ := specOk?_sound hspec

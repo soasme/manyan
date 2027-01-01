@@ -90,7 +90,7 @@ assumption holds in every model of TLAPS's axioms where the constants are
 as `ref` has them: `x` is a fixed point there (`Mono.exists`, `scopeRec_fix`),
 and what `ref` finds of its expansion is true of every one
 (`mono_assume`). -/
-theorem model_assume_holds_unfold {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+theorem model_assume_holds_unfold {m : Module} {cfg : Config}
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {order S Rs : List _root_.String}
     (hord : (substDefs cfg.allSubsts m.defs ++ m.defs).all
@@ -111,7 +111,7 @@ theorem model_assume_holds_unfold {m : Module} {cfg : Config} (h3 : cfg.rows = [
   intro V M hM ι hι
   simp only [unfCand?, Bool.and_eq_true, Bool.not_eq_true'] at hc
   obtain ⟨⟨⟨⟨⟨hps, -⟩, hu⟩, hpa⟩, hQa⟩, hza⟩ := hc
-  have H := model_assume_holds h3 hsub hw hord hok ha ev V M hM ι hι
+  have H := model_assume_holds hsub hw hord hok ha ev V M hM ι hι
   have hd := H.2 rfl
   have mo := modOk?_sound hok
   have hl := laterOk?_sound hlat
