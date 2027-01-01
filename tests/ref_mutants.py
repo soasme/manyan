@@ -8,7 +8,7 @@ is caught by them; one that breaks its own file is a bad mutant. A
 mutant's text may be a list, each part changed alike.
 The source is restored after each. Arguments keep only the mutants whose
 names hold one of them, MUTANTS_SINCE=REF only those of the lean/ files that
-differ from REF, MUTANTS_SHARD=I/N every Nth from the Ith, and MUTANTS_COUNT=1
+differ from REF, MUTANTS_SHARD=I/N every Nth from the Ith (I from 0 to N-1), and MUTANTS_COUNT=1
 only prints how many that leaves.
 Exits 1 if one survives."""
 import os, pathlib, re, subprocess, sys
@@ -29,8 +29,17 @@ MUTANTS = [
       '  obtain ⟨cfs, ca⟩ := ht'],
      ['  | .record fs => fs.all (fun fe => lazyB? θ O R d fe.2) && core? θ O R a && d == 0',
       '  obtain ⟨⟨cfs, ca⟩, -⟩ := ht']),
+    ("a function literal applied, with a function kept unevaluated as its value, read only at depth 0", 'Manyanlib/Ref/Spec/LazyRep.lean',
+     ['lazyB? θ O R d b && core? θ O R a\n  | _ => false',
+      '  obtain ⟨⟨⟨⟨cs, hx⟩, hxR⟩, hb⟩, ca⟩ := ht\n'],
+     ['lazyB? θ O R d b && core? θ O R a && d == 0\n  | _ => false',
+      '  obtain ⟨⟨⟨⟨⟨cs, hx⟩, hxR⟩, hb⟩, ca⟩, -⟩ := ht\n']),
+    ("`e = e` read of a function literal only, not of a tuple or a record", 'Manyanlib/Ref/Spec/LazyRep.lean',
+     '  | .op "<<>>" _ => true\n  | .record _ => true\n  | _ => false', '  | _ => false'),
     ("each definition's LETs named from the same place, so two definitions' LETs of one name share it", 'Manyanlib/Ref/Spec/UniqModule.lean',
      'q.2.2.uniqAt m.uniqBound id q.1', 'q.2.2.uniqAt m.uniqBound id ""'),
+    ("a line that says its subject is not of the fragment kept where the model answers unknown", 'Manyanlib/Ref/Spec/Report.lean',
+     '|| line.endsWith " is not of the fragment" then', 'then'),
     ("the proof route not run on the module with each LET its own name", 'Manyanlib/Ref/Spec/Report.lean',
      '(uniqInvariant m cfg md hmd hxe).getD', '(none : Option _root_.String).getD'),
     ("a recursive function over Nat applied at x - 0", 'Manyanlib/Ref/Sem.lean',
@@ -57,6 +66,14 @@ MUTANTS = [
      'substs := cfg.substs.map fun (x, y) => (r x, r y) }', 'substs := cfg.substs.map fun (x, y) => (x, r y) }'),
     ("an assumption's own calls not read for the kinds of the operators it calls", 'Manyanlib/Ref/Spec/Decide.lean',
      'm.assumes.flatMap namesIn) ++\n      m.assumes.map fun a => ("$assume", [], a)\n', 'm.assumes.flatMap namesIn)\n'),
+    ("a parameter passed a set-valued lambda not read as a set", 'Manyanlib/Ref/Spec/Decide.lean',
+     "fixpoint (fun Ss => sets Ss ++ setParams) (defs.length + 1) []", "fixpoint (fun Ss => sets Ss) (defs.length + 1) []"),
+    ("a parameter passed a set-valued lambda not read as one that may be", 'Manyanlib/Ref/Spec/Decide.lean',
+     "| .lambda _ b => !core? { params := fun _ => [] } (vis named c) [] b && setE?",
+     "| .lambda _ b => false && setE?"),
+    ("a parameter passed a lambda read as one that may be set-valued where the lambda is Core", 'Manyanlib/Ref/Spec/Decide.lean',
+     "| .lambda _ b => !core? { params := fun _ => [] } (vis named c) [] b && setE?",
+     "| .lambda _ b => setE?"),
     ("ENABLED of an action in the fragment where an operator is recursive", 'Manyanlib/Ref/Spec/Decide.lean',
      "  defs.all (fun q => !recsOf defs q.1) &&\n", ""),
     ("ENABLED of an action in the fragment where a function a claim reads is recursive", 'Manyanlib/Ref/Spec/Decide.lean',
@@ -87,6 +104,17 @@ MUTANTS = [
      '| none => pure ((← go t ρ a) ++ (← go t ρ b))', '| none => go t ρ a'),
     ("enumeration skips CASE's OTHER where no guard is decided", 'Manyanlib/Ref/Gen.lean',
      'if guards.contains (some true) then', 'if guards.any (· != some false) then'),
+    ("A \\cdot B's second action enumerated from the current state, not the one the first leaves", 'Manyanlib/Ref/Gen.lean',
+     'fun m => go (some m) t ρ b', 'fun m => go (some s) t ρ b'),
+    ("A \\cdot B's states `A` leaves open given the current state's values", 'Manyanlib/Ref/Gen.lean',
+     'fillStates g.c (some s) false (← go (some s) [] ρ a)', 'fillStates g.c (some s) true (← go (some s) [] ρ a)'),
+    ("A \\cdot B's second action checked from the current state, not the one the first leaves", 'Manyanlib/Ref/Check.lean',
+     'c.ev (.mk t (some u) false) ρ b >>= asBool else pure false', 'c.ev (.mk s (some u) false) ρ b >>= asBool else pure false'),
+    ("A \\cdot B checked as B \\cdot A", 'Manyanlib/Ref/Check.lean',
+     'def cdotBy (c : Ctx) (s u : State) (ρ : Env) (a b : Expr) : M Bool := do\n  let ts ← genStates c (some s) ρ a',
+     'def cdotBy (c : Ctx) (s u : State) (ρ : Env) (b a : Expr) : M Bool := do\n  let ts ← genStates c (some s) ρ a'),
+    ("A \\cdot B taken to hold where some state `A` allows is found, whatever `B` says", 'Manyanlib/Ref/Check.lean',
+     'c.ev (.mk t (some u) false) ρ b >>= asBool else pure false', 'pure true else pure false'),
     ("a set kept unevaluated at an unfinished state", 'Manyanlib/Ref/Sem.lean',
      'c.whole σ "a set or function kept unevaluated where the next state is not complete yet" fun σ => pure (.lazy (l σ))',
      'pure (.lazy (l σ))'),
@@ -398,6 +426,23 @@ MUTANTS = [
      'reaches ρ o 32 (namesIn S)', 'namesIn S |>.contains o'),
     ("a RECURSIVE operator with no fixed point shown answered unknown by undefined", 'Manyanlib/Ref/Check.lean',
      'unknown s!"RECURSIVE {(x.splitOn "$").head!}, whose fixed point', 'undef s!"RECURSIVE {(x.splitOn "$").head!}, whose fixed point'),
+    ("an assumption that leaves elements out of a recursive set read as one that asks for them", 'Manyanlib/Ref/Unfixed.lean',
+     '       else if o == "\\\\notin" then', '       else if o == "\\\\in" then'),
+    ("an assumption that leaves elements out of a recursive set expanded to a depth of five only", 'Manyanlib/Ref/Spec/Report.lean',
+     '(List.range 13).find? (fun k => core? θ O\' Rs (unfoldN', '(List.range 5).find? (fun k => core? θ O\' Rs (unfoldN'),
+    ("an instance's marked ENABLED of an atom of a property found never of the fragment (the proofs read it under a connective)", 'Manyanlib/Ref/Spec/Report.lean',
+     '''              (fun a => !(valsOk? Rs a.2 && propAtomMOk? θ O' Rs m.vars defs a.2 a.1)) with
+          | none =>
+            let hu''', '''              (fun a => !(valsOk? Rs a.2 && propAtomMOk? θ O' Rs m.vars defs a.2 a.1 && false)) with
+          | none =>
+            let hu'''),
+    ("an instance's marked ENABLED named by a definition read in the values the atom binds, not in none", 'Manyanlib/Ref/Spec/Verdict.lean',
+     '    | none, some (xs, t) => markedAtom M ι κ defs [] xs t\n    | _, _ => atomIn M ι κ defs ρ (.name y)\n  | .op o args =>\n    if markedBelow',
+     '    | none, some (xs, t) => markedAtom M ι κ defs ρ xs t\n    | _, _ => atomIn M ι κ defs ρ (.name y)\n  | .op o args =>\n    if markedBelow'),
+    ("a name that is an instance's marked ENABLED through another name not followed", 'Manyanlib/Ref/Spec/Verdict.lean',
+     "    | some ([], .name y') => nameMark defs k y'", "    | some ([], .name _) => none"),
+    ("a module not of the fragment whose model answer is unknown proved not", 'Manyanlib/Ref/Spec/Report.lean',
+     '| .error (.unknown why) => [s!"unknown: {why}"]\n', '| .error (.unknown _) => [s!"not proved: {fragmentWhy m cfg w (some md)} is not of the fragment"]\n'),
 ]
 
 def failing():
@@ -456,7 +501,10 @@ if since:
     MUTANTS = [m for m in MUTANTS if 'lean/' + m[1] in changed]
     print(f'{len(MUTANTS)} mutants of the lean/ files changed since {since}', file=sys.stderr, flush=True)
 shard = os.environ.get('MUTANTS_SHARD')   # I/N: every Nth mutant from the Ith, a job of CI's matrix
-if shard: MUTANTS = MUTANTS[int(shard.split('/')[0])::int(shard.split('/')[1])]
+if shard:
+    i, n = map(int, shard.split('/'))
+    if not 0 <= i < n: sys.exit(f'MUTANTS_SHARD={shard}: I runs from 0 to N-1, so N shards cover every mutant')
+    MUTANTS = MUTANTS[i::n]
 
 if os.environ.get('MUTANTS_COUNT'):   # how many this run would build, for CI's plan
     print(len(MUTANTS)); sys.exit(0)

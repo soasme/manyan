@@ -20,12 +20,6 @@ open Manyanlib.Ref
 
 variable {U : Type _} {M : Model U} {ι : _root_.String → U} {θ : Kinds} {Δ : Env} {w : World}
 
-/-- A value standing for a set is an `LRep` one level up. -/
-theorem LRep.of_setRep {K d : _root_.Nat} {v : Val} {S : U} (r : SetRep M ι w K v S) : LRep M ι w K (d + 1) v S := by
-  rcases r with r | ⟨⟨L, rfl⟩, hs, hm, hi⟩
-  · exact .ground r
-  · exact .lazySet (d := d) hs (.inr ⟨⟨L, rfl⟩, hs, hm, hi⟩)
-
 omit M in
 /-- Under `exec`, `=` of a set kept unevaluated and a function kept unevaluated answers nothing. -/
 theorem equal_lazySet_lazyFcn {k : _root_.Nat} {L L' : Lazy} {x : _root_.String} {e : Expr} {ρ : Env} {σ : St} {r : Bool}
@@ -222,7 +216,7 @@ def fcnName? (Ls : List (_root_.String × _root_.Nat)) : Expr → Bool
 /-- Whether `e` is an operand the walk reads, at depth `1` or `2` (a function whose values are functions): `lazyE?`, or a
 set expression. -/
 def operand? (θ : Kinds) (O R : List _root_.String) (Ls : List (_root_.String × _root_.Nat)) (e : Expr) : Bool :=
-  lazyE? θ O R Ls 1 e || lazyE? θ O R Ls 2 e || setE? θ O R e
+  lazyE? θ O R Ls [] 1 e || lazyE? θ O R Ls [] 2 e || setE? θ O R e
 
 /-- The function of `DOMAIN f`. -/
 def domArg? : Expr → Option Expr
@@ -242,7 +236,7 @@ def topF? (θ : Kinds) (O R : List _root_.String) (Ls : List (_root_.String × _
       (operand? θ O R Ls a && operand? θ O R Ls b) || (fcnName? Ls a && partE? θ O R b) || (partE? θ O R a && fcnName? Ls b)
     else if o == "\\in" || o == "\\notin" then
       core? θ O R a && match domArg? b with
-        | some f => lazyE? θ O R Ls 1 f || lazyE? θ O R Ls 2 f
+        | some f => lazyE? θ O R Ls [] 1 f || lazyE? θ O R Ls [] 2 f
         | none => false
     else false
   | _ => false
@@ -262,8 +256,8 @@ theorem operand_lrep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String
   unfold operand? at hx
   rcases Bool.or_eq_true_iff.1 hx with hx | hx
   · rcases Bool.or_eq_true_iff.1 hx with hx | hx
-    · exact ⟨1, lazyE_rep hw hv hE h hι x 1 n K N hs hr (fun p hp n σ m => hD p hp n K σ m) hnK hKN hx ev⟩
-    · exact ⟨2, lazyE_rep hw hv hE h hι x 2 n K N hs hr (fun p hp n σ m => hD p hp n K σ m) hnK hKN hx ev⟩
+    · exact ⟨1, lazyE_rep hw hv hE h hι x 1 n K N hs hr (fun p hp n σ m => hD p hp n K σ m) (.inl rfl) hnK hKN hx ev⟩
+    · exact ⟨2, lazyE_rep hw hv hE h hι x 2 n K N hs hr (fun p hp n σ m => hD p hp n K σ m) (.inl rfl) hnK hKN hx ev⟩
   · exact ⟨1, LRep.of_setRep ((ev_both h hι hw hv hE n).2 N K O R σ m hs [] ρ' x v hr hnK hKN
       (soundBelow_all hw hv hE h hι K) (setE?_sound hx) ev)⟩
 
@@ -356,7 +350,7 @@ theorem domain_setRep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.Strin
     (hr : EnvRep M ι θ Δ w N O R [] ρ')
     (hD : ∀ p ∈ Ls, ∀ n K σ m, n ≤ K → StRep M ι σ m → ∀ v, (tie Oracle.exec w n).ev σ [] (.name p.1) = .ok v →
       LRep M ι w K p.2 v (M.den ρ' (.name p.1) m))
-    (hnK : n ≤ K) (hKN : K ≤ N) {f : Expr} {vS : Val} (hf : lazyE? θ O R Ls d f = true)
+    (hnK : n ≤ K) (hKN : K ≤ N) {f : Expr} {vS : Val} (hf : lazyE? θ O R Ls [] d f = true)
     (ev : (tie Oracle.exec w n).ev σ [] (.op "DOMAIN" [f]) = .ok vS) : SetRep M ι w K vS (M.DOMAIN (M.den ρ' f m)) := by
   obtain ⟨j, v₀, rfl, e5, rfl⟩ := ev_eval ev
   refine SetRep.canon h ?_
@@ -367,7 +361,7 @@ theorem domain_setRep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.Strin
     unfold Ctx.op; rw [hl]; rfl
   rw [hop] at e5
   have rf : ∀ vf, (tie Oracle.exec w j).ev σ [] f = .ok vf → LRep M ι w K d vf (M.den ρ' f m) := fun vf ef =>
-    lazyE_rep hw hv hE h hι f d j K N hs hr (fun p hp n σ m => hD p hp n K σ m) (by omega) hKN hf ef
+    lazyE_rep hw hv hE h hι f d j K N hs hr (fun p hp n σ m => hD p hp n K σ m) (.inl rfl) (by omega) hKN hf ef
   obtain ⟨vs, e2, e3⟩ := strictOp_vals (by decide) e5 fun b hb vb eb => by
     simp only [List.mem_singleton] at hb; subst hb
     exact (rf vb eb).force _
@@ -382,7 +376,7 @@ theorem inTop_rep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String ×
     (hD : ∀ p ∈ Ls, ∀ n K σ m, n ≤ K → StRep M ι σ m → ∀ v, (tie Oracle.exec w n).ev σ [] (.name p.1) = .ok v →
       LRep M ι w K p.2 v (M.den ρ' (.name p.1) m))
     (hn : n ≤ N) {o : _root_.String} (ho : o = "\\in" ∨ o = "\\notin") {a f : Expr} {v : Val}
-    (ha : core? θ O R a = true) (hf : lazyE? θ O R Ls 1 f = true ∨ lazyE? θ O R Ls 2 f = true)
+    (ha : core? θ O R a = true) (hf : lazyE? θ O R Ls [] 1 f = true ∨ lazyE? θ O R Ls [] 2 f = true)
     (ev : (tie Oracle.exec w n).ev σ [] (.op o [a, .op "DOMAIN" [f]]) = .ok v) :
     Rep M ι v (M.den ρ' (.op o [a, .op "DOMAIN" [f]]) m) := by
   have hoc : o ∈ coreOps := by rcases ho with rfl | rfl <;> simp [coreOps]
@@ -638,8 +632,8 @@ theorem invariant_holds_lazyF {Γ : List (_root_.String × Val)} {defs : List (_
     {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
     (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
     (hwv : w.vars = vars) (hu : md.univ = none)
-    (hst : w.states = none) {w₀ : World} {k₀ : _root_.Nat} (hen : w.enabled = some (enabledAt (tie Oracle.exec w₀ k₀)))
-    (hd₀ : w₀.defs = w.defs) (hv₀ : w₀.vars = w.vars) (hst₀ : w₀.states = none) (hen₀ : w₀.enabled = none)
+    (hst : w.states = none) {w₀ : World} {k₀ : _root_.Nat} (hen : w.enabled = some (enabledAt (tie Oracle.exec w₀ k₀)) ∧ w.cdot = some (cdotBy (tie Oracle.exec w₀ k₀)))
+    (hd₀ : w₀.defs = w.defs) (hv₀ : w₀.vars = w.vars) (hst₀ : w₀.states = none) (hen₀ : w₀.enabled = none ∧ w₀.cdot = none)
     (hk : ∀ e ∈ md.constraints, InvE θ (opsOf defs S) Rs defs e) (hak : ∀ e ∈ md.actionConstraints, InvE θ (opsOf defs S) Rs defs e)
     (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
     (hb : BoxOk θ (opsOf defs S) Rs md w)
@@ -700,8 +694,8 @@ theorem invariant_violated_lazyF {Γ : List (_root_.String × Val)} {defs : List
     {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
     (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x) (hwv : w.vars = vars)
     (hu : md.univ = none)
-    (hst : w.states = none) {w₀ : World} {k₀ : _root_.Nat} (hen : w.enabled = some (enabledAt (tie Oracle.exec w₀ k₀)))
-    (hd₀ : w₀.defs = w.defs) (hv₀ : w₀.vars = w.vars) (hst₀ : w₀.states = none) (hen₀ : w₀.enabled = none)
+    (hst : w.states = none) {w₀ : World} {k₀ : _root_.Nat} (hen : w.enabled = some (enabledAt (tie Oracle.exec w₀ k₀)) ∧ w.cdot = some (cdotBy (tie Oracle.exec w₀ k₀)))
+    (hd₀ : w₀.defs = w.defs) (hv₀ : w₀.vars = w.vars) (hst₀ : w₀.states = none) (hen₀ : w₀.enabled = none ∧ w₀.cdot = none)
     (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
     (hb : BoxOk θ (opsOf defs S) Rs md w)
     {x d} (h : md.ReportsInvariant x d) (he : ∀ e, (x, e) ∈ md.invariants → invF? θ (opsOf defs S) Rs defs e = true) :

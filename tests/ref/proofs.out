@@ -83,7 +83,7 @@ scope/Deep
 invariant Three proved as written
 deadlock proved as written
 localstd/LocalStd
-invariant Inv not proved: CS is not of the fragment
+invariant Inv not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
 deadlock not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
 recprimed/RecFrame
 undefined: argument 1 of the recursive operator Frame is primed, which SANY rejects
@@ -321,20 +321,20 @@ property Two not proved: a CASE in a temporal formula whose guards are not const
 property None not proved: a CASE in a temporal formula whose guards are not constant, or of several TRUE
 property Oth proved as written (tsem)
 InstEnabled
-invariant E not proved: I!E is not of the fragment
-invariant EU not proved: I!EU is not of the fragment
-invariant EA not proved: I!EA is not of the fragment
-invariant Nested not proved: K!E2 is not of the fragment
+invariant E proved
+invariant EU proved
+invariant EA proved
+invariant Nested proved
 invariant Try proved
 invariant Direct proved
 invariant Outer proved
-invariant EP not proved: I!EP is not of the fragment
-invariant ES not proved: I!ES is not of the fragment
+invariant EP proved
+invariant ES proved
 deadlock proved
 property Fair proved (tsem, spec)
 BookInstance
 invariant BookG not proved: I!G(x, FALSE) is not of the fragment
-invariant BookC not proved: I!C is not of the fragment
+invariant BookC proved
 invariant BookBA proved
 invariant Weird proved
 invariant Arg not proved: I!K(x) is not of the fragment
@@ -343,12 +343,12 @@ invariant Unprimed proved
 invariant Both proved
 invariant FromModule not proved: I!H9 is not of the fragment
 invariant Lambda not proved: I!H3 is not of the fragment
-invariant Named not proved: I!H4 is not of the fragment
+invariant Named proved
 invariant Let not proved: I!L is not of the fragment
 invariant LetIn not proved: I!L2 is not of the fragment
 deadlock proved
 property AlwaysBookG not proved: I!G(x, FALSE) is not of the fragment
-property AlwaysBookC not proved: I!C is not of the fragment
+property AlwaysBookC proved
 property AlwaysBookBA proved (tsem)
 property AlwaysWeird proved (tsem)
 property AlwaysArg not proved: I!K(x) is not of the fragment
@@ -357,7 +357,7 @@ property AlwaysUnprimed proved (tsem)
 property AlwaysBoth proved (tsem)
 property AlwaysFromModule not proved: I!H9 is not of the fragment
 property AlwaysLambda not proved: I!H3 is not of the fragment
-property AlwaysNamed not proved: I!H4 is not of the fragment
+property AlwaysNamed proved
 property AlwaysLet not proved: I!L is not of the fragment
 property AlwaysLetIn not proved: I!L2 is not of the fragment
 SubsetSet
@@ -456,7 +456,7 @@ deadlock proved as written
 property Square proved as written (tsem, spec)
 property Bit proved as written (tsem, spec)
 DefWhy
-not proved: the definition Msg, of CHOOSE v : v \notin Nat is not of the fragment
+unknown: a quantifier or CHOOSE over all values
 PropName
 deadlock proved as written
 property Always proved as written (tsem, spec)
@@ -469,7 +469,7 @@ assumption 1 proved
 assumption 2 proved
 assumption 3 proved
 LocalInstHidden
-assumption 1 not proved: L!Twice(1) is not of the fragment
+assumption 1 not proved: manyan-sem model says unknown: the operator L!Twice
 RecFcnNext
 invariant Small proved as written
 deadlock proved as written
@@ -740,7 +740,7 @@ property Both proved (tsem)
 property Same proved (tsem)
 property Bad proved (tsem)
 property Bad1 proved (tsem)
-property Vac not proved: No -+-> x = 5 is not of the fragment
+property Vac not proved: manyan-sem model says unknown: manyan-sem can neither prove -+-> nor find a behavior against it
 property Lag proved (tsem)
 property Short proved (tsem)
 property Longer proved (tsem)
@@ -824,13 +824,24 @@ property Moves proved as written (tsem, spec)
 OpArgRecursive
 assumption 1 proved as written
 ActCdot
+deadlock proved as written
+ActCdotOrder
+deadlock proved as written
+ActCdotBad
 not proved: Inc \cdot Inc in the next-state action is not of the fragment
+ActCdotOpen
+deadlock not proved: manyan-sem model says unknown: a state that leaves y with no value
 InstEnabledAtom
 deadlock proved
-property Both not proved: I!E is not of the fragment
-property NotE not proved: I!E is not of the fragment
-property Impl not proved: I!E is not of the fragment
-property Iff not proved: I!E is not of the fragment
+property Both proved
+property NotE proved
+property Impl proved
+property Iff proved
+InstEnabledAtomBad
+invariant Some not proved: I!E is not of the fragment
+deadlock proved
+property Quant not proved: I!E is not of the fragment
+property Nested not proved: I!E is not of the fragment
 CaseAgree
 deadlock proved as written
 property Agree proved as written (tsem)
@@ -845,9 +856,9 @@ UnansweredAssume
 assumption 1 proved as written
 assumption 2 not proved: manyan-sem model says unknown: CHOOSE among several values: that is the choice function's
 RecLocal
-assumption 1 not proved: Sum(3) is not of the fragment
+assumption 1 not proved: manyan-sem model says unknown: the operator Sum
 RecLocalInst
-assumption 1 not proved: I!Sum(3) is not of the fragment
+assumption 1 not proved: manyan-sem model says unknown: the operator I!Sum
 FragUnion
 invariant OfSubset proved as written
 invariant OfDef proved as written
@@ -877,7 +888,7 @@ assumption 1 proved as written
 invariant Enumerated proved as written
 invariant OverNat proved as written
 invariant Pairs proved as written
-invariant Outside not proved: [i \in Nat |-> i] is not of the fragment
+invariant Outside proved
 FragTupleApp
 assumption 1 proved as written
 invariant First proved as written
@@ -982,7 +993,7 @@ invariant SameTuple proved as written
 invariant SameRecord proved as written
 invariant OtherTuple proved as written
 invariant Unevaluated proved as written
-invariant OutsideMember not proved: [i \in Nat |-> i] is not of the fragment
+invariant OutsideMember proved
 invariant OutsideIn proved as written
 FragPartFcn
 assumption 1 proved as written
@@ -1048,7 +1059,7 @@ invariant Fun7 proved as written
 invariant Fun8 proved as written
 invariant Fun9 proved as written
 invariant OutsideSeq proved as written
-invariant OutsideDomain not proved: <<SUBSET {n}>> is not of the fragment
+invariant OutsideDomain proved as written
 FragPartCap
 assumption 1 proved as written
 assumption 2 proved as written
@@ -1158,13 +1169,20 @@ LambdaLetBad
 invariant Inv proved as written
 deadlock proved as written
 FcnLazyArg
-assumption 1 not proved: [i \in Nat |-> i] is not of the fragment
-assumption 2 not proved: [i \in Nat |-> i] is not of the fragment
-assumption 3 not proved: [i \in Nat |-> i] is not of the fragment
-assumption 4 not proved: [i \in Nat |-> i] is not of the fragment
-assumption 5 not proved: [i \in Nat |-> i + 1] is not of the fragment
+assumption 1 proved
+assumption 2 proved
+assumption 3 proved
+assumption 4 proved
+assumption 5 proved
 FcnLazyArgBad
-assumption 1 not proved: [i \in Nat |-> i] is not of the fragment
+assumption 1 proved
+FcnLazyCall
+assumption 1 proved
+assumption 2 proved
+assumption 3 proved
+assumption 4 not proved: [i \in Nat |-> i] is not of the fragment
+FcnLazyCallBad
+assumption 1 proved
 FcnLazyEq
 assumption 1 proved as written
 assumption 2 proved as written
@@ -1172,7 +1190,7 @@ assumption 3 not proved: [i \in Nat |-> i] is not of the fragment
 FcnLazyEqBad
 assumption 1 not proved: [i \in Nat |-> i] is not of the fragment
 FcnLazyEqOpen
-assumption 1 not proved: [i \in Nat |-> i] is not of the fragment
+assumption 1 not proved: manyan-sem model says unknown: the equality of a set not enumerated
 FcnLazyRcd
 assumption 1 not proved: [i \in Nat |-> i] is not of the fragment
 assumption 2 not proved: [i \in Nat |-> i] is not of the fragment
@@ -1197,18 +1215,20 @@ assumption 1 proved as written
 assumption 2 proved as written
 invariant Inv proved as written
 FibBadZero
-not proved: the definition f, of a part is not of the fragment
+unknown: a recursive function over Nat, not by recursion on n - j, 1 <= j <= c, below IF n < c: TLA⁺ gives it values only where some function satisfies its definition
 FibBadFar
-not proved: the definition f, of a part is not of the fragment
+unknown: a recursive function over Nat, not by recursion on n - j, 1 <= j <= c, below IF n < c: TLA⁺ gives it values only where some function satisfies its definition
 FibBadGuard
-not proved: the definition f, of a part is not of the fragment
+unknown: a recursive function over Nat, not by recursion on n - j, 1 <= j <= c, below IF n < c: TLA⁺ gives it values only where some function satisfies its definition
 RecursiveUnfixedNotVia
 unknown: RECURSIVE R, whose fixed point is not shown to exist
 RecursiveUnfixedGuarded
 unknown: RECURSIVE R, whose fixed point is not shown to exist
 RecursiveUnfixedKept
 assumption 1 proved
-assumption 2 not proved: R(n + 1) is not of the fragment
+assumption 2 proved
+RecursiveUnfixedKeptBad
+assumption 1 not proved: R(n + 1) is not of the fragment
 RecursiveUnfixedMutual
 unknown: RECURSIVE R, whose fixed point is not shown to exist
 RecursiveUnfixedFcn
@@ -1218,6 +1238,8 @@ assumption 1 proved as written
 assumption 2 proved as written
 RecursiveUnfixedDomain
 unknown: RECURSIVE R, whose fixed point is not shown to exist
+CfgRowsSubst
+not proved: an operator the configuration defines by rows is not of the fragment
 ExceptPart
 invariant Tuple proved as written
 invariant Record proved as written
