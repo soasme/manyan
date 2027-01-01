@@ -467,7 +467,7 @@ inductive Core (θ : Kinds) : List _root_.String → List _root_.String → Expr
   | prime {O R e} : Core θ O R e → Core θ O R (.op "'" [e])
   | enabled {O R y} : θ.enab = true → Core θ O R y → Core θ O R (.op "ENABLED" [y])
   | unchanged {O R e} : Core θ O R e → Core θ O R (.op "UNCHANGED" [e])
-  | cdot {O R a b} : θ.flat = true → Core θ O R a → Core θ O R b → Core θ O R (.op "\\cdot" [a, b])
+  | cdot {O R a b} : θ.enab = true → Core θ O R a → Core θ O R b → Core θ O R (.op "\\cdot" [a, b])
   | boxAct {O R a v} : Core θ O R a → Core θ O R v → Core θ O R (.op "[A]_" [a, v])
   | angleAct {O R a v} : Core θ O R a → Core θ O R v → Core θ O R (.op "<<A>>_" [a, v])
   | boxSet {O R a x} : Core θ O R a → x ∈ ["Nat", "Int", "STRING"] → Core θ O R (.op "[A]_" [a, .name x])
@@ -1000,7 +1000,7 @@ def EnabledOk (M : Model U) (ι : _root_.String → U) (θ : Kinds) (Δ : Env) (
   (θ.enab = true → ∀ {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U},
     StRep M ι σ m → ∀ {ρ : Env} {ρ' : Scope U} {A : Expr} {v : Val}, EnvRep M ι θ Δ w N O R ρ ρ' → Core θ O R A →
     (tie Oracle.exec w n).eval σ ρ (.op "ENABLED" [A]) = .ok v → Rep M ι v (M.den ρ' (.op "ENABLED" [A]) m)) ∧
-  (θ.flat = true → ∀ {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U},
+  (θ.enab = true → ∀ {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U},
     StRep M ι σ m → ∀ {ρ : Env} {ρ' : Scope U} {A B : Expr} {v : Val}, EnvRep M ι θ Δ w N O R ρ ρ' → Core θ O R A →
     Core θ O R B → (tie Oracle.exec w n).eval σ ρ (.op "\\cdot" [A, B]) = .ok v →
     Rep M ι v (M.den ρ' (.op "\\cdot" [A, B]) m))

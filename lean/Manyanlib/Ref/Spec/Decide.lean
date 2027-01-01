@@ -297,7 +297,7 @@ def core? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
         ((o == "=" || o == "#") && partL? θ O R a && partL? θ O R b) ||
         ((o == "\\in" || o == "\\notin") && partE? θ O R a && partMem? θ O R b) ||
         ((o == "=" || o == "#") && setsE? θ O R a && setsE? θ O R b) ||
-        (o == "\\cdot" && θ.flat && core? θ O R a && core? θ O R b) ||
+        (o == "\\cdot" && θ.enab && core? θ O R a && core? θ O R b) ||
         match a with
         | .name f => o == "app" && decide (f ∈ O) && decide (f ∈ R) && core? θ O R b
         | .except _ _ => o == "app" && fcnE? θ O R a && core? θ O R b

@@ -241,6 +241,8 @@ OpArgRecursive
 ActCdot
 ActCdotOrder
 ActCdotBad
+ActCdotRec
+ActCdotRecIn
 ActCdotOpen
 InstEnabledAtom
 InstEnabledAtomBad

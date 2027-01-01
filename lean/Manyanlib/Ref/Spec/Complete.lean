@@ -234,7 +234,7 @@ theorem Core.eq_inv {O R o} {a b : Expr} (ce : Core θ O R (.op o [a, b])) (hO :
 
 /-- `A \cdot B`: `A` and `B` of the fragment, and a flat module. -/
 theorem Core.cdot_inv {O R o} {a b : Expr} (ce : Core θ O R (.op o [a, b])) (hO : o ∉ O) (ho : o = "\\cdot") :
-    θ.flat = true ∧ Core θ O R a ∧ Core θ O R b := by
+    θ.enab = true ∧ Core θ O R a ∧ Core θ O R b := by
   cases ce with
   | op ho' _ => subst ho; exact absurd ho' (by decide)
   | call ho' _ => exact absurd ho' hO
@@ -2111,19 +2111,23 @@ theorem cdot_rep (hM : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι) {
            fun _ t' et x v e => by cases et; exact hu x v e⟩ hr (by omega) cb ev2)).2 rfl
 
 /-- Where `w` answers `A \cdot B` with `cdotBy (tie Oracle.exec w₀ k)`, `w₀` that world with no universe and no answer of
-its own, ref's answer is what `den` has `A \cdot B` mean, in every model, wherever the module has no recursive function
-or operator (`Kinds.flat`): the search in `w₀` at depth `k` is what `A \cdot B` asks of every model (`cdot_rep`). -/
+its own, ref's answer is what `den` has `A \cdot B` mean, in every model, wherever the module has no recursive
+operator (`Kinds.enab`, recursive functions carried by `EnvRep.raiseFcn`): the search in `w₀` at depth `k` is what `A \cdot B` asks of every model (`cdot_rep`). -/
 theorem cdotOk_oracle (hM : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι) {w w₀ : World} (hb : w₀.Blind w)
     (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars) {k : _root_.Nat}
     (hcd : w.cdot = some (cdotBy (tie Oracle.exec w₀ k))) :
-    θ.flat = true → ∀ {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U},
+    θ.enab = true → ∀ {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U},
     StRep M ι σ m → ∀ {ρ : Env} {ρ' : Scope U} {A B : Expr} {v : Val}, EnvRep M ι θ w.defs w N O R ρ ρ' → Core θ O R A →
     Core θ O R B → (tie Oracle.exec w n).eval σ ρ (.op "\\cdot" [A, B]) = .ok v →
     Rep M ι v (M.den ρ' (.op "\\cdot" [A, B]) m) := by
   intro hfl n N O R σ m hs ρ ρ' A B v hr ca cb ev
   have hl := hr.lookup_op (show "\\cdot" ∈ reserved by simp [reserved]) (by decide) (by decide)
   have hl' : (tie Oracle.exec w n).lookup ρ "\\cdot" = none := by rw [lookup_eq]; exact hl.1
-  have hrk : EnvRep M ι θ w.defs w₀ (k + 1000) O R ρ ρ' := (hr.raise hfl (k + 1000)).blind hb
+  have hrk : EnvRep M ι θ w.defs w₀ (k + 1000) O R ρ ρ' :=
+    EnvRep.raiseFcn hM (θ.recs_enab hfl)
+      (fun j N' hj' {_ _} σ m hs ρ ρ' e v hr ce ev => ev_sound hM hι (w := w₀) hb.defs
+        (fun x hx => by rw [hb.vars]; exact hv x hx) (enabledOk_blind hb.defs hb.states ⟨hb.enabled, hb.cdot⟩) hs hr hj' ce ev)
+      (hr.blind hb) (k + 1000)
   have hden : M.den ρ' (.op "\\cdot" [A, B]) m = M.ofProp (∃ t, M.holds (M.den ρ' A { cur := m.cur, nxt := t }) ∧
       M.holds (M.den ρ' B { cur := t, nxt := m.nxt })) := by
     rw [den, hl.2]; rfl

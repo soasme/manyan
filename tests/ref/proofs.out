@@ -833,6 +833,10 @@ ActCdotOrder
 deadlock proved as written
 ActCdotBad
 not proved: Inc \cdot Inc in the next-state action is not of the fragment
+ActCdotRec
+deadlock proved as written
+ActCdotRecIn
+deadlock proved as written
 ActCdotOpen
 deadlock not proved: manyan-sem model says unknown: a state that leaves y with no value
 InstEnabledAtom
