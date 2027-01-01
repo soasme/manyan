@@ -7,6 +7,7 @@ import Manyanlib.Check
 import Manyanlib.Load
 import Manyanlib.Ref.Proof
 import Manyanlib.Ref.Spec.SetValue
+import Manyanlib.Ref.Spec.OnePointValue
 
 /-!
 `manyan-sem` reads lines from its input and writes one line for each.
@@ -81,12 +82,12 @@ def line (s : String) : String :=
   | [e, v] =>
     match parse e, parse v with
     | .ok e, .ok v => answer do
-      let a ← evalE e
-      let b ← evalE v
+      let a ← evalE e.rewriteForms
+      let b ← evalE v.rewriteForms
       pure (if ← (world .exec {}).eq a b then "same" else s!"differs: {a.show}")
     | .error why, _ | _, .error why => s!"error: {why}"
   | _ => match parse s with
-    | .ok e => answer (Val.show <$> evalE e)
+    | .ok e => answer (Val.show <$> evalE e.rewriteForms)
     | .error why => s!"error: {why}"
 
 partial def loop (stdin stdout : IO.FS.Stream) : IO Unit := do
@@ -129,12 +130,12 @@ def proofLine (s : String) : String :=
   | [e, v] =>
     match parse e, parse v with
     | .ok e₁, .ok e₂ =>
-      let θ := Spec.Model.letKinds (.op "=" [e₁, e₂])
-      if h₁ : core θ e₁ then if h₂ : core θ e₂ then
-        match ha : evalE e₁, hb : evalE e₂ with
+      let θ := Spec.Model.letKinds (.op "=" [e₁.rewriteForms, e₂.rewriteForms])
+      if h₁ : core θ e₁.rewriteForms then if h₂ : core θ e₂.rewriteForms then
+        match ha : evalE e₁.rewriteForms, hb : evalE e₂.rewriteForms with
         | .ok a, .ok b =>
           match hr : (world .exec {}).eq a b with
-          | .ok _ => Spec.Model.claim (Spec.Model.model_same.{0} h₁ h₂ ha hb hr) "proved"
+          | .ok _ => Spec.Model.claim (Spec.Model.model_same_forms.{0} h₁ h₂ ha hb hr) "proved"
           | .error _ => open_
         | _, _ => open_
       else "not proved: not of the fragment" else "not proved: not of the fragment"
@@ -142,9 +143,9 @@ def proofLine (s : String) : String :=
   | _ =>
     match parse s with
     | .ok e =>
-      if hc : core (Spec.Model.letKinds e) e then
-        match hv : evalE e with
-        | .ok _ => Spec.Model.claim (Spec.Model.model_value.{0} hc hv) "proved"
+      if hc : core (Spec.Model.letKinds e.rewriteForms) e.rewriteForms then
+        match hv : evalE e.rewriteForms with
+        | .ok _ => Spec.Model.claim (Spec.Model.model_value_forms.{0} hc hv) "proved"
         | .error (.undef _) => undef e
         | .error _ => open_
       -- a set expression, or a tuple, record or function of set expressions, whose value ref writes out

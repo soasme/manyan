@@ -246,6 +246,10 @@ ActCdotRecIn
 ActCdotOpen
 InstEnabledAtom
 InstEnabledAtomBad
+InstEnabledQuant
+InstEnabledQuantFalse
+InstEnabledQuantOpen
+InstEnabledQuantParam
 CaseAgree
 UndefInstName
 UndefName
@@ -292,6 +296,9 @@ InstRec
 RecursiveUnfixedNot
 RecursiveUnfixedMany
 MutualFcn
+MutualFib
+MutualFcnBad
+MutualFcnFar
 FragLetFcn
 Bad
 KindsScope
@@ -334,5 +341,15 @@ RecursiveUnfixedMutual
 RecursiveUnfixedFcn
 RecursiveFiniteDomain
 RecursiveUnfixedDomain
+OnePointForms
+OnePointFormsBad
+OnePointNear
+OnePointAssume
+OnePointAssumeBad
+QuantPoint
+QuantNear
 CfgRowsSubst
 ExceptPart
+CfgRowsSubstWins
+FragSetCase
+FragSetOpArg

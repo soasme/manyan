@@ -1,7 +1,7 @@
 ---- MODULE InstEnabledAtomBad ----
-\* The near miss of InstEnabledAtom: an instance's ENABLED under a quantifier is read through the twin of
-\* its action by manyan-sem but not by the proofs, so none of these is proved, though each has the
-\* answer of its unquantified twin.
+\* The quantified twin of InstEnabledAtom: an instance's ENABLED under a bounded quantifier is read through the twin of
+\* its action by manyan-sem and by the proofs alike, so each of these has the answer of its unquantified twin and is
+\* proved. Where the set is not enumerated, or the instance has a parameter, nothing is claimed (InstEnabledQuantOpen).
 EXTENDS Naturals
 VARIABLE z
 I == INSTANCE InstEnabledN WITH x <- z, y <- z

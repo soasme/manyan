@@ -1,6 +1,7 @@
 import Manyanlib.Ref.Ext
 import Manyanlib.Ref.Gen
 import Manyanlib.Ref.Canon
+import Manyanlib.Ref.Unbind
 import Manyanlib.Ref.Fragment
 import Manyanlib.Ref.Behavior
 import Manyanlib.Ref.Check
@@ -417,6 +418,7 @@ theorem allows_ex (hO : ORel Refines.rel O O) {k0 s t t' ρ x S body vs} (hext :
   obtain ⟨k, hk⟩ := allows_eval ha
   unfold Ctx.eval at hk
   dsimp only at hk
+  rw [tie_unbind O w k k0, tie_unbind_of_ev_ok hS] at hk
   cases hb : (tie O w k).ev (nextAt s t') ρ S with
   | error => simp [hb, bind, Except.bind] at hk
   | ok b =>

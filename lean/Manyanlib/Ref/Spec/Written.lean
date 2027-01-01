@@ -105,7 +105,7 @@ theorem written_sem {U : Type _} {M : Model U} {ι : _root_.String → U} {val :
 universe u in
 /-- `worldVal?` is right of the definitions `ref` checks, where the
 configuration and module are of the fragment. -/
-theorem written_val {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+theorem written_val {m : Module} {cfg : Config}
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {order S Rs : List _root_.String}
     (hord : (substDefs cfg.allSubsts m.defs ++ m.defs).all
@@ -116,7 +116,7 @@ theorem written_val {m : Module} {cfg : Config} (h3 : cfg.rows = [])
     (hl : Later (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) :
     ∀ d v, worldVal? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs w fuel d = some v → ∀ m',
       M.den (M.scopeOf (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) ++ M.preludeScope) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) d m' = M.ofVal ι v := by
-  obtain ⟨hv, hwd⟩ := mkWorld_defs h3 hsub hw hord
+  obtain ⟨hv, hwd⟩ := mkWorld_defs hsub hw hord
   exact fun d v h m' => scopeRec_flat hl ▸ worldVal?_sound hM hι (modOk?_sound hok) ((modOk?_sound hok).wf hM hι) hwd hv (enabledOk_blind rfl (mkWorld_blind hw).1 (mkWorld_blind hw).2) h m'
 
 section
@@ -162,7 +162,7 @@ of the model, the invariant holds at every state of every behavior of
 the specification, each read in the module as written (`modSem`), in
 every model of TLAPS's axioms where the constants are as ref has them. -/
 theorem written_invariant_holds {mods : List Module} {m₀ fm m : Module} {cfg : Config}
-    (hfl : flattenParts mods m₀ [] (mods.length + 1) = .ok fm) (h3 : cfg.rows = [])
+    (hfl : flattenParts mods m₀ [] (mods.length + 1) = .ok fm)
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
@@ -189,10 +189,10 @@ theorem written_invariant_holds {mods : List Module} {m₀ fm m : Module} {cfg :
         m.vars md (b i) (b (i + 1))) →
       ∀ k, M.holds (M.writtenSem ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs) mods m₀ fm ops e ⟨b k, b k, false⟩) := by
   intro V M hM ι hι b hi hs k
-  have key := written_sem (written_val h3 hsub hw hord hok hM hι (writtenConsts?_later hcs)) hfl hcs hops hob hlb (writtenConsts?_later hcs) hwr
+  have key := written_sem (written_val hsub hw hord hok hM hι (writtenConsts?_later hcs)) hfl hcs hops hob hlb (writtenConsts?_later hcs) hwr
   have hm : ∀ e' ∈ modelExprs md, _ := fun e' he' => key e' (.tail _ he')
   rw [key e (.head _)]
-  exact model_invariant_holds h3 hsub hw hmd hord hok hspec h hxe hinv hx V M hM ι hι b ((written_init hm).1 hi)
+  exact model_invariant_holds hsub hw hmd hord hok hspec h hxe hinv hx V M hM ι hι b ((written_init hm).1 hi)
     (fun i => (hs i).imp id (written_step hm).1) k
 
 universe u in
@@ -203,7 +203,7 @@ in the module as written (`modSem`) ends at a state the invariant is
 false of, in every model of TLAPS's axioms where the constants are as
 ref has them. -/
 theorem written_invariant_violated {mods : List Module} {m₀ fm m : Module} {cfg : Config}
-    (hfl : flattenParts mods m₀ [] (mods.length + 1) = .ok fm) (h3 : cfg.rows = [])
+    (hfl : flattenParts mods m₀ [] (mods.length + 1) = .ok fm)
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
@@ -230,9 +230,9 @@ theorem written_invariant_violated {mods : List Module} {m₀ fm m : Module} {cf
       (∀ i < k, (writtenSys M ι (M.writtenSem ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs) mods m₀ fm ops) md).step
         (p i) (p (i + 1))) ∧
       ¬ M.holds (M.writtenSem ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs) mods m₀ fm ops e (M.moment ι (p k) (p k))) := by
-  obtain ⟨e, hxe, k, p, hp⟩ := model_invariant_violated h3 hsub hw hmd hord hok hspec h hinv
+  obtain ⟨e, hxe, k, p, hp⟩ := model_invariant_violated hsub hw hmd hord hok hspec h hinv
   refine ⟨e, hxe, k, p, fun V M hM ι hι => ?_⟩
-  have key := written_sem (written_val h3 hsub hw hord hok hM hι (writtenConsts?_later hcs)) hfl hcs hops hob hlb (writtenConsts?_later hcs) (hwr e hxe)
+  have key := written_sem (written_val hsub hw hord hok hM hι (writtenConsts?_later hcs)) hfl hcs hops hob hlb (writtenConsts?_later hcs) (hwr e hxe)
   rw [written_sys fun e' he' => key e' (.tail _ he'), key e (.head _)]
   exact hp V M hM ι hι
 
@@ -244,7 +244,7 @@ the module as written (`modSem`) ends at a state the action allows no
 step from, in every model of TLAPS's axioms where the constants are as
 ref has them. -/
 theorem written_deadlock_reached {mods : List Module} {m₀ fm m : Module} {cfg : Config}
-    (hfl : flattenParts mods m₀ [] (mods.length + 1) = .ok fm) (h3 : cfg.rows = [])
+    (hfl : flattenParts mods m₀ [] (mods.length + 1) = .ok fm)
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
@@ -270,9 +270,9 @@ theorem written_deadlock_reached {mods : List Module} {m₀ fm m : Module} {cfg 
       ∀ m' : _root_.String → V, (∀ x ∉ m.vars, m' x = M.default) →
         ¬ M.holds (M.writtenSem ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs) mods m₀ fm ops a.1
           ⟨(M.moment ι (p k) (p k)).cur, m', false⟩) := by
-  obtain ⟨a, ha, k, p, hp⟩ := model_deadlock_reached h3 hsub hw hmd hord hok hspec hnext h
+  obtain ⟨a, ha, k, p, hp⟩ := model_deadlock_reached hsub hw hmd hord hok hspec hnext h
   refine ⟨a, ha, k, p, fun V M hM ι hι => ?_⟩
-  have key := written_sem (written_val h3 hsub hw hord hok hM hι (writtenConsts?_later hcs)) hfl hcs hops hob hlb (writtenConsts?_later hcs) (hwr a ha)
+  have key := written_sem (written_val hsub hw hord hok hM hι (writtenConsts?_later hcs)) hfl hcs hops hob hlb (writtenConsts?_later hcs) (hwr a ha)
   rw [written_sys fun e' he' => key e' (.tail _ he'), key a.1 (.head _)]
   exact hp V M hM ι hι
 
@@ -284,7 +284,7 @@ every state of every behavior of the specification, each read in the
 module as written (`modSem`), in every model of TLAPS's axioms where the
 constants are as ref has them. -/
 theorem written_deadlock_free {mods : List Module} {m₀ fm m : Module} {cfg : Config}
-    (hfl : flattenParts mods m₀ [] (mods.length + 1) = .ok fm) (h3 : cfg.rows = [])
+    (hfl : flattenParts mods m₀ [] (mods.length + 1) = .ok fm)
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
@@ -310,10 +310,10 @@ theorem written_deadlock_free {mods : List Module} {m₀ fm m : Module} {cfg : C
       ∀ k, ∃ m' : _root_.String → V, (∀ x ∉ m.vars, m' x = M.default) ∧
         M.holds (M.writtenSem ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs) mods m₀ fm ops a.1 ⟨b k, m', false⟩) := by
   intro V M hM ι hι b hi hs k
-  have key := written_sem (written_val h3 hsub hw hord hok hM hι (writtenConsts?_later hcs)) hfl hcs hops hob hlb (writtenConsts?_later hcs) (hwr a hna)
+  have key := written_sem (written_val hsub hw hord hok hM hι (writtenConsts?_later hcs)) hfl hcs hops hob hlb (writtenConsts?_later hcs) (hwr a hna)
   have hm : ∀ e' ∈ modelExprs md, _ := fun e' he' => key e' (.tail _ he')
   simp only [key a.1 (.head _)]
-  exact model_deadlock_free h3 hsub hw hmd hord hok hspec hnext hdl h hd hna V M hM ι hι b ((written_init hm).1 hi)
+  exact model_deadlock_free hsub hw hmd hord hok hspec hnext hdl h hd hna V M hM ι hι b ((written_init hm).1 hi)
     (fun i => (hs i).imp id (written_step hm).1) k
 
 /-- What `e` means in module `m` of `mods` as written with `ρ`'s values
@@ -405,7 +405,7 @@ behavior of the specification read in the module as written (`modSem`,
 `writtenAtom`) has the fairness and not the property, in every model of
 TLAPS's axioms where the constants are as ref has them. -/
 theorem written_property_holds_model {mods : List Module} {m₀ fm m : Module} {cfg : Config}
-    (hfl : flattenParts mods m₀ [] (mods.length + 1) = .ok fm) (h3 : cfg.rows = [])
+    (hfl : flattenParts mods m₀ [] (mods.length + 1) = .ok fm)
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
@@ -434,13 +434,13 @@ theorem written_property_holds_model {mods : List Module} {m₀ fm m : Module} {
         (AtomOkP θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs m.vars (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) Z b ∧
       ¬ (md.fairness.foldl .and f).Sat (fun a s t pos =>
         M.holds (writtenAtom M ι (M.writtenScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs) mods m₀ ops) (substLets mods m₀ fm) mods m₀ a.2 a.1 ⟨s, t, false⟩) ↔ pos = true) b) := by
-  obtain ⟨e, f, Z, hxe, hf, hn⟩ := model_property_holds_model h3 hsub hw hmd hord hok hspec h hx
+  obtain ⟨e, f, Z, hxe, hf, hn⟩ := model_property_holds_model hsub hw hmd hord hok hspec h hx
   refine ⟨e, f, Z, hxe, hf, fun ha V M hM ι hι b hi hs => ?_⟩
-  have key := written_sem (written_val h3 hsub hw hord hok hM hι (writtenConsts?_later hcs)) hfl hcs hops hob hlb (writtenConsts?_later hcs) hwm
+  have key := written_sem (written_val hsub hw hord hok hM hι (writtenConsts?_later hcs)) hfl hcs hops hob hlb (writtenConsts?_later hcs) hwm
   obtain ⟨hcalm, hno⟩ := hn (ha.imp fun _ h => ⟨h.1, h.2.1⟩) V M hM ι hι b ((written_init key).1 hi)
     (fun i => (written_step key).1 (hs i))
   refine ⟨hcalm, fun hsat => hno ((Ltl.sat_congr _ (ha.imp fun a h k pos => ?_)).1 hsat)⟩
-  rw [writtenAtom_eq (written_val h3 hsub hw hord hok hM hι (writtenConsts?_later hcs)) hfl hcs hops hob hlb (writtenConsts?_later hcs) h.2.2]
+  rw [writtenAtom_eq (written_val hsub hw hord hok hM hι (writtenConsts?_later hcs)) hfl hcs hops hob hlb (writtenConsts?_later hcs) h.2.2]
 
 universe u in
 /-- `model_property_violated_model` of the module as written: where `ref
@@ -451,7 +451,7 @@ specification read in the module as written (`modSem`, `writtenAtom`)
 with the fairness and not the property, in every model of TLAPS's axioms
 where the constants are as ref has them. -/
 theorem written_property_violated_model {mods : List Module} {m₀ fm m : Module} {cfg : Config}
-    (hfl : flattenParts mods m₀ [] (mods.length + 1) = .ok fm) (h3 : cfg.rows = [])
+    (hfl : flattenParts mods m₀ [] (mods.length + 1) = .ok fm)
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     (hcon : md.constraints = []) (hacon : md.actionConstraints = [])
@@ -483,12 +483,12 @@ theorem written_property_violated_model {mods : List Module} {m₀ fm m : Module
         (AtomOkP θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs m.vars (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) (md.settledOn trace j hj) b ∧
       (md.fairness.foldl .and f).Sat (fun a s t pos =>
         M.holds (writtenAtom M ι (M.writtenScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs) mods m₀ ops) (substLets mods m₀ fm) mods m₀ a.2 a.1 ⟨s, t, false⟩) ↔ pos = true) b) := by
-  obtain ⟨e, f, hxe, trace, j, hj, hf, hn⟩ := model_property_violated_model h3 hsub hw hmd hcon hacon hord hok hspec h hx
+  obtain ⟨e, f, hxe, trace, j, hj, hf, hn⟩ := model_property_violated_model hsub hw hmd hcon hacon hord hok hspec h hx
   refine ⟨e, f, hxe, trace, j, hj, hf, fun ha V M hM ι hι => ?_⟩
-  have key := written_sem (written_val h3 hsub hw hord hok hM hι (writtenConsts?_later hcs)) hfl hcs hops hob hlb (writtenConsts?_later hcs) hwm
+  have key := written_sem (written_val hsub hw hord hok hM hι (writtenConsts?_later hcs)) hfl hcs hops hob hlb (writtenConsts?_later hcs) hwm
   obtain ⟨h1, h2, hcalm, hsat⟩ := hn (ha.imp fun _ h => ⟨h.1, h.2.1⟩) V M hM ι hι
   exact ⟨(written_init key).2 h1, fun i => (written_step key).2 (h2 i), hcalm,
-    (Ltl.sat_congr _ (ha.imp fun a h k pos => by rw [writtenAtom_eq (written_val h3 hsub hw hord hok hM hι (writtenConsts?_later hcs)) hfl hcs hops hob hlb (writtenConsts?_later hcs) h.2.2])).2 hsat⟩
+    (Ltl.sat_congr _ (ha.imp fun a h k pos => by rw [writtenAtom_eq (written_val hsub hw hord hok hM hι (writtenConsts?_later hcs)) hfl hcs hops hob hlb (writtenConsts?_later hcs) h.2.2])).2 hsat⟩
 
 universe u in
 /-- `model_assume_holds` of the module as written: where ref evaluates an
@@ -496,7 +496,7 @@ assumption of the fragment, and `flatOk?` holds of it, it means in the
 module as written (`modSem`) what ref says it is, in every model of
 TLAPS's axioms where the constants are as ref has them. -/
 theorem written_assume_holds {mods : List Module} {m₀ fm m : Module} {cfg : Config}
-    (hfl : flattenParts mods m₀ [] (mods.length + 1) = .ok fm) (h3 : cfg.rows = [])
+    (hfl : flattenParts mods m₀ [] (mods.length + 1) = .ok fm)
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {order S Rs : List _root_.String}
     (hord : (substDefs cfg.allSubsts m.defs ++ m.defs).all
@@ -516,14 +516,14 @@ theorem written_assume_holds {mods : List Module} {m₀ fm m : Module} {cfg : Co
     ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
       (M.holds (M.writtenSem ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs) mods m₀ fm ops a (M.moment ι [] [])) ↔ b = true) := by
   intro V M hM ι hι
-  rw [written_sem (written_val h3 hsub hw hord hok hM hι (writtenConsts?_later hcs)) hfl hcs hops hob hlb (writtenConsts?_later hcs) (es := [a]) (by simpa using hwa) a (.head _)]
-  exact model_assume_holds h3 hsub hw hord hok ha ev V M hM ι hι
+  rw [written_sem (written_val hsub hw hord hok hM hι (writtenConsts?_later hcs)) hfl hcs hops hob hlb (writtenConsts?_later hcs) (es := [a]) (by simpa using hwa) a (.head _)]
+  exact model_assume_holds hsub hw hord hok ha ev V M hM ι hι
 
 universe u in
 /-- `model_trace_behaves` of the module as written, where `flatOk?` holds of
 each expression of the model. -/
 theorem written_trace_behaves {mods : List Module} {m₀ fm m : Module} {cfg : Config}
-    (hfl : flattenParts mods m₀ [] (mods.length + 1) = .ok fm) (h3 : cfg.rows = [])
+    (hfl : flattenParts mods m₀ [] (mods.length + 1) = .ok fm)
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
@@ -547,14 +547,14 @@ theorem written_trace_behaves {mods : List Module} {m₀ fm m : Module} {cfg : C
       ∃ s0, trace.head? = some s0 ∧ (writtenSys M ι (M.writtenSem ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs) mods m₀ fm ops) md).init s0 ∧
         ∀ i (hi : i + 1 < trace.length), (writtenSys M ι (M.writtenSem ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs) mods m₀ fm ops) md).step trace[i] trace[i + 1] := by
   intro V M hM ι hι
-  rw [written_sys (written_sem (written_val h3 hsub hw hord hok hM hι (writtenConsts?_later hcs)) hfl hcs hops hob hlb (writtenConsts?_later hcs) hwr)]
-  exact model_trace_behaves h3 hsub hw hmd hord hok hspec htr h V M hM ι hι
+  rw [written_sys (written_sem (written_val hsub hw hord hok hM hι (writtenConsts?_later hcs)) hfl hcs hops hob hlb (writtenConsts?_later hcs) hwr)]
+  exact model_trace_behaves hsub hw hmd hord hok hspec htr h V M hM ι hι
 
 universe u in
 /-- `model_trace_wrong` of the module as written, where `flatOk?` holds of
 each expression of the model. -/
 theorem written_trace_wrong {mods : List Module} {m₀ fm m : Module} {cfg : Config}
-    (hfl : flattenParts mods m₀ [] (mods.length + 1) = .ok fm) (h3 : cfg.rows = [])
+    (hfl : flattenParts mods m₀ [] (mods.length + 1) = .ok fm)
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
@@ -580,14 +580,14 @@ theorem written_trace_wrong {mods : List Module} {m₀ fm m : Module} {cfg : Con
           (∀ i (hi : i + 2 < k), (writtenSys M ι (M.writtenSem ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs) mods m₀ fm ops) md).step trace[i] trace[i + 1]) ∧
           ¬ (writtenSys M ι (M.writtenSem ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs) mods m₀ fm ops) md).step trace[k - 2] trace[k - 1]) := by
   intro V M hM ι hι
-  rw [written_sys (written_sem (written_val h3 hsub hw hord hok hM hι (writtenConsts?_later hcs)) hfl hcs hops hob hlb (writtenConsts?_later hcs) hwr)]
-  exact model_trace_wrong h3 hsub hw hmd hord hok hspec htr h V M hM ι hι
+  rw [written_sys (written_sem (written_val hsub hw hord hok hM hι (writtenConsts?_later hcs)) hfl hcs hops hob hlb (writtenConsts?_later hcs) hwr)]
+  exact model_trace_wrong hsub hw hmd hord hok hspec htr h V M hM ι hι
 
 universe u in
 /-- `model_trace_invariant` of the module as written, where `flatOk?` holds
 of the invariant. -/
 theorem written_trace_invariant {mods : List Module} {m₀ fm m : Module} {cfg : Config}
-    (hfl : flattenParts mods m₀ [] (mods.length + 1) = .ok fm) (h3 : cfg.rows = [])
+    (hfl : flattenParts mods m₀ [] (mods.length + 1) = .ok fm)
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
@@ -613,14 +613,14 @@ theorem written_trace_invariant {mods : List Module} {m₀ fm m : Module} {cfg :
       ∀ i (hi : i < trace.length), (∀ k, r = some k → i + 1 ≤ k) →
         (M.holds (M.writtenSem ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs) mods m₀ fm ops e (M.moment ι trace[i] trace[i])) ↔ r ≠ some (i + 1)) := by
   intro V M hM ι hι
-  rw [written_sem (written_val h3 hsub hw hord hok hM hι (writtenConsts?_later hcs)) hfl hcs hops hob hlb (writtenConsts?_later hcs) hwe e (.head _)]
-  exact model_trace_invariant h3 hsub hw hmd hord hok hspec htr hinv h V M hM ι hι
+  rw [written_sem (written_val hsub hw hord hok hM hι (writtenConsts?_later hcs)) hfl hcs hops hob hlb (writtenConsts?_later hcs) hwe e (.head _)]
+  exact model_trace_invariant hsub hw hmd hord hok hspec htr hinv h V M hM ι hι
 
 universe u in
 /-- `model_trace_lasso` of the module as written, where `flatOk?` holds of
 each expression of the model. -/
 theorem written_trace_lasso {mods : List Module} {m₀ fm m : Module} {cfg : Config}
-    (hfl : flattenParts mods m₀ [] (mods.length + 1) = .ok fm) (h3 : cfg.rows = [])
+    (hfl : flattenParts mods m₀ [] (mods.length + 1) = .ok fm)
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
@@ -645,14 +645,14 @@ theorem written_trace_lasso {mods : List Module} {m₀ fm m : Module} {cfg : Con
       (writtenSys M ι (M.writtenSem ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs) mods m₀ fm ops) md).init (lasso trace j hj 0) ∧
       ((∀ i, (writtenSys M ι (M.writtenSem ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs) mods m₀ fm ops) md).step (lasso trace j hj i) (lasso trace j hj (i + 1))) ↔ b = true) := by
   intro V M hM ι hι
-  rw [written_sys (written_sem (written_val h3 hsub hw hord hok hM hι (writtenConsts?_later hcs)) hfl hcs hops hob hlb (writtenConsts?_later hcs) hwr)]
-  exact model_trace_lasso h3 hsub hw hmd hord hok hspec htr h hj hl V M hM ι hι
+  rw [written_sys (written_sem (written_val hsub hw hord hok hM hι (writtenConsts?_later hcs)) hfl hcs hops hob hlb (writtenConsts?_later hcs) hwr)]
+  exact model_trace_lasso hsub hw hmd hord hok hspec htr h hj hl V M hM ι hι
 
 universe u in
 /-- `model_trace_sat` of the module as written, where `flatOk?` holds of
 what each atom of the formula reads. -/
 theorem written_trace_sat {mods : List Module} {m₀ fm m : Module} {cfg : Config}
-    (hfl : flattenParts mods m₀ [] (mods.length + 1) = .ok fm) (h3 : cfg.rows = [])
+    (hfl : flattenParts mods m₀ [] (mods.length + 1) = .ok fm)
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
@@ -678,14 +678,14 @@ theorem written_trace_sat {mods : List Module} {m₀ fm m : Module} {cfg : Confi
       (f.Sat (fun a s t pos => M.holds (writtenAtom M ι (M.writtenScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs) mods m₀ ops) (substLets mods m₀ fm) mods m₀ a.2 a.1 (M.moment ι s t)) ↔ pos = true)
         (lasso trace j hj) ↔ b = true) := by
   intro V M hM ι hι
-  exact (Ltl.sat_congr f (hwf.imp fun a h k pos => by rw [writtenAtom_eq (written_val h3 hsub hw hord hok hM hι (writtenConsts?_later hcs)) hfl hcs hops hob hlb (writtenConsts?_later hcs) h])).trans
-    (model_trace_sat h3 hsub hw hmd hord hok hspec htr hj hf h V M hM ι hι)
+  exact (Ltl.sat_congr f (hwf.imp fun a h k pos => by rw [writtenAtom_eq (written_val hsub hw hord hok hM hι (writtenConsts?_later hcs)) hfl hcs hops hob hlb (writtenConsts?_later hcs) h])).trans
+    (model_trace_sat hsub hw hmd hord hok hspec htr hj hf h V M hM ι hι)
 
 universe u in
 /-- `model_validate_follows` of the module as written, where `flatOk?` holds
 of the next-state action and each expression of the model. -/
 theorem written_validate_follows {mods : List Module} {m₀ fm m : Module} {cfg : Config}
-    (hfl : flattenParts mods m₀ [] (mods.length + 1) = .ok fm) (h3 : cfg.rows = [])
+    (hfl : flattenParts mods m₀ [] (mods.length + 1) = .ok fm)
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
@@ -713,11 +713,11 @@ theorem written_validate_follows {mods : List Module} {m₀ fm m : Module} {cfg 
         ∀ i ≤ k, ∃ e, trace[i]? = some e ∧
           ∀ q ∈ e, ∃ u, (p i).lookup q.1 = some u ∧ M.ofVal ι u = M.ofVal ι q.2 := by
   intro k hk V M hM ι hι
-  have key := written_sem (written_val h3 hsub hw hord hok hM hι (writtenConsts?_later hcs)) hfl hcs hops hob hlb (writtenConsts?_later hcs) hwr
+  have key := written_sem (written_val hsub hw hord hok hM hι (writtenConsts?_later hcs)) hfl hcs hops hob hlb (writtenConsts?_later hcs) hwr
   have hm : ∀ e ∈ modelExprs md, _ := fun e he => key e (List.mem_append_right _ he)
   have ha : ∀ a, md.next = some (a, []) → _ := fun a h => key a (List.mem_append_left _ (by simp [h]))
   rw [written_sys hm]
-  refine (model_validate_follows h3 hsub hw hmd hord hok hspec hact hev h k hk V M hM ι hι).imp
+  refine (model_validate_follows hsub hw hmd hord hok hspec hact hev h k hk V M hM ι hι).imp
     fun p ⟨h1, h2, h3, h4⟩ => ⟨h1, h2, fun i hi => (h3 i hi).imp id fun ⟨a, hna, hh⟩ => ⟨a, hna, ?_⟩, h4⟩
   rw [ha a hna]; exact hh
 
@@ -725,7 +725,7 @@ universe u in
 /-- `model_validate_none` of the module as written, where `flatOk?` holds
 of the next-state action and each expression of the model. -/
 theorem written_validate_none {mods : List Module} {m₀ fm m : Module} {cfg : Config}
-    (hfl : flattenParts mods m₀ [] (mods.length + 1) = .ok fm) (h3 : cfg.rows = [])
+    (hfl : flattenParts mods m₀ [] (mods.length + 1) = .ok fm)
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
@@ -752,10 +752,10 @@ theorem written_validate_none {mods : List Module} {m₀ fm m : Module} {cfg : C
           ∃ a, md.next = some (a, []) ∧ M.holds (M.writtenSem ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs) mods m₀ fm ops a ⟨x i, x (i + 1), false⟩)) →
         (∀ i ≤ k, ∀ e, trace[i]? = some e → ∀ q ∈ e, x i q.1 = M.ofVal ι q.2) → k < c := by
   intro V M hM ι hι k hk x hx0 hxs hxt
-  have key := written_sem (written_val h3 hsub hw hord hok hM hι (writtenConsts?_later hcs)) hfl hcs hops hob hlb (writtenConsts?_later hcs) hwr
+  have key := written_sem (written_val hsub hw hord hok hM hι (writtenConsts?_later hcs)) hfl hcs hops hob hlb (writtenConsts?_later hcs) hwr
   have hm : ∀ e ∈ modelExprs md, _ := fun e he => key e (List.mem_append_right _ he)
   have ha : ∀ a, md.next = some (a, []) → _ := fun a h => key a (List.mem_append_left _ (by simp [h]))
-  refine model_validate_none h3 hsub hw hmd hord hok hspec hact hev h V M hM ι hι k hk x
+  refine model_validate_none hsub hw hmd hord hok hspec hact hev h V M hM ι hι k hk x
     ((written_init hm).1 hx0) (fun i hi => ?_) hxt
   obtain ⟨h1, a, hna, hh⟩ := hxs i hi
   exact ⟨(written_step hm).1 h1, a, hna, by rw [← ha a hna]; exact hh⟩
@@ -764,7 +764,7 @@ universe u in
 /-- `model_next_follows` of the module as written, where `flatOk?` holds of
 the next-state action and each expression of the model. -/
 theorem written_next_follows {mods : List Module} {m₀ fm m : Module} {cfg : Config}
-    (hfl : flattenParts mods m₀ [] (mods.length + 1) = .ok fm) (h3 : cfg.rows = [])
+    (hfl : flattenParts mods m₀ [] (mods.length + 1) = .ok fm)
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
@@ -792,11 +792,11 @@ theorem written_next_follows {mods : List Module} {m₀ fm m : Module} {cfg : Co
         ∀ i < trace.length, ∀ e, trace[i]? = some e →
           ∀ q ∈ e, ∃ u, (p i).lookup q.1 = some u ∧ M.ofVal ι u = M.ofVal ι q.2 := by
   intro t ht V M hM ι hι
-  have key := written_sem (written_val h3 hsub hw hord hok hM hι (writtenConsts?_later hcs)) hfl hcs hops hob hlb (writtenConsts?_later hcs) hwr
+  have key := written_sem (written_val hsub hw hord hok hM hι (writtenConsts?_later hcs)) hfl hcs hops hob hlb (writtenConsts?_later hcs) hwr
   have hm : ∀ e ∈ modelExprs md, _ := fun e he => key e (List.mem_append_right _ he)
   have ha : ∀ a, md.next = some (a, []) → _ := fun a h => key a (List.mem_append_left _ (by simp [h]))
   rw [written_sys hm]
-  refine (model_next_follows h3 hsub hw hmd hord hok hspec hact hev h t ht V M hM ι hι).imp
+  refine (model_next_follows hsub hw hmd hord hok hspec hact hev h t ht V M hM ι hι).imp
     fun p ⟨h0, h1, h2, h3, h4⟩ => ⟨h0, h1, h2, fun i hi => (h3 i hi).imp id fun ⟨a, hna, hh⟩ => ⟨a, hna, ?_⟩, h4⟩
   rw [ha a hna]; exact hh
 
@@ -804,7 +804,7 @@ universe u in
 /-- `model_next_all` of the module as written, where `flatOk?` holds of
 the next-state action and each expression of the model. -/
 theorem written_next_all {mods : List Module} {m₀ fm m : Module} {cfg : Config}
-    (hfl : flattenParts mods m₀ [] (mods.length + 1) = .ok fm) (h3 : cfg.rows = [])
+    (hfl : flattenParts mods m₀ [] (mods.length + 1) = .ok fm)
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
@@ -832,10 +832,10 @@ theorem written_next_all {mods : List Module} {m₀ fm m : Module} {cfg : Config
         (∀ i < trace.length, ∀ e, trace[i]? = some e → ∀ q ∈ e, x i q.1 = M.ofVal ι q.2) →
         ∃ t ∈ ts, x trace.length = fun y => ((t.lookup y).map (M.ofVal ι)).getD M.default := by
   intro V M hM ι hι x hx0 hxs hxt
-  have key := written_sem (written_val h3 hsub hw hord hok hM hι (writtenConsts?_later hcs)) hfl hcs hops hob hlb (writtenConsts?_later hcs) hwr
+  have key := written_sem (written_val hsub hw hord hok hM hι (writtenConsts?_later hcs)) hfl hcs hops hob hlb (writtenConsts?_later hcs) hwr
   have hm : ∀ e ∈ modelExprs md, _ := fun e he => key e (List.mem_append_right _ he)
   have ha : ∀ a, md.next = some (a, []) → _ := fun a h => key a (List.mem_append_left _ (by simp [h]))
-  refine model_next_all h3 hsub hw hmd hord hok hspec hact hev h V M hM ι hι x
+  refine model_next_all hsub hw hmd hord hok hspec hact hev h V M hM ι hι x
     ((written_init hm).1 hx0) (fun i hi => ?_) hxt
   obtain ⟨h1, a, hna, hh⟩ := hxs i hi
   exact ⟨(written_step hm).1 h1, a, hna, by rw [← ha a hna]; exact hh⟩

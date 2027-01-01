@@ -154,7 +154,19 @@ property holds. A property is decided as a formula of linear-time
 temporal logic over the state graph: its negation's tableau and the
 graph have a product with a fair cycle, or not. An action as a property,
 which TLC refuses, holds of a behavior whose first step it holds of, as
-in TLA⁺ (a first step may stutter). It has no `-timeout` or `-memory`, as
+in TLA⁺ (a first step may stutter). A quantifier over all values that TLC refuses,
+`\E x : x = e /\ P`, `\A x : x = e => P`, `\E x : x = e`, `CHOOSE x : x = e`,
+`\E x : x \in S /\ P` and `\A x : x \in S => P`, is read as the bounded form or the value it
+is (`\E x \in {e} : P`, `TRUE`, `e`, `\E x \in S : P`; `Expr.onePoint`, with `e` not mentioning
+`x`, `P` reading `x` as a constant: `x'` is `x`), so the proofs of the bounded forms apply;
+`den_onePoint` says it means the same in every model (Specifying Systems §16.1).
+`CHOOSE x : x \in S /\ P`, which has several values, and any other quantifier over all
+values stay `unknown`. A module's definitions and assumptions are read so (`Module.rewriteForms`,
+in `checked`), and its lines are `proved`, not `proved as written`: nothing yet says the module
+read so means what the module as written does, so they are of the module with the forms
+written as their bounded forms, as `Module.uniq`'s are (`tests/ref/OnePointForms`). An
+expression on standard input is `proved` of the expression as written
+(`model_value_forms`, `model_same_forms`). It has no `-timeout` or `-memory`, as
 Manyan has: a run is bounded from outside. With `TRACE`, a
 behavior Manyan prints, it also says whether that is a behavior of the
 specification that shows the error. Modules beside `M.tla` that it
@@ -1163,14 +1175,21 @@ module's own definitions take runs as `sem` does: each from a definition
 to one at or after it that it mentions is of operators each applying
 itself through the others (`spanOk?`, `cyclic?`; `built_scopeRec`), a
 run's operators the one function `knot` fixes (`tests/ref/MutualRecursive`,
-`LetRecursive`). Such an operator manyan-sem does not take for a
+`LetRecursive`), or a pair of functions, `f1[n \\in Nat] == f2[n]` before
+`f2[y \\in Nat] == IF y = 0 THEN a ELSE b` (or `IF y < c`), `a` and `b` of integers,
+`y`, `+`, `-`, `*` and `f1[y - j]`, `1 <= j <= c` (`FixRun`, `fixPair?`): the run
+has a fixed point, the function strong recursion on `y` makes, as `f1` is applied only below
+`y` (`fixRun_exists`, `FixRun.lean`), and `Built.fix` binds both to it
+(`tests/ref/MutualFcn`, `MutualFib`; `MutualFcnBad` and `MutualFcnFar`, which
+no expansion computes, stay `unknown`). Such an operator manyan-sem does not take for a
 constant (`constLevel`), nor a call of one whose body names such an
 operator: what it means is fixed where expanding it ends, which reading
 it alone does not show. Read as written, through `EXTENDS`
 and `INSTANCE`, the theorems are of modules whose runs are each one unit
 (`scopeRec_flat`, `defined_seq`; `laterOk?`, `unitsLater?`), and recursive
-functions that apply each other are not of the fragment (`tlc/test202`,
-`tlc/test203`). An operator may take operators: a `LAMBDA` or the name
+functions that apply each other, but that pair, are not of the fragment (`tlc/test202`,
+`tlc/test203`); a module with that pair is proved, not proved as written, and
+the bridge of temporal formulas leaves it out (`adjFix?` in `worldOk?`). An operator may take operators: a `LAMBDA` or the name
 of one with no operator parameter, recursive or not, where the operator's
 parameter is one (`OpArg`, `OpArgRecursive`).
 
@@ -1244,12 +1263,16 @@ the specification satisfies that formula, its atoms meaning what
 `atomIn` has them mean in the model. `WF_v(A)` and `SF_v(A)` are so read as TLAPS reads them
 (`enabled_iff`).
 
-Where an instance's marked `ENABLED` is inside an atom, under `~`, `<=>`, `/\`, `\/` or `=>`, or named by a definition
+Where an instance's marked `ENABLED` is inside an atom, under `~`, `<=>`, `/\`, `\/` or `=>`, under a bounded `\A` or `\E`
+over an enumerated set, or named by a definition
 (`I!E`, `E == I!E`: `nameMark` follows a chain of names to it), `atomM` reads each part as `atomIn` does and
 the marked one through the twin of its action (`markedAtom`): `PropAtomM`, `propAtomM_den` and `model_property_holds_modelM`,
 `model_property_violated_modelM` say that of a property, and `InvM`, `invariantM_den` and `model_invariant_holdsM`,
-`model_invariant_violatedM` of an invariant (`InstEnabled`, `InstEnabledAtom`). Where such an atom is
-under a quantifier or an operator's argument it is not proved (`InstEnabledAtomBad`). `tsemOk?` and
+`model_invariant_violatedM` of an invariant (`InstEnabled`, `InstEnabledAtom`, `InstEnabledAtomBad`, `InstEnabledQuant`).
+Under a quantifier `atomM` has each member of the set read as the value `ofVal` names it, bound in the body
+(`quantM_rep`); an invariant that is the name of a definition whose body is such a quantifier is read as that body
+(`atomN`, `quantBody`). Where the set is not enumerated, the instance has a parameter or the atom is under an
+operator's argument it is not proved (`InstEnabledQuantOpen`, `InstEnabledQuantParam`). `tsemOk?` and
 the proof as written do not cover it, so such a line is "proved", not "(tsem)" or "as written".
 
 `model_property_violated_model`: where `manyan-sem model` reports a property
@@ -1296,7 +1319,7 @@ or set ref keeps unevaluated (`tests/ref`):
   `Spec/LazyRep.lean` gives such a value a rep, `LRep M ι w K d v u` (a value written out,
   a set kept unevaluated, or a function kept unevaluated whose values are an `LRep` of depth
   `d - 1`), and its closure under `f[x]`, `DOMAIN`, `EXCEPT` (nested keys, a literal value)
-  and `=`. `lazyE?` reads an assumption of such values over `Nat` and `Int` (a function
+  and `=`. `Spec/LazyWalk.lean`'s `lazyE?` reads an assumption of such values over `Nat` and `Int` (a function
   literal whose body is a literal function of the fragment's, a name `DefsLRep` has, `f[a]`,
   `EXCEPT`, `/\`, `\/`, `=>`, `=` and `#` of what is written out, and `=`/`#` of a function literal and
   itself, which ref answers whatever the literal is), a recursive function over `Nat` (`fact[n \in Nat] == IF n = 0 ...`, or by strong recursion,
@@ -1317,26 +1340,38 @@ or set ref keeps unevaluated (`tests/ref`):
   where a verdict is asked: `a = b` and `a # b` of operands `lazyE?` reads at depth `1` or set expressions, or of a name of a
   function of sets and a function `[x \in S |-> e]` of set expressions (`PartValRep.eq`); `a \in DOMAIN f` and `a \notin DOMAIN f`
   of an expression `a` of the fragment and a function `lazyE?` reads (`domain_setRep`, `inTop_rep`). `lazyE?`'s `EXCEPT` takes as a value too a `plain` expression
-  that does not name `@` (names, literals and `plainOps` of them, as `{n, n + 1}`): ref evaluates it the same whatever `@` is bound to
-  (`plain_ev`, `den_plain`), a set kept unevaluated or not, so `@` needs no `Rep` (`ExceptSet`). So does `[f EXCEPT ![k] = e]` of a tuple, a record or a function of set expressions (`PartE.except`, `update_partRep`), read at a key as `SetE.exceptApp` (`ExceptPart`). `model_assume_lazyF` and `model_invariant_lazyF` are the twins of `model_assume_lazy` and
+  that does not name `@` (names, literals and `plainOps` of them, as `{n, n + 1}`, and `{x \in {1, 2} : x > 1}`, a filter of a set written out by a plain test: `isSetLit`, `setlit_ev`): ref evaluates it the same whatever `@` is bound to
+  (`plain_ev`, `den_plain`), a set kept unevaluated or not, so `@` needs no `Rep` (`ExceptSet`). So does `[f EXCEPT ![k] = e]` of a tuple, a record or a function of set expressions (`PartE.except`, `update_partRep`), read at a key as `SetE.exceptApp` (`ExceptPart`). A value that is `@` itself (`[f EXCEPT ![k] = @]`) is the old component again: `update_partRep` and `LRep.update` carry what stands for it to what stands for the new one, so it needs no `Rep` either (`PartE.exceptAt`, `SetE.exceptAtApp`, `isAt`; `AtOld` of `ExceptPart` and `ExceptSet`). `model_assume_lazyF` and `model_invariant_lazyF` are the twins of `model_assume_lazy` and
   `model_invariant_lazy` for it (`assumeReport` and `proofReport`'s invariant branch fall back to them after `lazyE?` and
   `invL?`); `model_invariant_violated_lazyF` is the violated half, so an invariant `topF?` reads that `ref model` reports violated
   prints `proved` with both theorems, as `invOk?` ones do. Proved now: `FragFcnLazy` OutsideApp, OutsideDom, OutsideExcept and
   OutsideCompared.
   `<<e1, ..., en>>[a]` and `[a1 |-> e1, ..., an |-> en].a` of elements that are functions kept unevaluated (`tupleAt?`,
-  `recordAt?`, `lazyE_tuple_rep`, `lazyE_record_rep`, `app_keyed_lrep`; `FragTupleApp` and `FragRecApp` Outside) are read, and so
+  `recordAt?`, `lazyE_tuple_rep`, `lazyE_record_rep`, `tuple_krep`, `record_krep`; `FragTupleApp` and `FragRecApp` Outside) are read, and so
   is `LET x == b IN body` of a `b` at depth `1` or `2` (`lazyE_rep` is stated over any environment; `EnvRep.hide` binds `x`,
   a name of `R`, without a claim of its value; `FragLetFcn` Nested). Open: a definition of the module of depth `2` (`F[n][1]`
-  with `F == [i \in Nat |-> [j \in Nat |-> i + j]]`), and a `LET` operator with parameters; an `EXCEPT` value that mentions `@` over a function kept unevaluated (the `@` is bound
+  with `F == [i \in Nat |-> [j \in Nat |-> i + j]]`), and a `LET` operator with parameters; an `EXCEPT` value that mentions `@` in more than the value `@` itself, over a function kept unevaluated (the `@` is bound
   to a value that is no `Rep`); a function over a set other than `Nat` and `Int`; `\in` of a set kept unevaluated that is a
   definition's or `f[a]`'s (only `\in DOMAIN f`). `=` of a function kept unevaluated and a value written out, as a tuple
   (`FragPartLazy` OutsideApart), is read since `operand?` takes depth `2` too (`LRep.eq_any` does not care of the depth). The
-  same-expression `=` is read of a function literal, a tuple or a record (`fcnLit`: ref answers `e = e` of any expression written
-  alike, so `FragPart` OutsideMember, `<<[i \in Nat |-> i]>> = <<[i \in Nat |-> i]>>`, is proved), and `[x \in S |-> e][a]` of an `S` and
+  same-expression `=` is read of a function literal, a tuple, a record or a name (`selfEq`: ref answers `e = e` of any expression written
+  alike, so `FragPart` OutsideMember, `<<[i \in Nat |-> i]>> = <<[i \in Nat |-> i]>>`, is proved; `Same(f) == f = f` called on `Id`, `FcnLazyCall`); `[x \in S |-> e][a]` of an `S` and
   an `a` of the fragment and an `e` that `lazyB?` reads at depth `d` (`fcnAt?`, `lazyE_fcnat_rep`: ref writes the function out over
-  the set `S`, each value a function kept unevaluated or not; `FragMapApp` Outside, `[k \in 1 .. 3 |-> [i \in Nat |-> i]][n][2] = 2`).
-  Open: a set holding a function kept unevaluated (`FragUnion` Outside, `UNION {{[i \in Nat |-> i]}} # {}`), which no `LRep` stands for
-  yet. The violated half
+  the set `S`, each value a function kept unevaluated or not; `FragMapApp` Outside, `[k \in 1 .. 3 |-> [i \in Nat |-> i]][n][2] = 2`); `=` and `#` of two
+  expressions `lazyE?` reads at depth `1` or `2`, as in the body of `Same(f, g) == f = g`, and `~` of one it reads written out (`FcnLazyEq`), are read too; `FragPart` OutsideMember
+  (`<<[i \in Nat |-> i]>> = <<[i \in Nat |-> i]>>`) is read as two tuples (`KRep.eq`). A record or a tuple the module defines of such
+  elements (`R == [f |-> Id, g |-> Sq]`, `T == <<Id, Sq>>`; `lazyDefsK`, which `lazyE?` finds at `1000 + k` in `Ls` for elements of
+  depth `k`, `defsKRep_of_check`, `KRep`) is applied (`R.f[3]`, `T[2]`, `DOMAIN R.f`, `lazyE_keyed_rep`) and compared with a record
+  or a tuple (`kOp?`, `KRep.eq`), `FcnLazyRcd`; and `[R EXCEPT !.f = e]` of one, for a key and a value `e` of the fragment, which does not
+  mention `@` (`keyedF?`, `KRep.update`): ref binds `@` to the old element, a function kept unevaluated, which is no `Rep`, so `EnvRep.hideVal`
+  binds it, a name of `R`, without a claim of its value (`FcnLazyRcd` assumption 4).
+  A set literal `{e1, ..., en}` of at least one element, whatever the elements are, and `UNION` of a set literal of such sets and `{}`, with one such set at least
+  (`hasE?`), is read against `{}` by `=` and `#`: ref writes the value out with an element, and every model has a member of what it
+  means (`hasE_rep`: `{e1, ...}` holds `den e1`, and `UNION` of such sets and `{}` holds a member of one of the sets), and ref finds a set with an
+  element and `{}` apart (`eq_set_empty`) as every model does. That proves `FragUnion` Outside, `UNION {{[i \in Nat |-> i]}} # {}`, and
+  `{} # UNION {{[i \in Nat |-> i]}}`, `(UNION {{[i \in Nat |-> i]}} = {}) = FALSE`, `UNION {{Nat, {n}}} # {}` and `UNION {{}, {[i \in Nat |-> i]}} # {}`. No `LRep` stands for
+  such a set, so `=` of it and a set other than `{}` is not read (ref leaves `{F, G}` of two functions kept unevaluated `unknown` as it is).
+  Open: a record that holds a record. The violated half
   of an invariant `invL?` (not `topF?`) reads has no twin: such a violation still prints `not proved: its violation ... is not covered`.
 - An operator passed to an operator that takes one, `LET F(Op(_)) == Op({{1},{2}}) IN F(SUBSET)`
   (E:59): `Kinds` is by name, so `Op` is a set for `F` and not for another caller.
@@ -1362,7 +1397,8 @@ checks first (`model_assume_holds`, `assumeReport`), for each invariant,
 for deadlock and for each property: `proved`, `not proved`, or `proved
 where it holds` (a property of a specification with constraints); `proved
 as written` is of the module as written, `modSem`'s (below), not only of
-its flattening. A property's line ends `(tsem)` where the theorems say it
+its flattening. Where the module is not of the fragment and `manyan-sem model` answers `unknown`
+or `undefined`, the proof prints that answer alone: a theorem says a verdict is right, and there is none. A property's line ends `(tsem)` where the theorems say it
 of the property as `tden` reads it, the fairness as the model's formulas
 (`model_property_holds_tsem`, `_violated_tsem`), and `(tsem, spec)` where
 they say it of the specification as `tden` reads it too
@@ -1700,9 +1736,10 @@ What the proofs rest on but do not cover, each checked another way:
 - The configuration's rewrites of the module (`checked`,
   `Manyanlib/Check.lean`): an override of a built-in written in its place
   (`Spec.Model.overrides`), an operator given by rows made a definition
-  (`Spec.Model.rowsAsDefs`), and a substitution of a constant or of an operator
-  of the language made a definition or a constant's value
-  (`Manyanlib.substsAsDefs`). Every theorem is of the rewritten module, and
+  (`Spec.Model.rowsAsDefs`; the rows of an operator the configuration also
+  substitutes, `F <- G`, are dropped, as in TLC, and `G` is its meaning), and a
+  substitution of a constant or of an operator of the language made a
+  definition or a constant's value (`Manyanlib.substsAsDefs`). Every theorem is of the rewritten module, and
   `manyan-sem model` and `proof` both read it, so an error in a rewrite would
   change both alike. `tests/ref` and `tests/spec` pin them against TLC.
 - The parser (`Manyanlib/Ref/Parse.lean`) is `partial`: each expression it reads
@@ -1929,6 +1966,17 @@ What the proofs rest on but do not cover, each checked another way:
   the semantics. `[f EXCEPT ![k] = e]` with `k` outside the domain is
   `f`, as `[x \in DOMAIN f |-> IF x = k ...]` is. `LET y == <<>>[1] IN 3`
   is 3, and `[{} -> Int]` is `{<<>>}`.
+- TLC refuses an unbounded `\E`, `\A` and `CHOOSE`; `manyan-sem` answers
+  the forms whose body opens with `x \in S` (`\E x : x \in S /\ p`,
+  `\A x : x \in S => p`, `CHOOSE x : x \in S /\ p`: the quantifier over `S`) or
+  with `x = e` or `e = x`, `x` not in `e` (`\E x : x = e /\ p` and
+  `\A x : x = e => p` are `p` of `e`, `\E x : x = e` is `TRUE` and
+  `CHOOSE x : x = e` is `e`: the one-point rules, §16.1), and proves them
+  (`den_unbind`, `tests/ref/QuantPoint`). `CHOOSE x : x \in S /\ p` has a
+  value where one member of `S` satisfies `p`; among several it is `unknown`,
+  as `CHOOSE x \in S : p` is. Every other body stays `unknown`: `x \in S` as
+  the only conjunct, a conjunction of more than two, `x \notin S`, and
+  `\E x : x = x + 1 /\ p` (`tests/ref/QuantNear`).
 
 A value Manyan prints that the reference says `differs` is a bug in
 Manyan, even where TLC prints the same thing. On a verdict, the
