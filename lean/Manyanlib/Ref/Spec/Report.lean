@@ -251,6 +251,25 @@ def assumeReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.Strin
                   s!"assumption {i + 1} proved"
               | none => notProved
             | _ => notProved
+          -- a recursive set that only grows, the assumption denying a claim of it that `ref` finds FALSE: the claim's
+          -- expansion is TRUE, so the claim holds in every fixed point and the assumption fails (`model_assume_fails_unfold`)
+          let failing :=
+            match hd : dual? a with
+            | some a' =>
+              match hq : defs.find? (unfCand? a') with
+              | some (x, ps, .bind .filter y S' p) =>
+                match hk : (List.range 13).find? (fun k => core? θ O' Rs (unfoldA x (x ++ "!1") (x ++ "!2") y ps S' p a' k) &&
+                    okTrue? ((tie Oracle.exec w fuel).ev .empty [] (unfoldA x (x ++ "!1") (x ++ "!2") y ps S' p a' k) >>= asBool)) with
+                | some k =>
+                  if (world .exec w).ev .empty [] a >>= asBool matches .ok false then
+                    claim (have hk' := List.find?_some hk
+                      model_assume_fails_unfold.{0} h3 hsub hw hord hok hlat hd (List.mem_of_find?_eq_some hq)
+                        (List.find?_some hq) (Bool.and_eq_true_iff.1 hk').1 (okTrue?_eq (Bool.and_eq_true_iff.1 hk').2))
+                      s!"assumption {i + 1} proved"
+                  else leftOut
+                | none => leftOut
+              | _ => leftOut
+            | none => leftOut
           -- a recursive set that only grows, expanded: `ref` finds the expansion TRUE (`model_assume_holds_unfold`)
           match hq : defs.find? (unfCand? a) with
           | some (x, ps, .bind .filter y S' p) =>
@@ -261,8 +280,8 @@ def assumeReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.Strin
                 model_assume_holds_unfold.{0} h3 hsub hw hord hok hlat (List.mem_of_find?_eq_some hq)
                   (List.find?_some hq) (Bool.and_eq_true_iff.1 hk').1 (okTrue?_eq (Bool.and_eq_true_iff.1 hk').2))
                 s!"assumption {i + 1} proved"
-            | none => leftOut
-          | _ => leftOut
+            | none => failing
+          | _ => failing
         else notProved
 
 /-- What `ref model` answers of `md`, as `Manyanlib.check` asks it: the assumptions first, and `none` where one is FALSE. -/
