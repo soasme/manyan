@@ -1233,8 +1233,17 @@ the search runs in has it (`BoxOk.enabledOk`, `mkModel_enabledOk`).
 those `B` allows to `u`. `cdot_rep` says that is what `den` has it mean, in every model, `cdotOk_oracle` carries
 it to the world's depth as `enabledOk_oracle` does `ENABLED`'s, and `cdotOk_world` and `allows_cdot` give
 `states_complete` the states `A` allows from `s` and `B` from each of them (`CdotOk`), so enumeration lists each
-state `A \cdot B` allows. `tests/ref/ActCdot`, `ActCdotOrder` pin it, `ActCdotBad` (a recursive operator makes the module not
-flat) what stays `not proved`.
+state `A \cdot B` allows. `tests/ref/ActCdot`, `ActCdotOrder` pin it.
+
+`Core.cdotU`: `A \cdot B` where the module has a recursive operator (`Kinds.cdotU`, `cdotOf`), whose meaning at the search's
+depth is not the claim's, so the environment is carried to that depth, `EnvRep.raise_unread`, with each name the operands
+mention meaning the same. Those are the names of `Kinds.ag`: reserved, a definition that reads no definition (`Kinds.clean`,
+`cleanOf`), or bound neither as a definition nor as a parameter (`Kinds.bound`). What the carry needs, `EnvRep` keeps: the
+module's definitions at each depth and the names they agree on (`ModClean`, from `ModOk.hcl`, asked by `cleanOk?`), an
+entry for a parameter or a `LET` name that is no `ag` name (`Kinds.Free`), and no operator, operator argument or recursive
+function (`θ.cdotU = false`). `tests/ref/ActCdotBad`, `ActCdotBadInline` pin it proved; `ActCdotBadFact` (an operand reads
+the recursive operator) and `ActCdotBadLet` (a `LET`) stay `not proved`, and so does an operand that reads a definition
+which reads another.
 
 `enabledAt_marked`: `ENABLED A` where an instance `I == INSTANCE N WITH
 x <- e` marks `A`, its twin `T` of the fragment, is *Specifying Systems*'
@@ -1293,10 +1302,8 @@ Not proved there yet:
 - `ENABLED` in the next-state action of a module with a recursive operator (`recprimed/RecActionArg`): `Core.enabled`
   needs `Kinds.enab`, which `enabOf` sets only of a module with no recursive operator. A recursive operator's meaning
   (`OpMeans`'s recursive branch) is fixed at the depth of evaluation, which `EnvRep.raiseFcn` cannot move to the search's
-  depth. `EnvRep.raise_unread` (`Spec/Unread.lean`) moves an environment whose derivation is `EnvRep.Clean` for a set of names
-  the module's scopes agree on to any depth with those names meaning the same, so it would, for a recursive operator the
-  action does not read; what is not there yet is that `eval_rep`'s derivations are `Clean` (it does not carry `EnvRep.Clean`
-  through `ev_both`'s constructions) and a `Core.cdot` that asks it of a module with a recursive operator.
+  depth. `EnvRep.raise_unread` (`Spec/Unread.lean`) does it for `\cdot` (`Core.cdotU`), for the names the operands
+  mention; `Core.enabled` does not ask it of a module with a recursive operator yet.
 - `[x \in S |-> e]` over a set kept unevaluated, which keeps its
   environment, but applied where it is written or under `DOMAIN`
   (`Core.appMap`, `SetE.domMap`, `e` mentioning no `$self`) (over `S1 \X ... \X Sn` of the fragment it is: `Core.fcnX`,
