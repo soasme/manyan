@@ -1,5 +1,13 @@
 Unreleased:
 
+2027-01-01 0.39.2:
+
+Manyan 0.39.2 makes tlasm -sync all or nothing: a failed sync leaves the lock, the manifest and tlasm_modules as they were, and the next one cleans up after a killed one. Install: https://manyan.julin.ai/install.sh
+
+Fixed:
+
+- `-sync` stages the lock and the manifest with the modules, and keeps what it replaces until every change is made, so a failed write leaves everything as it was (#1825, #1654). The next sync removes what a killed one left (#1664). `-sync -frozen` refuses a lock with no package where `tlasm.json` requires some (#1675).
+
 2027-01-01 0.39.1:
 
 Manyan 0.39.1 checks liveness with -workers 4 in about one worker's memory, and faster. tlasm -sync installs pinned backends, and -backend says more when it can't install. -continue, -simulate and -coverage report errors as TLC does. Install: https://manyan.julin.ai/install.sh
