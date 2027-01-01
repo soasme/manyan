@@ -909,7 +909,7 @@ def net(manyan, base):
         check((base / "home/backends" / checker).is_dir(), f"{checker} was not installed")
         print(f"{checker}: Ok 0, Bad 12, Dead 11", flush=True)
     # a project whose spec EXTENDS a module only tlasm_modules has, checked from its parent directory (#2075, #2076):
-    # each checker's own verdict, which is 12 for a violation but for the three that exit 1
+    # each checker's verdict, 12 for a violation (tlaplus-mc-standalone#99 wraps those that exit 1)
     project = base / "project"
     (project / "tlasm_modules").mkdir(parents=True)
     (project / "tlasm.json").write_text(json.dumps({"tlasm": 1}))
@@ -917,15 +917,14 @@ def net(manyan, base):
     for name in "Ok", "Bad":
         (project / (name + ".tla")).write_text((base / (name + ".tla")).read_text().replace("EXTENDS Naturals", "EXTENDS Naturals, Lib").replace("Inv == ", "Inv == Foo = 1 /\\ "))
         (project / (name + ".cfg")).write_text("INIT Init\nNEXT Next\nINVARIANT Inv\n")
-    for checker, bad in [("tlc", 12), ("tlc-rs", 12), ("apalache", 12), ("stla", 12), ("tlac", 12), ("tlc-static", 12), ("irontla", 12), ("tla-ts", 12),
-                         ("tlaplusplus", 1), ("tla-rs", 1), ("moon-tla", 1)]:
-        for name, want in ("Ok", 0), ("Bad", bad):
+    for checker in "tlc", "tlc-rs", "apalache", "stla", "tlac", "tlc-static", "irontla", "tla-ts", "tlaplusplus", "tla-rs", "moon-tla":
+        for name, want in ("Ok", 0), ("Bad", 12):
             p = subprocess.run([manyan, "-backend", checker, f"project/{name}"], cwd=base, env=env, capture_output=True, text=True, timeout=900)
             if re.search(rf"(has no {checker} \S+|no registry lists {checker}) for {TARGET}$", p.stderr, re.M):   # the release has no build for this system
                 break
             check(p.returncode == want, f"{checker} project/{name}: exit {p.returncode}, not {want}:\n{p.stdout[-2000:]}{p.stderr[-2000:]}")
         else:
-            print(f"{checker}: from the parent directory, Ok 0, Bad {bad}", flush=True)
+            print(f"{checker}: from the parent directory, Ok 0, Bad 12", flush=True)
             continue
         print(f"{checker}: no release for {TARGET}", flush=True)
 
