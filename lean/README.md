@@ -1346,7 +1346,8 @@ checks first (`model_assume_holds`, `assumeReport`), for each invariant,
 for deadlock and for each property: `proved`, `not proved`, or `proved
 where it holds` (a property of a specification with constraints); `proved
 as written` is of the module as written, `modSem`'s (below), not only of
-its flattening. A property's line ends `(tsem)` where the theorems say it
+its flattening. Where the module is not of the fragment and `manyan-sem model` answers `unknown`
+or `undefined`, the proof prints that answer alone: a theorem says a verdict is right, and there is none. A property's line ends `(tsem)` where the theorems say it
 of the property as `tden` reads it, the fairness as the model's formulas
 (`model_property_holds_tsem`, `_violated_tsem`), and `(tsem, spec)` where
 they say it of the specification as `tden` reads it too

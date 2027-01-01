@@ -426,6 +426,8 @@ MUTANTS = [
      '{ θ0 with fcns := fun x => θ0.fcns x || good.any fun (A, _) => A.1 == x }'),
     ("two functions that apply each other found where the first is named by the second, not the second by the first", 'Manyanlib/Ref/Spec/Decide.lean',
      '| some (_, f2) => f2 == B.1 && (fixLitOf? B.2.2).isSome', '| some (_, f2) => f2 == A.1 && (fixLitOf? B.2.2).isSome'),
+    ("a module not of the fragment whose model answer is unknown proved not", 'Manyanlib/Ref/Spec/Report.lean',
+     '| .error (.unknown why) => [s!"unknown: {why}"]\n', '| .error (.unknown _) => [s!"not proved: {fragmentWhy m cfg w (some md)} is not of the fragment"]\n'),
 ]
 
 def failing():

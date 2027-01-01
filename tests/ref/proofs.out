@@ -456,7 +456,7 @@ deadlock proved as written
 property Square proved as written (tsem, spec)
 property Bit proved as written (tsem, spec)
 DefWhy
-not proved: the definition Msg, of CHOOSE v : v \notin Nat is not of the fragment
+unknown: a quantifier or CHOOSE over all values
 PropName
 deadlock proved as written
 property Always proved as written (tsem, spec)
@@ -824,7 +824,7 @@ property Moves proved as written (tsem, spec)
 OpArgRecursive
 assumption 1 proved as written
 ActCdot
-not proved: Inc \cdot Inc in the next-state action is not of the fragment
+unknown: a state that leaves x with no value
 InstEnabledAtom
 deadlock proved
 property Both proved
@@ -1113,9 +1113,9 @@ MutualFib
 invariant Inv proved
 deadlock proved
 MutualFcnBad
-not proved: fact1, which mentions fact defined after it is not of the fragment
+unknown: an expression nested too deep
 MutualFcnFar
-not proved: fact1, which mentions fact defined after it is not of the fragment
+unknown: two values TLA⁺ leaves open, which may be one
 FragLetFcn
 assumption 1 proved as written
 invariant Applied proved as written
@@ -1211,11 +1211,11 @@ assumption 1 proved as written
 assumption 2 proved as written
 invariant Inv proved as written
 FibBadZero
-not proved: the definition f, of a part is not of the fragment
+unknown: a recursive function over Nat, not by recursion on n - j, 1 <= j <= c, below IF n < c: TLA⁺ gives it values only where some function satisfies its definition
 FibBadFar
-not proved: the definition f, of a part is not of the fragment
+unknown: a recursive function over Nat, not by recursion on n - j, 1 <= j <= c, below IF n < c: TLA⁺ gives it values only where some function satisfies its definition
 FibBadGuard
-not proved: the definition f, of a part is not of the fragment
+unknown: a recursive function over Nat, not by recursion on n - j, 1 <= j <= c, below IF n < c: TLA⁺ gives it values only where some function satisfies its definition
 RecursiveUnfixedNotVia
 unknown: RECURSIVE R, whose fixed point is not shown to exist
 RecursiveUnfixedGuarded
