@@ -29,6 +29,26 @@ include hw hv hE
 theorem soundBelow_all (h : M.Axioms) (hι : M.Fresh ι) (K : _root_.Nat) : SoundBelow M ι θ Δ w K :=
   fun j _ N' hj' {_ _} _ _ hs _ _ _ _ hr ce ev => ev_sound h hι hw hv hE hs hr hj' ce ev
 
+/-- `FcnRep.raise` with the soundness it reads, from `ev_sound`: a recursive function's `FcnRep` at a depth holds at every
+greater one, from the data `EnvRep.fcn` keeps. -/
+theorem FcnRep.raise_sound (h : M.Axioms) (hι : M.Fresh ι) {O R : List _root_.String} {S : Val} {x f : _root_.String} {b : Expr} {ρc : Env} {ρc' : Scope U}
+    {σc : St} {mc : Moment U} {L : Val} {F : U} (hx : x ∉ reserved) (hxR : x ∉ R) (hf : f ∉ reserved)
+    (hfc : θ.fcns f = false) (hfl : θ.flat = false) (cb : Core θ (f :: O) (f :: R) b) (hs : StRep M ι σc mc)
+    (hLe : L = .lazy (.fcn S x (.letIn f [] (.name "$self") b) ρc σc))
+    (hF : ∀ k a A r, Canon a → Rep M ι a A → (tie Oracle.exec w k).app L a = .ok r →
+      Rep M ι r (M.den ((x, .exp fun _ => A) :: ("$self", .exp fun _ => F) :: ρc') (.letIn f [] (.name "$self") b) mc) →
+      Rep M ι r (M.fapply F A))
+    {N K : _root_.Nat} (hNK : N ≤ K) (hN : FcnRep M ι w N L F) (hrK : EnvRep M ι θ Δ w K O R ρc ρc') :
+    FcnRep M ι w K L F :=
+  FcnRep.raise h (fun j N' hj' {_ _} σ m hs ρ ρ' e v hr ce ev => ev_sound h hι hw hv hE hs hr hj' ce ev)
+    hx hxR hf hfc hfl cb hs hLe hF hNK hN hrK
+
+/-- `EnvRep.raise` where no operator is recursive, beside recursive functions: an environment at a depth is one at every
+depth (`EnvRep.raiseFcn`, with `ev_sound`). -/
+theorem EnvRep.raise_sound (h : M.Axioms) (hι : M.Fresh ι) (hrec : ∀ x, θ.recs x = false) {N O R} {ρ : Env} {ρ' : Scope U}
+    (hr : EnvRep M ι θ Δ w N O R ρ ρ') (K : _root_.Nat) : EnvRep M ι θ Δ w K O R ρ ρ' :=
+  EnvRep.raiseFcn h hrec (fun j N' hj' {_ _} σ m hs ρ ρ' e v hr ce ev => ev_sound h hι hw hv hE hs hr hj' ce ev) hr K
+
 end Walk
 
 /-- Whether `d` is a function `[x \in Nat |-> e]` (or over `Int`) of a set expression `e`, whose argument is none of

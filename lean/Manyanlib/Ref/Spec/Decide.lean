@@ -287,7 +287,7 @@ def core? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
     (decide (o ∈ O) && !decide (o ∈ R) && !θ.sets o && kindsFit? θ O R o args && argsKind? θ O R o 0 args &&
       (args.attach.all fun ⟨a, _⟩ => opArgLike O a || setE? θ O R a) && lamsOk? θ O R o 0 args) ||
     match args with
-    | [a] => ((o == "'" || o == "UNCHANGED") && core? θ O R a) || (o == "ENABLED" && θ.flat && core? θ O R a) ||
+    | [a] => ((o == "'" || o == "UNCHANGED") && core? θ O R a) || (o == "ENABLED" && θ.enab && core? θ O R a) ||
         ((o == "Cardinality" || o == "IsFiniteSet" || o == "PrintT") && setE? θ O R a)
     | [a, b] => ((o == "\\in" || o == "\\notin") && core? θ O R a && setE? θ O R b) ||
         (o == "\\subseteq" && setE? θ O R a && setE? θ O R b) ||
@@ -2390,6 +2390,12 @@ def flatOf (defs reached : List (_root_.String × List _root_.String × Expr)) :
   defs.all (fun q => !recsOf defs q.1) &&
   reached.all fun q => (subs q.2.2).all fun | .bind .recfcn .. => false | _ => true
 
+/-- Whether they have an `ENABLED` or an `A \cdot B` and the module no recursive operator: `ENABLED` is then of the
+fragment (`Core.enabled`, `Kinds.enab`) beside recursive functions, which `EnvRep.raiseFcn` carries to the search's depth. -/
+def enabOf (defs reached : List (_root_.String × List _root_.String × Expr)) : Bool :=
+  (reached.any fun q => (subs q.2.2).any fun | .op "ENABLED" _ | .op "\\cdot" _ => true | _ => false) &&
+  defs.all (fun q => !recsOf defs q.1)
+
 /-- The kinds of a module's operators: those of a `LET` are of calls in its own definition alone
 (`kindsOfGen`, hiding what a `LET` of the definition calling it is called). -/
 def kindsOf (defs : List (_root_.String × List _root_.String × Expr)) : Kinds := kindsOfGen true defs
@@ -2843,7 +2849,7 @@ def kindsAt (m : Module) (cfg : Config) (defs : List (_root_.String × List _roo
   let reached := reachedDefs defs (cfg.init.toList ++ cfg.next.toList ++ cfg.spec.toList ++ cfg.invariants ++
       cfg.properties ++ cfg.constraints ++ cfg.actionConstraints ++ m.assumes.flatMap namesIn) ++
       m.assumes.map fun a => ("$assume", [], a)
-  { kindsOf reached with recursive := recsOf defs, flat := flatOf defs reached }
+  { kindsOf reached with recursive := recsOf defs, flat := flatOf defs reached, enab := enabOf defs reached }
 
 /-- The order, sets and opaque definitions the `model_` theorems above
 take, where the module (flattened, as `ref model` reads it) and the
