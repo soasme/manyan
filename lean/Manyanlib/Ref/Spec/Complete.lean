@@ -68,6 +68,7 @@ theorem EnvRep.self_val {ι : _root_.String → U} {Δ : Env} {w : World} {N O R
   | recNat hn _ _ _ ih => simp only [List.lookup, ne hn.hf] at e; exact ih e
   | fcnLit hf _ _ _ _ _ _ ih => simp only [List.lookup, ne hf] at e; exact ih e
   | hide hx _ _ ih => simp only [List.lookup, ne hx] at e; exact ih e
+  | hideVal hx _ _ ih => simp only [List.lookup, ne hx] at e; exact ih e
 
 /-- A name that stands for an operator is no name ref reserves. -/
 theorem EnvRep.op_free {ι : _root_.String → U} {Δ : Env} {w : World} {N O R} {ρ : Env}
@@ -136,7 +137,7 @@ theorem EnvRep.not_op {ι : _root_.String → U} {Δ : Env} {w : World} (hw : w.
   intro ho
   rw [lookup_eq, hw] at hl
   rcases hr.lookup (hr.ops o ho) with ⟨-, -, hn⟩ | ⟨_, _, h1, -⟩ | ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, _, h1, -⟩ |
-    ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, h1, -⟩ | ⟨_, _, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, h1 | ⟨_, h1⟩, -⟩ |
+    ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, h1, -⟩ | ⟨_, _, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, h1 | ⟨_, h1⟩ | ⟨_, h1⟩, -⟩ |
     ⟨_, _, _, _, _, _, _, h1, -⟩
   · exact hn ho
   all_goals rw [hl] at h1; cases h1
@@ -705,7 +706,7 @@ theorem den_var {N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ w N O
   cases ce with
   | name hy0 hy' _ _ =>
   rcases hr.lookup hy0 with ⟨-, h2, -⟩ | ⟨_, _, h1, -⟩ | ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, _, h1, -⟩ |
-    ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, h1, -⟩ | ⟨_, _, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, h1 | ⟨_, h1⟩, -⟩ |
+    ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, h1, -⟩ | ⟨_, _, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, h1 | ⟨_, h1⟩ | ⟨_, h1⟩, -⟩ |
     ⟨_, _, _, _, _, _, _, h1, -⟩
   · have hb : y ≠ "BOOLEAN" := fun e => hv "BOOLEAN" (by simp) (e ▸ hy)
     simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hy'
@@ -1970,6 +1971,7 @@ theorem EnvRep.blind {ι : _root_.String → U} {Δ : Env} {w₀ w : World} (hb 
   | recNat hn _ _ ih0 ih => exact .recNat hn ih0 ih
   | fcnLit hf hfc hR hl _ _ ih0 ih => exact .fcnLit hf hfc hR hl ih0 ih
   | hide hx hO _ ih => exact .hide hx hO ih
+  | hideVal hx hO _ ih => exact .hideVal hx hO ih
 
 /-- An expression of the fragment is no instance's marked action (`markEnabled`): `$in` is no operator of it, where the
 names bound are not the reserved ones. -/

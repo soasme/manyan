@@ -30,7 +30,7 @@ import Manyanlib.Ref.Behavior
 import Manyanlib.Ref.GenComplete
 import Manyanlib.Ref.Tableau
 import Manyanlib.Ref.Spec.Frame
-import Manyanlib.Ref.Spec.LazyRep
+import Manyanlib.Ref.Spec.LazyWalk
 import Manyanlib.Ref.Spec.LazyFcn
 import Manyanlib.Ref.Graph
 import Manyanlib.Ref.OpenCheck
@@ -329,16 +329,19 @@ namespace Manyanlib.Ref
 -- model (`Manyanlib/Ref/Spec/Decide.lean`).
 #assert_axioms Spec.Model.mkWorld_defs Spec.Model.model_assume_holds
 -- The same of an assumption of functions kept unevaluated (applied, `EXCEPT`ed, compared, as `[[i \in Nat |-> [j \in Nat |-> i + j]] EXCEPT ![1][2] = 0][1][3] = 4`), where `lazyE?` reads it
--- and not the fragment (`Manyanlib/Ref/Spec/LazyRep.lean`); with the soundness of `lazyE?` and the premise of `=` of a function kept
+-- and not the fragment (`Manyanlib/Ref/Spec/LazyWalk.lean`); with the soundness of `lazyE?` and the premise of `=` of a function kept
 -- unevaluated against one written out.
 -- The same of an invariant `lazyE?` reads: functions kept unevaluated, a recursive function over `Nat`
--- (`Manyanlib/Ref/Spec/LazyRep.lean`).
+-- (`Manyanlib/Ref/Spec/LazyWalk.lean`).
 #assert_axioms Spec.Model.model_invariant_lazy Spec.Model.invariant_holds_lazy Spec.Model.invariant_den_lazy Spec.Model.natRec_lrep
 #assert_axioms Spec.Model.model_assume_lazy Spec.Model.lazyE_sound Spec.Model.LRep.eq_fcn Spec.Model.LRep.eq_lazy_ground
 -- A set literal, and `UNION` of a set literal of such sets, each with an element whatever its elements are (functions kept
 -- unevaluated, sets kept unevaluated), against `{}`: ref writes the value out with an element, and every model has a member
 -- of it (`UNION {{[i \in Nat |-> i]}} # {}`).
 #assert_axioms Spec.Model.hasE_rep Spec.Model.eq_set_empty
+-- A record or a tuple a module defines, whose elements are functions kept unevaluated (`KRep`), applied and read through its name.
+#assert_axioms Spec.Model.KRep.canon Spec.Model.KRep.app Spec.Model.record_krep Spec.Model.tuple_krep Spec.Model.lazyE_keyed_rep
+#assert_axioms Spec.Model.defsKRep_of_check Spec.Model.defsLRep_lazyDefs Spec.Model.LRep.eq_any Spec.Model.KRep.eq Spec.Model.kOp_krep Spec.Model.KRep.update Spec.Model.keyedF_krep
 -- The same where the assumption calls an operator whose arguments are functions kept unevaluated (`At(Id, 3) = 3`, `At(f, k) == f[k]`):
 -- the operators `lazyOps` lists, each read at the depths its body reads (`opL?`), are `OpsLRep` by induction over the list,
 -- from the operator's meaning in the module's scope (`ModOk.lookup_op`).

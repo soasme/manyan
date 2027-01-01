@@ -1316,7 +1316,7 @@ or set ref keeps unevaluated (`tests/ref`):
   `Spec/LazyRep.lean` gives such a value a rep, `LRep M ι w K d v u` (a value written out,
   a set kept unevaluated, or a function kept unevaluated whose values are an `LRep` of depth
   `d - 1`), and its closure under `f[x]`, `DOMAIN`, `EXCEPT` (nested keys, a literal value)
-  and `=`. `lazyE?` reads an assumption of such values over `Nat` and `Int` (a function
+  and `=`. `Spec/LazyWalk.lean`'s `lazyE?` reads an assumption of such values over `Nat` and `Int` (a function
   literal whose body is a literal function of the fragment's, a name `DefsLRep` has, `f[a]`,
   `EXCEPT`, `/\`, `\/`, `=>`, `=` and `#` of what is written out, and `=`/`#` of a function literal and
   itself, which ref answers whatever the literal is), a recursive function over `Nat` (`fact[n \in Nat] == IF n = 0 ...`, or by strong recursion,
@@ -1344,24 +1344,31 @@ or set ref keeps unevaluated (`tests/ref`):
   prints `proved` with both theorems, as `invOk?` ones do. Proved now: `FragFcnLazy` OutsideApp, OutsideDom, OutsideExcept and
   OutsideCompared.
   `<<e1, ..., en>>[a]` and `[a1 |-> e1, ..., an |-> en].a` of elements that are functions kept unevaluated (`tupleAt?`,
-  `recordAt?`, `lazyE_tuple_rep`, `lazyE_record_rep`, `app_keyed_lrep`; `FragTupleApp` and `FragRecApp` Outside) are read, and so
+  `recordAt?`, `lazyE_tuple_rep`, `lazyE_record_rep`, `tuple_krep`, `record_krep`; `FragTupleApp` and `FragRecApp` Outside) are read, and so
   is `LET x == b IN body` of a `b` at depth `1` or `2` (`lazyE_rep` is stated over any environment; `EnvRep.hide` binds `x`,
   a name of `R`, without a claim of its value; `FragLetFcn` Nested). Open: a definition of the module of depth `2` (`F[n][1]`
   with `F == [i \in Nat |-> [j \in Nat |-> i + j]]`), and a `LET` operator with parameters; an `EXCEPT` value that mentions `@` in more than the value `@` itself, over a function kept unevaluated (the `@` is bound
   to a value that is no `Rep`); a function over a set other than `Nat` and `Int`; `\in` of a set kept unevaluated that is a
   definition's or `f[a]`'s (only `\in DOMAIN f`). `=` of a function kept unevaluated and a value written out, as a tuple
   (`FragPartLazy` OutsideApart), is read since `operand?` takes depth `2` too (`LRep.eq_any` does not care of the depth). The
-  same-expression `=` is read of a function literal, a tuple or a record (`fcnLit`: ref answers `e = e` of any expression written
-  alike, so `FragPart` OutsideMember, `<<[i \in Nat |-> i]>> = <<[i \in Nat |-> i]>>`, is proved), and `[x \in S |-> e][a]` of an `S` and
+  same-expression `=` is read of a function literal, a tuple, a record or a name (`selfEq`: ref answers `e = e` of any expression written
+  alike, so `FragPart` OutsideMember, `<<[i \in Nat |-> i]>> = <<[i \in Nat |-> i]>>`, is proved; `Same(f) == f = f` called on `Id`, `FcnLazyCall`); `[x \in S |-> e][a]` of an `S` and
   an `a` of the fragment and an `e` that `lazyB?` reads at depth `d` (`fcnAt?`, `lazyE_fcnat_rep`: ref writes the function out over
-  the set `S`, each value a function kept unevaluated or not; `FragMapApp` Outside, `[k \in 1 .. 3 |-> [i \in Nat |-> i]][n][2] = 2`).
+  the set `S`, each value a function kept unevaluated or not; `FragMapApp` Outside, `[k \in 1 .. 3 |-> [i \in Nat |-> i]][n][2] = 2`); `=` and `#` of two
+  expressions `lazyE?` reads at depth `1` or `2`, as in the body of `Same(f, g) == f = g`, and `~` of one it reads written out (`FcnLazyEq`), are read too; `FragPart` OutsideMember
+  (`<<[i \in Nat |-> i]>> = <<[i \in Nat |-> i]>>`) is read as two tuples (`KRep.eq`). A record or a tuple the module defines of such
+  elements (`R == [f |-> Id, g |-> Sq]`, `T == <<Id, Sq>>`; `lazyDefsK`, which `lazyE?` finds at `1000 + k` in `Ls` for elements of
+  depth `k`, `defsKRep_of_check`, `KRep`) is applied (`R.f[3]`, `T[2]`, `DOMAIN R.f`, `lazyE_keyed_rep`) and compared with a record
+  or a tuple (`kOp?`, `KRep.eq`), `FcnLazyRcd`; and `[R EXCEPT !.f = e]` of one, for a key and a value `e` of the fragment, which does not
+  mention `@` (`keyedF?`, `KRep.update`): ref binds `@` to the old element, a function kept unevaluated, which is no `Rep`, so `EnvRep.hideVal`
+  binds it, a name of `R`, without a claim of its value (`FcnLazyRcd` assumption 4).
   A set literal `{e1, ..., en}` of at least one element, whatever the elements are, and `UNION` of a set literal of such sets and `{}`, with one such set at least
   (`hasE?`), is read against `{}` by `=` and `#`: ref writes the value out with an element, and every model has a member of what it
   means (`hasE_rep`: `{e1, ...}` holds `den e1`, and `UNION` of such sets and `{}` holds a member of one of the sets), and ref finds a set with an
   element and `{}` apart (`eq_set_empty`) as every model does. That proves `FragUnion` Outside, `UNION {{[i \in Nat |-> i]}} # {}`, and
   `{} # UNION {{[i \in Nat |-> i]}}`, `(UNION {{[i \in Nat |-> i]}} = {}) = FALSE`, `UNION {{Nat, {n}}} # {}` and `UNION {{}, {[i \in Nat |-> i]}} # {}`. No `LRep` stands for
   such a set, so `=` of it and a set other than `{}` is not read (ref leaves `{F, G}` of two functions kept unevaluated `unknown` as it is).
-  The violated half
+  Open: a record that holds a record. The violated half
   of an invariant `invL?` (not `topF?`) reads has no twin: such a violation still prints `not proved: its violation ... is not covered`.
 - An operator passed to an operator that takes one, `LET F(Op(_)) == Op({{1},{2}}) IN F(SUBSET)`
   (E:59): `Kinds` is by name, so `Op` is a set for `F` and not for another caller.
