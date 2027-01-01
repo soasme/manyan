@@ -1025,7 +1025,8 @@ theorem EnvRep.raise_of {w N N' O R} (hz : Raisable M ι θ Δ w N N') {ρ : Env
   | op hx hps hp hpR hks hfo hsl hG cd _ _ ih0 ih => exact .op hx hps hp hpR hks hfo hsl (hz.op hG) cd ih0 ih
   | setExpr hx hR cd _ _ ih0 ih => exact .setExpr hx hR cd ih0 ih
   | self _ ih => exact .self ih
-  | fcn hf hfc hfl hL hc hF _ ih => exact .fcn hf hfc hfl hL hc (hz.fcn hfl hF) ih
+  | fcn hf hfc hfl hL hc hN hx hxR cb hs hLe hFix _ _ ihc ih =>
+    exact .fcn hf hfc hfl hL hc (hz.fcn hfl hN) hx hxR cb hs hLe hFix ihc ih
   | recNat hn _ _ ih0 ih => exact .recNat hn ih0 ih
   | fcnLit hf hfc hR hl _ _ ih0 ih => exact .fcnLit hf hfc hR hl ih0 ih
   | hide hx hO _ ih => exact .hide hx hO ih
@@ -3673,6 +3674,7 @@ theorem EnvRep.raiseFcn (hrec : ∀ x, θ.recs x = false)
   | recNat hn _ _ ih0 ih => exact .recNat hn ih0 ih
   | fcnLit hf hfc hR hl _ _ ih0 ih => exact .fcnLit hf hfc hR hl ih0 ih
   | hide hx hO _ ih => exact .hide hx hO ih
+  | hideVal hx hO _ ih => exact .hideVal hx hO ih
 
 omit hw hv in
 /-- A binder over a set with nothing kept unevaluated, of its body's values. -/
