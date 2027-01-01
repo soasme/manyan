@@ -15,6 +15,7 @@ import io
 import json
 import os
 import platform
+import re
 import shutil
 import signal
 import subprocess
@@ -920,8 +921,13 @@ def net(manyan, base):
                          ("tlaplusplus", 1), ("tla-rs", 1), ("moon-tla", 1)]:
         for name, want in ("Ok", 0), ("Bad", bad):
             p = subprocess.run([manyan, "-backend", checker, f"project/{name}"], cwd=base, env=env, capture_output=True, text=True, timeout=900)
+            if re.search(rf"(has no {checker} \S+|no registry lists {checker}) for {TARGET}$", p.stderr, re.M):   # the release has no build for this system
+                break
             check(p.returncode == want, f"{checker} project/{name}: exit {p.returncode}, not {want}:\n{p.stdout[-2000:]}{p.stderr[-2000:]}")
-        print(f"{checker}: from the parent directory, Ok 0, Bad {bad}", flush=True)
+        else:
+            print(f"{checker}: from the parent directory, Ok 0, Bad {bad}", flush=True)
+            continue
+        print(f"{checker}: no release for {TARGET}", flush=True)
 
 
 def removal_stopped(m):
