@@ -159,7 +159,10 @@ in TLA⁺ (a first step may stutter). A quantifier over all values that TLC refu
 `\E x : x \in S /\ P` and `\A x : x \in S => P`, is read as the bounded form or the value it
 is (`\E x \in {e} : P`, `TRUE`, `e`, `\E x \in S : P`; `Expr.onePoint`, with `e` not mentioning
 `x`, `P` reading `x` as a constant: `x'` is `x`), so the proofs of the bounded forms apply;
-`den_onePoint` says it means the same in every model (Specifying Systems §16.1).
+`den_onePoint` says it means the same in every model (Specifying Systems §16.1). So is
+`[f EXCEPT ![k] = @]`, of a function written as `[x \in S |-> e]`, a record or a tuple and a key `k` that is a number
+or a string: `f` (`Expr.exceptSelf`, `except_at_self`), whether or not `k` is in `f`'s domain, as `@` is read only
+where it is.
 `CHOOSE x : x \in S /\ P`, which has several values, and any other quantifier over all
 values stay `unknown`, but a `\E` or `\A` over all values of another form is a Boolean whatever
 it is, so a `\/` or `/\` that another side decides is proved (`Core.unread`: `\E y : y = y + 1 /\ P`

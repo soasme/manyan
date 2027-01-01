@@ -64,13 +64,28 @@ end Manyanlib.Ref.Spec.Model
 namespace Manyanlib.Ref
 
 /-- The operators the forms are read by, which a scope must not bind. -/
-def onePointOps : List String := ["=", "/\\", "=>", "\\in", "{}"]
+def onePointOps : List String := ["=", "/\\", "=>", "\\in", "{}", "<<>>"]
 
 /-- `den` reads an operator's argument by its shape where it is a name or
 a `LAMBDA`. -/
 def Expr.argLike : Expr → Bool
   | .name _ | .lambda .. => false
   | _ => true
+
+/-- A function `den` reads as one in every scope: `[x \in S |-> e]`, `[h |-> e, ...]` and `<<e1, ...>>`. -/
+def Expr.isFcnForm : Expr → Bool
+  | .bind .fcn .. | .record .. | .op "<<>>" _ => true
+  | _ => false
+
+/-- A key that is a number or a string, which `den` reads as a value in every scope. -/
+def Expr.isKey : Expr → Bool
+  | .int _ | .str _ => true
+  | _ => false
+
+/-- `[f EXCEPT ![k] = @]` of a function form `f` and a key `k` is `f`. -/
+def Expr.exceptSelf : Expr → Expr
+  | e@(.except f [([k], .name "@")]) => if f.isFcnForm && k.isKey then f else e
+  | e => e
 
 /-- The mark of a quantifier over all values. -/
 def Expr.isAny : Expr → Bool
@@ -187,8 +202,8 @@ def Expr.onePoint : Expr → Expr
   | .lambda ps body => .lambda ps body.onePoint
   | .record fs => .record (fs.attach.map fun ⟨fe, _⟩ => (fe.1, fe.2.onePoint))
   | .recordSet fs => .recordSet (fs.attach.map fun ⟨fe, _⟩ => (fe.1, fe.2.onePoint))
-  | .except f us => .except f.onePoint
-      (us.attach.map fun ⟨q, _⟩ => (q.1.attach.map fun ⟨k, _⟩ => k.onePoint, q.2.onePoint))
+  | .except f us => (Expr.except f.onePoint
+      (us.attach.map fun ⟨q, _⟩ => (q.1.attach.map fun ⟨k, _⟩ => k.onePoint, q.2.onePoint))).exceptSelf
   | .letIn x ps d body => (Expr.letIn x ps d.onePoint body.onePoint).onePointNode
   | .case arms other => .case (arms.attach.map fun ⟨a, _⟩ => (a.1.onePoint, a.2.onePoint))
       (match other with | some o => some o.onePoint | none => none)
@@ -223,9 +238,9 @@ theorem Expr.onePoint_recordSet (fs : List (String × Expr)) :
 
 theorem Expr.onePoint_except (f : Expr) (us : List (List Expr × Expr)) :
     (Expr.except f us).onePoint =
-      .except f.onePoint (us.map fun q => (q.1.map Expr.onePoint, q.2.onePoint)) := by
+      (Expr.except f.onePoint (us.map fun q => (q.1.map Expr.onePoint, q.2.onePoint))).exceptSelf := by
   rw [Expr.onePoint.eq_6]
-  refine congrArg (Expr.except _) ?_
+  refine congrArg Expr.exceptSelf (congrArg (Expr.except _) ?_)
   rw [← List.attach_map_val (l := us) (f := fun q : List Expr × Expr => (q.1.map Expr.onePoint, q.2.onePoint))]
   refine List.map_congr_left fun q _ => ?_
   rw [← List.attach_map_val (l := q.1.1) (f := Expr.onePoint)]
@@ -338,7 +353,7 @@ theorem OnePointFree.append {ρ : Scope U} (h : OnePointFree ρ) (l : Scope U) (
 theorem onePointFree_prelude : OnePointFree (M.preludeScope : Scope U) := fun o ho => by
   apply preludeScope_none
   simp [onePointOps, prelude] at ho ⊢
-  rcases ho with rfl | rfl | rfl | rfl | rfl <;> decide
+  rcases ho with rfl | rfl | rfl | rfl | rfl | rfl <;> decide
 
 theorem conj_assoc (A B C : U) : M.conj (M.conj A B) C = M.conj A (M.conj B C) :=
   bool_ext (conj_bool _ _) (conj_bool _ _) (by simp only [holds_conj, and_assoc])
@@ -824,6 +839,26 @@ theorem onePoint_str (s : _root_.String) : (Expr.str s).onePoint = .str s := by
 theorem onePoint_name (g : _root_.String) : (Expr.name g).onePoint = .name g := by
   rw [Expr.onePoint]; all_goals (intros; contradiction)
 
+theorem isFcnForm_ne {f : Expr} (h : f.isFcnForm = true) : f.argLike = true ∧ f ≠ .name "$any" := by
+  cases f <;> simp_all [Expr.isFcnForm, Expr.argLike]
+
+theorem exceptSelf_argLike {e : Expr} : e.exceptSelf.argLike = e.argLike := by
+  unfold Expr.exceptSelf
+  split
+  · next f k =>
+    split
+    · next hc => rw [(isFcnForm_ne (Bool.and_eq_true _ _ ▸ hc).1).1]; rfl
+    · rfl
+  · rfl
+
+theorem exceptSelf_ne_any {f : Expr} {us} : (Expr.except f us).exceptSelf ≠ .name "$any" := by
+  unfold Expr.exceptSelf
+  split
+  · split
+    · next hc => exact (isFcnForm_ne (Bool.and_eq_true _ _ ▸ hc).1).2
+    · simp
+  · simp
+
 theorem onePoint_argLike (e : Expr) : e.onePoint.argLike = e.argLike := by
   cases e with
   | bool b => rw [onePoint_bool]
@@ -834,7 +869,7 @@ theorem onePoint_argLike (e : Expr) : e.onePoint.argLike = e.argLike := by
   | lambda ps b => rw [Expr.onePoint_lambda]; rfl
   | record fs => rw [Expr.onePoint_record]; rfl
   | recordSet fs => rw [Expr.onePoint_recordSet]; rfl
-  | except f us => rw [Expr.onePoint_except]; rfl
+  | except f us => rw [Expr.onePoint_except]; exact exceptSelf_argLike
   | letIn x ps d b =>
     rw [Expr.onePoint_letIn]
     unfold Expr.onePointNode
@@ -878,7 +913,7 @@ theorem onePoint_ne_any {e : Expr} (h : e ≠ .name "$any") : e.onePoint ≠ .na
   | lambda ps b => rw [Expr.onePoint_lambda] at he; cases he
   | record fs => rw [Expr.onePoint_record] at he; cases he
   | recordSet fs => rw [Expr.onePoint_recordSet] at he; cases he
-  | except f us => rw [Expr.onePoint_except] at he; cases he
+  | except f us => rw [Expr.onePoint_except] at he; exact absurd he exceptSelf_ne_any
   | letIn x ps d b => rw [Expr.onePoint_letIn] at he; exact absurd he (onePointNode_ne_any _ (by nofun))
   | case arms o => rw [Expr.onePoint_case] at he; cases he
   | bind b x s body =>
@@ -909,6 +944,53 @@ theorem bindParams_names {ps : List _root_.String} {as : List (Arg U)} :
   unfold bindParams at hp
   obtain ⟨a, b⟩ := p
   exact (List.of_mem_zip hp).1
+
+/-- `[f EXCEPT ![k] = @]` of a function `f` is `f`, whether or not `k` is in its domain: at `k` it
+gives `f[k]`, which is `f`'s value there if there is one, and elsewhere `f`'s value. -/
+theorem except_at_self (h : M.Axioms) {F k : U} (hF : M.holds (M.isAFcn F)) : M.except F k (M.fapply F k) = F := by
+  have e := holds_eq.1 (show M.holds (M.eq F (M.Fcn (M.DOMAIN F) fun x => M.fapply F x)) from hF)
+  unfold except
+  refine Eq.trans ?_ e.symm
+  apply Fcn_congr h
+  intro x _
+  by_cases hx : M.holds (M.eq x k)
+  · rw [cond_pos hx, holds_eq.1 hx]
+  · exact cond_neg hx _ _
+
+/-- What `Expr.isFcnForm` reads is a function. -/
+theorem den_isAFcn (h : M.Axioms) {ρ : Scope U} (hρ : OnePointFree ρ) {f : Expr} (hf : f.isFcnForm = true)
+    (m : Moment U) : M.holds (M.isAFcn (M.den ρ f m)) := by
+  cases f with
+  | bind b x s body =>
+    cases b <;> simp [Expr.isFcnForm] at hf
+    rw [den]; exact h.fcnIsAFcn _ _
+  | record fs => rw [den]; exact h.fcnIsAFcn _ _
+  | op o args =>
+    have ho : o = "<<>>" := by
+      by_cases hne : o = "<<>>"
+      · exact hne
+      · simp [Expr.isFcnForm, hne] at hf
+    subst ho
+    rw [den, hρ "<<>>" (by simp [onePointOps])]
+    show M.holds (M.isAFcn (M.tuple _))
+    rw [tuple_eq h]; exact h.fcnIsAFcn _ _
+  | _ => simp [Expr.isFcnForm] at hf
+
+theorem den_exceptSelf (h : M.Axioms) {ρ : Scope U} (hρ : OnePointFree ρ) (e : Expr) :
+    M.den ρ e.exceptSelf = M.den ρ e := by
+  unfold Expr.exceptSelf
+  split
+  · next f k =>
+    split
+    · next hc =>
+      simp only [Bool.and_eq_true] at hc
+      funext m
+      rw [den, denUpdates_eq]
+      simp only [List.map_cons, List.map_nil, List.foldl_cons, List.foldl_nil, den, List.lookup, beq_self_eq_true,
+        ↓reduceIte]
+      exact (except_at_self h (den_isAFcn h hρ hc.1 m)).symm
+    · rfl
+  · rfl
 
 /-- What the forms are rewritten as, in any expression whose binders are not the operators
 they are read by, and any scope that binds none of them, means the same in every model. -/
@@ -983,7 +1065,7 @@ theorem den_onePoint (h : M.Axioms) : ∀ (e : Expr) {ρ : Scope U}, OnePointFre
     have hf : M.den ρ f.onePoint = M.den ρ f := by
       have : sizeOf f < sizeOf (Expr.except f us) := by simp; omega
       exact den_onePoint h f hρ fun y hy => hb y (by simp [Expr.binders, hy])
-    rw [Expr.onePoint_except, den, den, denUpdates_eq, denUpdates_eq, hf, List.map_map]
+    rw [Expr.onePoint_except, den_exceptSelf h hρ, den, den, denUpdates_eq, denUpdates_eq, hf, List.map_map]
     congr 1; funext m; congr 1
     refine List.map_congr_left fun q hq => ?_
     have h1 : sizeOf q.1 < sizeOf q := by cases q; simp; omega

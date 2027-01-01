@@ -325,6 +325,9 @@ FcnLazyLet
 FcnLazyLetBad
 FcnLazyUnder
 FcnLazyUnderBad
+ExceptSelf
+ExceptSelfKey
+ExceptSelfBad
 InstAssumeUndef
 InstAssumeUndefEmpty
 InstAssumeDef
