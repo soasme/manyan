@@ -9,7 +9,7 @@ name: lean
 
 on:
   push:
-    branches: [main, lean-fast]
+    branches: [main, lean-fast, ci-cache-test-base]
     paths: ["lean/**", "lakefile.toml", "lean-toolchain", "lake-manifest.json", "tests/ref/**", "tests/ref_spec.py", "tests/spec/**", "tests/fuzz.py", "tests/prove/**", "tests/ref_*.py", "tests/lean_snippets.py", "bench/tlapsbench/**", "Makefile", ".github/workflows/lean.yml"]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -27,7 +27,7 @@ concurrency:
 jobs:
   # A push to lean-fast only builds and saves .lake, for its pull requests to restore.
   lake-cache:
-    if: github.event_name == 'push' && github.ref_name == 'lean-fast'
+    if: github.event_name == 'push' && github.ref_name == 'ci-cache-test-base'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -52,12 +52,12 @@ jobs:
           key: ${{ steps.lake.outputs.prefix }}${{ github.sha }}
 
   sem:
-    if: (github.event_name != 'push' || github.ref_name != 'lean-fast') && (github.event_name != 'pull_request' || (!github.event.pull_request.draft && !startsWith(github.head_ref, 'fix-')))
+    if: (github.event_name != 'push' || github.ref_name != 'ci-cache-test-base') && (github.event_name != 'pull_request' || (!github.event.pull_request.draft && !startsWith(github.head_ref, 'fix-')))
     strategy:
       matrix:
         # A pull request into lean-fast runs on Linux alone (fast mode); lean-fast's own
         # pushes, main and its pull requests run on both.
-        os: ${{ fromJSON(github.event_name == 'pull_request' && github.base_ref == 'lean-fast' && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest"]') }}
+        os: ${{ fromJSON(github.event_name == 'pull_request' && github.base_ref == 'ci-cache-test-base' && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -101,3 +101,4 @@ jobs:
         with:
           name: manyan-sem-${{ matrix.os }}
           path: .lake/build/bin/manyan-sem
+# test only
