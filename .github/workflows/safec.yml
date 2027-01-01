@@ -20,7 +20,9 @@ concurrency:
 
 jobs:
   check:
-    runs-on: ubuntu-24.04
+    # A branch of this repository runs on the self-hosted `do` box, a fork on GitHub's:
+    # a short job, and a hosted slot each (bench/probe/ci-survey).
+    runs-on: ${{ github.event.pull_request.head.repo.full_name == github.repository && fromJSON('["self-hosted","do"]') || 'ubuntu-24.04' }}
     env:
       SAFEC: safe-c-v0.5.32   # a bump is its own pull request
       SHA256: 84099e5d9c83bf6b674fc1f85389134b9a2193083616210cdbd33601dd8b69d7
