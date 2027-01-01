@@ -12,31 +12,47 @@
 # `premise.lean`) or an `example` on a line that names it. Those guards are
 # written by `guards.py` from the theorems' premises, between the file's
 # `-- premises` and `-- end premises`; other lines are by hand.
-# Each module is checked by a process of its own, JOBS at a time (default: one per core), each
-# Lean process capped at LEAN_MB megabytes (default 3500: the 16 GB of CI's runner over its 4 cores;
-# ChunkBig peaks at 5.1 GB and has 6000).
+# Each module is checked by a process of its own, JOBS at a time, each Lean process capped at
+# LEAN_MB megabytes (default 3500: the 16 GB of CI's runner over its 4 cores). A module whose
+# Lean needs more has a `\* lean-mb: N` line (ChunkBig peaks at 5.1 GB).
+# JOBS defaults to the fewer of the cores (getconf _NPROCESSORS_ONLN) and the physical memory in
+# MB (MemTotal of /proc/meminfo, `sysctl -n hw.memsize` on macOS) over 4000, and to 1 at least;
+# an explicit JOBS is used as it is.
 # What each module prints comes out in the order of the modules, then the peak memory of each
 # Lean process, so that the cap is measured. PROVE_SHARD=I/N checks every Nth module from the Ith
 # (I from 0 to N-1), a job of CI's matrix.
 # Usage, from the repository root: tests/prove/check.sh SEM
-mem=${LEAN_MB:-3500}
+LEAN_MB=${LEAN_MB:-3500}
 if [ "$1" != one ]; then
+  shard=${PROVE_SHARD:-0/1}
+  case $shard in */*) i=${shard%%/*}; n=${shard#*/};; *) i=x; n=x;; esac
+  for v in "$i" "$n"; do case $v in ''|*[!0-9]*) n=0;; esac; done
+  [ "$n" -gt 0 ] && [ "$i" -lt "$n" ] ||
+    { echo "PROVE_SHARD=$shard: want I/N, integers with N > 0 and I from 0 to N-1, so that N shards cover every module" >&2; exit 1; }
+  if [ -z "$JOBS" ]; then
+    JOBS=$(getconf _NPROCESSORS_ONLN)
+    if [ -r /proc/meminfo ]; then mb=$(awk '/^MemTotal:/ { print int($2 / 1024) }' /proc/meminfo)
+    else mb=$(($(sysctl -n hw.memsize) / 1048576)); fi
+    [ $((mb / 4000)) -lt "$JOBS" ] && JOBS=$((mb / 4000))
+    [ "$JOBS" -ge 1 ] || JOBS=1
+  fi
+  echo "JOBS=$JOBS"
   tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-  ls tests/prove/*.tla | awk -v s="${PROVE_SHARD:-0/1}" 'BEGIN { split(s, a, "/") } (NR - 1) % a[2] == a[1]' > "$tmp/modules"
-  xargs -P "${JOBS:-$(nproc)}" -n1 sh "$0" one "$1" "$tmp" < "$tmp/modules"
+  ls tests/prove/*.tla | awk -v i="$i" -v n="$n" '(NR - 1) % n == i' > "$tmp/modules"
+  xargs -P "$JOBS" -n1 sh "$0" one "$1" "$tmp" < "$tmp/modules"
   fail=0
   for t in $(cat "$tmp/modules"); do
     m=$(basename "$t" .tla)
     cat "$tmp/$m.out" && [ ! -e "$tmp/$m.fail" ] || fail=1
   done
-  for f in "$tmp"/*.rss; do echo "peak RSS $(basename "$f" .rss): $(cat "$f") MB"; done
+  for f in "$tmp"/*.rss; do [ -e "$f" ] && echo "peak RSS $(basename "$f" .rss): $(cat "$f") MB"; done
   exit $fail
 fi
 SEM=$2; tmp=$3; t=$4; fail=0; m=$(basename "$t" .tla)
-[ "$m" = ChunkBig ] && mem=6000
 exec > "$tmp/$m.out" 2>&1
 trap '[ $fail = 0 ] || touch "$tmp/$m.fail"' EXIT
 l=tests/prove/$m.lean
+mem=$(sed -n 's/^\\\* lean-mb: *//p' "$t"); mem=${mem:-$LEAN_MB}
 why=$(sed -n 's/^\\\* rejects: *//p' "$t")
 if [ -n "$why" ]; then
   err=$("$SEM" prove "$t" 2>&1 >/dev/null) && { echo "$m: exit 0"; fail=1; }
