@@ -70,7 +70,7 @@ TLAPS = $(OBJDIR)/tlaps-1.6.0-pre/tlapm/bin/tlapm
 APALACHE_RUN = env $(if $(findstring /,$(JAVA)),JAVA_HOME=$(abspath $(dir $(JAVA))..)) JVM_ARGS=-Xmx2g $(abspath $(APALACHE))
 APALACHE_JAVA = $(JAVA) -cp $(abspath $(dir $(APALACHE))../lib/apalache.jar)
 
-.PHONY: all lib test test-pyspec test-pyspec-ports pyspec-venv test-ir fuzz-ir test-spec test-jit test-worker-death test-limits test-again test-claims test-recover test-mcp test-spec-oracle bless test-symbolic test-symbolic-oracle bless-symbolic test-typecheck test-typecheck-oracle bless-typecheck test-lint test-lint-oracle bless-lint test-fmt test-fmt-oracle bless-fmt test-tla test-tla-slow tla-tools wasm test-javascript test-rust site sanitize sanitize-linux fuzz fuzz-fmt fuzz-fmt-oracle fuzz-lint fuzz-lint-oracle fuzz-typecheck fuzz-sym fuzz-workers fuzz-oracle fuzz-sim fuzz-check fuzz-live fuzz-ltl fuzz-brute fuzz-while fuzz-minimize fuzz-prove test-sem proofs-sem check-kernel mutants-sem mutants-spec fuzz-sem fuzz-grid fuzz-model fuzz-joints fuzz-model-simulate fuzz-model-symbolic fuzz-modules fuzz-layout fuzz-notation fuzz-config fuzz-traces fuzz-itf bench full-bench full-bench-symbolic etcd-bench install clean lint lint-fix fuzz-types fuzz-lets test-vacuity test-tlasm test-tlasm-net test-backends test-backends-net test-proc
+.PHONY: all lib test test-pyspec test-pyspec-ports pyspec-venv test-ir fuzz-ir test-spec test-jit test-worker-death test-limits test-again test-claims test-recover test-mcp test-spec-oracle bless test-symbolic test-symbolic-oracle bless-symbolic test-typecheck test-typecheck-oracle bless-typecheck test-lint test-lint-oracle bless-lint test-fmt test-fmt-oracle bless-fmt test-tla test-tla-slow tla-tools wasm test-javascript test-rust site sanitize sanitize-linux fuzz fuzz-fmt fuzz-fmt-oracle fuzz-lint fuzz-lint-oracle fuzz-typecheck fuzz-sym fuzz-workers fuzz-oracle fuzz-sim fuzz-check fuzz-live fuzz-ltl fuzz-brute fuzz-while fuzz-minimize fuzz-prove test-sem sem-ref sem-print sem-sany sem-spec sem-model-spec sem-values sem-prove proofs-sem check-kernel mutants-sem mutants-spec fuzz-sem fuzz-grid fuzz-model fuzz-joints fuzz-model-simulate fuzz-model-symbolic fuzz-modules fuzz-layout fuzz-notation fuzz-config fuzz-traces fuzz-itf bench full-bench full-bench-symbolic etcd-bench install clean lint lint-fix fuzz-types fuzz-lets test-vacuity test-tlasm test-tlasm-net test-backends test-backends-net test-proc
 
 all: manyan
 
@@ -455,7 +455,11 @@ check-kernel:
 	lake env leanchecker Manyanlib
 	lake env leanchecker Manyanlib.Ref.Audit
 
+# The checks below do not depend on each other: they run together, each one's output in a piece.
 test-sem: $(SEM) proofs-sem check-kernel
+	@$(MAKE) --no-print-directory -j --output-sync=target sem-ref sem-print sem-sany sem-spec sem-model-spec sem-values sem-prove
+
+sem-ref:
 	@cd tests/ref && fail=0; while read -r m t u; do \
 	  ../../$(SEM) trace $$m.tla $$m.cfg $$t $$u | diff -u $$m.$$t$$u.out - || fail=1; \
 	done < cases; while read -r m u; do \
@@ -473,11 +477,23 @@ test-sem: $(SEM) proofs-sem check-kernel
 	../../$(SEM) proof -values < exprs | diff -u exprs.proofs.out - || fail=1; \
 	cut -f1 exprs | ../../$(SEM) print > /dev/null || fail=1; \
 	../../$(SEM) print < prints | diff -u prints.out - || fail=1; exit $$fail
+
+sem-print:
 	$(SEM) print $$(git ls-files '*.tla' ':!tests/lint')
+
+sem-sany:
 	python3 tests/ref_sany.py $(SEM)
+
+sem-spec:
 	python3 tests/ref_spec.py $(SEM)
+
+sem-model-spec:
 	python3 tests/ref_model_spec.py $(SEM)
+
+sem-values:
 	python3 tests/ref_values_spec.py $(SEM)
+
+sem-prove:
 	tests/prove/check.sh $(SEM)
 
 # manyan-sem with a plausible bug in each mutant: tests/ref must catch each.
