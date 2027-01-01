@@ -1,0 +1,26 @@
+ff6fe180 Merge #2098
+f3157941 Merge #2087
+ae8cb10e Merge #2071 (keep both sides of tests/ref/proofs.out, models, ref_mutants.py)
+5c1135bf Merge #2082 (keep both sides of tests/ref/proofs.out, models, ref_mutants.py)
+c83b1e42 Merge #2091
+1630090c Merge #2069
+a208ace5 Merge #2051
+e82996c5 Merge lean-fast into sem-setexcept
+4440e1d4 Merge lean-fast into sem-inst-enabled-quant
+0239a403 Merge origin/lean-fast into sem-rec-unfold
+13cbc5f3 Merge origin/lean-fast into sem-mutualfcn
+5e2fff7f Merge lean-fast into sem-setexcept
+f7d772c5 Merge origin/lean-fast into sem-setexcept
+8d7efa43 Merge origin/lean-fast into sem-fragunion-r2
+51218081 Merge lean-fast into sem-setexcept
+311114f7 Merge remote-tracking branch 'origin/lean-fast' into sem-mutualfcn
+bf3ec6dd Merge origin/sem-fcnlazy-in into sem-fragunion-r2
+642b950d Merge origin/lean-fast into sem-fcnlazy-in
+0d832417 Merge origin/lean-fast into sem-rec-unfold
+090f0a96 Merge origin/lean-fast into sem-fragunion-r2
+63f427d6 Merge origin/lean-fast into sem-setexcept
+e1b7c6a6 Merge branch 'lean-fast' into sem-fcnarg
+737b800d Merge lean-fast into sem-inst-enabled
+e820d0ed Merge lean-fast into sem-fcnarg
+a9f28640 Merge remote-tracking branch 'origin/lean-fast' into sem-setexcept
+ff6fe180c90eea70d602c7b014162ef63ba2d591

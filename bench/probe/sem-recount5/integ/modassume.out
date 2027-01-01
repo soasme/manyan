@@ -1,0 +1,16 @@
+F(Nat) | assumptions hold | assumption 1 proved as written
+F(Int) | assumptions hold | assumption 1 proved as written
+F(Nat) /\ TRUE | assumptions hold | assumption 1 proved as written
+F(Nat \cup {1}) | assumptions hold | assumption 1 proved as written
+F({x \in Nat : x > 2}) | assumptions hold | assumption 1 proved as written
+LET G(S) == 3 \in S IN G(Nat) | assumptions hold | assumption 1 proved as written
+G(Nat) | assumptions hold | assumption 1 proved as written
+LET N == Nat IN F(N) | assumptions hold | assumption 1 proved as written
+At([i \in Nat |-> i], 3) = 3 | assumptions hold | assumption 1 proved
+At(Id, 3) = 3 | assumptions hold | assumption 1 proved
+Q | assumptions hold | assumption 1 not proved: [j \in Nat |-> i + j] is not of the fragment
+Ap(g, 3) = 8 | assumptions hold | assumption 1 proved as written
+Q | assumptions hold | assumption 1 proved as written
+fib = fib | assumptions hold | assumption 1 proved
+fact1[3] = 6 | assumptions hold | assumption 1 proved
+3 \in R(0) | unknown: RECURSIVE R, whose fixed point is not shown to exist | unknown: RECURSIVE R, whose fixed point is not shown to exist

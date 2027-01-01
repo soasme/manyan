@@ -1,0 +1,15 @@
+states 2
+init 1
+depth 2
+property Q1 unknown: -+-> of other than state predicates, []P and [][A]_v
+property Q2 unknown: -+-> of other than state predicates, []P and [][A]_v
+property Q3 unknown: -+-> of other than state predicates, []P and [][A]_v
+property Q4 holds
+property Q5 violated
+property Q6 unknown: -+-> of other than state predicates, []P and [][A]_v
+property Q7 unknown: -+-> of other than state predicates, []P and [][A]_v
+property Q8 holds
+property Q9 unknown: -+-> of other than state predicates, []P and [][A]_v
+property Q10 holds
+property Q11 holds
+property Q12 unknown: -+-> of other than state predicates, []P and [][A]_v

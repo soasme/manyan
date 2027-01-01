@@ -1,0 +1,27 @@
+2080 skipped: lean conflicts Complete Correct Decide Fragment LazyRep + exprs.proofs.out
+2078 skipped: tests/ref/exprs
+tests/ref/exprs.out
+tests/ref/exprs.proofs.out
+2093 skipped: lean/Manyanlib/Ref/Spec/Decide.lean
+lean/Manyanlib/Ref/Spec/Report.lean
+2081 skipped: lean/Manyanlib/Ref/Audit.lean
+lean/Manyanlib/Ref/Spec/LazyRep.lean
+lean/README.md
+2074 skipped: lean/Manyanlib/Ref/Audit.lean
+lean/Manyanlib/Ref/Spec/Complete.lean
+lean/Manyanlib/Ref/Spec/Decide.lean
+lean/Manyanlib/Ref/Spec/Verdict.lean
+lean/README.md
+2088 skipped: lean/Main.lean
+lean/Manyanlib/Ref/Spec/Complete.lean
+lean/Manyanlib/Ref/Spec/Decide.lean
+lean/Manyanlib/Ref/Spec/Fragment.lean
+lean/Manyanlib/Ref/Spec/LazyFcn.lean
+lean/Manyanlib/Ref/Spec/LazyRep.lean
+lean/Manyanlib/Ref/Spec/OpenRun.lean
+2092 skipped: lean/Manyanlib/Ref/Spec/Complete.lean
+lean/Manyanlib/Ref/Spec/Correct.lean
+lean/Manyanlib/Ref/Spec/Decide.lean
+lean/Manyanlib/Ref/Spec/Fragment.lean
+lean/Manyanlib/Ref/Spec/LazyRep.lean
+lean/Manyanlib/Ref/Spec/Module.lean

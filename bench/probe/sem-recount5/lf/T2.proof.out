@@ -1,0 +1,22 @@
+property Q1 proved (tsem, spec)
+property Q2 proved (tsem, spec)
+property Q3 proved (tsem, spec)
+property Q4 proved
+property Q5 proved
+property Q6 proved (tsem, spec)
+property Q7 proved (tsem, spec)
+property Q8 not proved: manyan-sem model says unknown: a temporal formula where a value is needed
+property Q9 proved (tsem, spec)
+property Q10 proved (tsem, spec)
+property Q11 proved (tsem, spec)
+property Q12 proved
+property Q13 proved (tsem, spec)
+property Q14 proved (tsem, spec)
+property Q15 proved (tsem, spec)
+property Q16 proved (tsem, spec)
+property Q17 proved (tsem, spec)
+property Q18 proved (tsem, spec)
+property Q19 proved
+property Q20 proved (tsem, spec)
+property Q21 proved (tsem, spec)
+property Q22 proved (tsem, spec)

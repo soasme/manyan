@@ -1,0 +1,12 @@
+states 6
+init 1
+depth 4
+property Pr1 holds
+property Pr2 violated
+property Pr3 holds
+property Pr4 holds
+property Pr5 holds
+property Pr6 holds
+property Pr7 holds
+property Pr8 violated
+property Pr9 holds

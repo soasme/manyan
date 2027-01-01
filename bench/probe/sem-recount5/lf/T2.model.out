@@ -1,0 +1,25 @@
+states 6
+init 1
+depth 4
+property Q1 holds
+property Q2 holds
+property Q3 holds
+property Q4 holds
+property Q5 holds
+property Q6 holds
+property Q7 holds
+property Q8 unknown: a temporal formula where a value is needed
+property Q9 holds
+property Q10 holds
+property Q11 holds
+property Q12 holds
+property Q13 holds
+property Q14 holds
+property Q15 violated
+property Q16 holds
+property Q17 holds
+property Q18 holds
+property Q19 holds
+property Q20 holds
+property Q21 holds
+property Q22 holds

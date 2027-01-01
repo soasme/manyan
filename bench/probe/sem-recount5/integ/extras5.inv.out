@@ -1,0 +1,11 @@
+1 | [[a |-> SUBSET {n}] EXCEPT !.a = @].a = SUBSET {n} | model: holds | invariant I not proved: [a |-> SUBSET {n}] is not of the fragment
+2 | [[x \in {1,2} |-> SUBSET {x}] EXCEPT ![1] = @][1] = SUBSET {1} | model: holds | invariant I not proved: [x \in {1, 2} |-> SUBSET {x}] is not of the fragment
+3 | [[x \in {1,2} |-> {x} \X {1}] EXCEPT ![1] = @][1] = {<<1, 1>>} | model: holds | invariant I not proved: [x \in {1, 2} |-> {x} \X {1}] is not of the fragment
+4 | [[a |-> [{1} -> {n}]] EXCEPT !.a = @].a = [{1} -> {n}] | model: holds | invariant I not proved: [a |-> [{1} -> {n}]] is not of the fragment
+5 | [[a |-> [b : {n}]] EXCEPT !.a = @].a = [b : {n}] | model: holds | invariant I not proved: [a |-> [b : {n}]] is not of the fragment
+6 | [<<{n} \X {2}>> EXCEPT ![1] = @][1] = {<<n, 2>>} | model: holds | invariant I not proved: <<{n} \X {2}>> is not of the fragment
+7 | [<<{n} \X {2}>> EXCEPT ![1] = {x \in {1, 2} : x > 1}][1] = {2} | model: holds | invariant I not proved: <<{n} \X {2}>> is not of the fragment
+8 | [<<[i \in Nat |-> i]>> EXCEPT ![1] = @][1][n] = n | model: holds | invariant I not proved: [i \in Nat |-> i] is not of the fragment
+9 | [[a |-> [i \in Nat |-> i]] EXCEPT !.a = @].a[n] = n | model: holds | invariant I not proved: [i \in Nat |-> i] is not of the fragment
+10 | LET Same(f) == f = f IN Same([i \in Nat |-> i]) | model: holds | invariant I not proved: [i \in Nat |-> i] is not of the fragment
+11 | LET Same(f, g) == f = g IN ~Same([i \in Nat |-> i], [i \in 1..3 |-> i]) | model: holds | invariant I not proved: [i \in Nat |-> i] is not of the fragment

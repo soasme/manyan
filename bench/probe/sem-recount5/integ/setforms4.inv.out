@@ -1,0 +1,18 @@
+1 | LET F(a) == a + 1 IN F(n) = n + 1 | model: holds | invariant I proved as written
+2 | LET F(a) == {a} IN F(n) = {n} | model: holds | invariant I proved as written
+3 | LET F(a) == {a, 2} IN F(n) = {n, 2} | model: holds | invariant I proved as written
+4 | LET F(S) == Cardinality(S) IN F({n}) = 1 | model: holds | invariant I proved as written
+5 | LET F(S) == 1 IN F({n}) = 1 | model: holds | invariant I proved as written
+6 | LET F(S) == 1 IN F({1}) = 1 | model: holds | invariant I proved as written
+7 | LET F(S) == S IN F({1}) = {1} | model: holds | invariant I proved as written
+8 | LET F(S) == S IN F({n}) = {n} | model: holds | invariant I proved as written
+9 | LET F(S) == S IN F({n, 2}) = {n, 2} | model: holds | invariant I proved as written
+10 | LET F(S) == S IN F(<<n>>) = <<n>> | model: holds | invariant I proved as written
+11 | LET F(S) == S IN F([a |-> n]) = [a |-> n] | model: holds | invariant I proved as written
+12 | LET F(S) == S IN F([a |-> n]).a = n | model: holds | invariant I proved as written
+13 | LET F(S) == S IN F({<<n, 2>>}) = {<<n, 2>>} | model: holds | invariant I proved as written
+14 | LET F(S) == S IN F(n) = n | model: holds | invariant I proved as written
+15 | LET F(S) == S IN F({1} \X {n}) = {<<1, n>>} | model: holds | invariant I proved as written
+16 | LET F(S) == S IN F({x \in {1,2} : x = n}) = {n} | model: invariant I 3 | invariant I proved as written
+17 | LET G(a) == a IN LET F(S) == G(S) IN F({n}) = {n} | model: holds | invariant I proved as written
+18 | LET F(S, k) == S \cup {k} IN F({1}, n) = {1, n} | model: holds | invariant I proved as written

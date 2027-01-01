@@ -1,0 +1,27 @@
+states 2
+init 1
+depth 2
+property P1 violated
+property P2 violated
+property P3 violated
+property P4 violated
+property P5 violated
+property P6 holds
+property P7 violated
+property P8 violated
+property P9 violated
+property P10 holds
+property P11 violated
+property P12 violated
+property P13 violated
+property P14 violated
+property P15 holds
+property P16 violated
+property P17 violated
+property P18 violated
+property P19 violated
+property P20 violated
+property P21 violated
+property P22 holds
+property P23 violated
+property P24 holds

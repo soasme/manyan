@@ -1,0 +1,16 @@
+1 | LET Id(S) == S IN Id(Nat) | model: unknown: an outcome that rests on what TLA⁺ leaves open (a Boolean operand tha | invariant I not proved: manyan-sem model says unknown: an outcome that rests on what TLA⁺ leaves open (a Boo
+2 | LET Id(S) == S IN 3 \in Id(Nat) | model: holds | invariant I proved as written
+3 | LET Id(S) == S IN Id(Nat) = Nat | model: unknown: the equality of a set not enumerated | invariant I not proved: manyan-sem model says unknown: the equality of a set not enumerated
+4 | LET N == Nat IN 3 \in N | model: holds | invariant I proved as written
+5 | LET N == Nat IN N | model: unknown: an outcome that rests on what TLA⁺ leaves open (a Boolean operand tha | invariant I not proved: manyan-sem model says unknown: an outcome that rests on what TLA⁺ leaves open (a Boo
+6 | LET Id(S) == S IN Id(Int) | model: unknown: an outcome that rests on what TLA⁺ leaves open (a Boolean operand tha | invariant I not proved: manyan-sem model says unknown: an outcome that rests on what TLA⁺ leaves open (a Boo
+7 | LET Id(S) == S IN 3 \in Id(Int) | model: holds | invariant I proved as written
+8 | LET Id(S) == S IN <<Id(Nat)>> | model: unknown: an outcome that rests on what TLA⁺ leaves open (a Boolean operand tha | invariant I not proved: manyan-sem model says unknown: an outcome that rests on what TLA⁺ leaves open (a Boo
+9 | LET F(S) == 3 \in S IN F(Nat) | model: holds | invariant I proved as written
+10 | LET F(S) == 3 \in S IN F(Nat \ {5}) | model: holds | invariant I proved as written
+11 | LET Id(S) == S IN 3 \in Id(Nat \ {5}) | model: holds | invariant I proved as written
+12 | Nat | model: unknown: an outcome that rests on what TLA⁺ leaves open (a Boolean operand tha | invariant I not proved: manyan-sem model says unknown: an outcome that rests on what TLA⁺ leaves open (a Boo
+13 | <<Nat>> | model: unknown: an outcome that rests on what TLA⁺ leaves open (a Boolean operand tha | invariant I not proved: manyan-sem model says unknown: an outcome that rests on what TLA⁺ leaves open (a Boo
+14 | 3 \in (Nat \cup {-1}) | model: holds | invariant I proved as written
+15 | LET f == [x \in Nat |-> x] IN DOMAIN f | model: unknown: an outcome that rests on what TLA⁺ leaves open (a Boolean operand tha | invariant I not proved: manyan-sem model says unknown: an outcome that rests on what TLA⁺ leaves open (a Boo
+16 | LET Id(S) == S IN DOMAIN [x \in Id(Nat) |-> x] | model: unknown: an outcome that rests on what TLA⁺ leaves open (a Boolean operand tha | invariant I not proved: manyan-sem model says unknown: an outcome that rests on what TLA⁺ leaves open (a Boo

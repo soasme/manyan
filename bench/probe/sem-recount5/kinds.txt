@@ -1,0 +1,5 @@
+(LET F(a) == a IN F(n) = 1) /\ (LET F(S) == S IN F({1}) = {1})
+(LET F(a) == a + 1 IN F(n) = 2) /\ (LET F(S) == 1 IN F({1} \X {2}) = 1)
+(LET F(a) == a IN n = 1) /\ (LET F(S) == 1 IN F(Nat) = 1)
+(LET F(a) == a IN n = 1) /\ (LET F(S) == 3 \in S IN F(Nat))
+(LET F(a) == a IN n = 1) /\ (LET F(S) == 3 \in S IN F({3}))

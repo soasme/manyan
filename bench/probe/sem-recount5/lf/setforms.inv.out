@@ -1,0 +1,75 @@
+1 | ({n} \cup {2}) = {n, 2} | model: holds | invariant I proved as written
+2 | <<{n} \cup {2}>> = <<{n, 2}>> | model: holds | invariant I proved as written
+3 | [a |-> {n} \cap {1,2}] = [a |-> {1} \cap {n}] | model: invariant I 2 | invariant I proved as written
+4 | {n} \cup {2} \subseteq {1,2,3} | model: holds | invariant I proved as written
+5 | {x \in SUBSET {n, 2} : n \in x} = {{n}, {n, 2}} | model: holds | invariant I proved as written
+6 | Cardinality({x \in SUBSET {1, 2, 3} : n \in x}) = 4 | model: holds | invariant I proved as written
+7 | {x \in {1,2,3} \X {4} : x[1] > n} # {} | model: invariant I 3 | invariant I proved as written
+8 | <<{x \in SUBSET {n} : x # {}}>>[1] = {{n}} | model: holds | invariant I proved as written
+9 | {y \in [{1,2} -> {n}] : TRUE} = {<<n, n>>} | model: holds | invariant I proved as written
+10 | {y \in [a : {n}, b : {2}] : y.a = n} = {[a |-> n, b |-> 2]} | model: holds | invariant I proved as written
+11 | UNION SUBSET {n, 2} = {n, 2} | model: holds | invariant I proved as written
+12 | UNION {SUBSET {n}, {{2}}} = {{}, {n}, {2}} | model: holds | invariant I proved as written
+13 | <<UNION SUBSET {n}>>[1] = {n} | model: holds | invariant I proved as written
+14 | SUBSET {n} = {{}, {n}} | model: holds | invariant I proved as written
+15 | SUBSET ({n} \cup {2}) = SUBSET {n, 2} | model: holds | invariant I proved as written
+16 | <<SUBSET {n}, SUBSET {2}>> = <<{{}, {n}}, {{}, {2}}>> | model: holds | invariant I proved as written
+17 | [a |-> SUBSET {n}].a = {{}, {n}} | model: holds | invariant I proved as written
+18 | [[a |-> SUBSET {n}] EXCEPT !.a = {}].a = {} | model: holds | invariant I not proved: [a |-> SUBSET {n}] is not of the fragment
+19 | {SUBSET {n}} = {{{}, {n}}} | model: holds | invariant I proved as written
+20 | (SUBSET {n}) \cup {{2}} = {{}, {n}, {2}} | model: holds | invariant I proved as written
+21 | (SUBSET {n, 2}) \ {{}} # {} | model: holds | invariant I proved as written
+22 | Cardinality(SUBSET {n, 2}) = 4 | model: invariant I 2 | invariant I proved as written
+23 | {s \in SUBSET {1,2,3} : Cardinality(s) = n} # {} | model: holds | invariant I proved as written
+24 | {<<s, t>> \in SUBSET {1} \X SUBSET {2} : s = {} } # {} | model: unknown: a value with a part TLA⁺ leaves open (application of a value that is  | invariant I not proved: manyan-sem model says unknown: a value with a part TLA⁺ leaves open (application of 
+25 | [S \in SUBSET {1,2} |-> Cardinality(S)][{1}] = 1 | model: holds | invariant I proved as written
+26 | [{1,2} -> {n}] = {<<n, n>>} | model: holds | invariant I proved as written
+27 | [{1} -> {n, 2}] = {<<n>>, <<2>>} | model: holds | invariant I proved as written
+28 | Cardinality([{1,2} -> {n, 3}]) = 4 | model: invariant I 3 | invariant I proved as written
+29 | <<[{1} -> {n}]>>[1] = {<<n>>} | model: holds | invariant I proved as written
+30 | [a : {n}, b : {2}] = {[a |-> n, b |-> 2]} | model: holds | invariant I proved as written
+31 | [a : {n, 2}] = {[a |-> n], [a |-> 2]} | model: holds | invariant I proved as written
+32 | <<[a : {n}]>>[1] = {[a |-> n]} | model: holds | invariant I proved as written
+33 | Cardinality([a : {1,2}, b : {n, 3}]) = 4 | model: invariant I 3 | invariant I proved as written
+34 | {n} \X {2} = {<<n, 2>>} | model: holds | invariant I proved as written
+35 | {n, 2} \X {3} = {<<n, 3>>, <<2, 3>>} | model: holds | invariant I proved as written
+36 | Cardinality({n} \X {1,2} \X {3}) = 2 | model: holds | invariant I proved as written
+37 | <<{n} \X {2}>>[1] = {<<n, 2>>} | model: holds | invariant I proved as written
+38 | <<n, 2>> \in {n} \X {2} | model: holds | invariant I proved as written
+39 | <<n, 2, 3>> \in {n} \X {2} \X {3} | model: holds | invariant I proved as written
+40 | ({n} \X {2}) \X {3} = {<<<<n, 2>>, 3>>} | model: holds | invariant I proved as written
+41 | {<<a, b>> \in {1,2} \X {n} : a = 1} = {<<1, n>>} | model: holds | invariant I proved as written
+42 | <<SUBSET {n}>> \in Seq(SUBSET {n}) | model: invariant I 1 | invariant I proved as written
+43 | <<SUBSET {n}>> \notin [Nat -> SUBSET {n}] | model: holds | invariant I proved as written
+44 | <<{n}>> \in Seq(SUBSET {n}) | model: holds | invariant I proved as written
+45 | <<n>> \in [{1} -> {n, 2}] | model: holds | invariant I proved as written
+46 | \E s \in SUBSET {n, 2} : s = {n} | model: holds | invariant I proved as written
+47 | \A s \in SUBSET {n} : s \subseteq {n} | model: holds | invariant I proved as written
+48 | TRUE | model: holds | invariant I proved as written
+49 | (CHOOSE s \in SUBSET {n} : s # {}) = {n} | model: holds | invariant I proved as written
+50 | IF n = 1 THEN SUBSET {n} = {{}, {1}} ELSE TRUE | model: holds | invariant I proved as written
+51 | LET S == SUBSET {n} IN S = {{}, {n}} | model: holds | invariant I proved as written
+52 | LET S == SUBSET {n} IN {n} \in S | model: holds | invariant I proved as written
+53 | LET S(k) == SUBSET {k} IN S(n) = {{}, {n}} | model: holds | invariant I proved as written
+54 | LET P == {n} \X {2} IN P = {<<n, 2>>} | model: holds | invariant I proved as written
+55 | LET P == [{1} -> {n}] IN P = {<<n>>} | model: holds | invariant I proved as written
+56 | LET R == [a : {n}] IN R = {[a |-> n]} | model: holds | invariant I proved as written
+57 | LET U == {n} \cup {2} IN U = {n, 2} | model: holds | invariant I proved as written
+58 | LET U == {n} \cup {2} IN <<U>> = <<{n, 2}>> | model: holds | invariant I proved as written
+59 | LET F == [x \in Nat |-> x] IN F[n] = n | model: holds | invariant I proved as written
+60 | LET F == [x \in Nat |-> x] IN [F EXCEPT ![n] = 7][n] = 7 | model: holds | invariant I proved as written
+61 | LET F == [x \in Nat |-> x] IN DOMAIN F = Nat | model: unknown: the equality of a set not enumerated | invariant I not proved: manyan-sem model says unknown: the equality of a set not enumerated
+62 | LET F == [x \in Nat |-> x + n] IN F[1] = 1 + n | model: holds | invariant I proved as written
+63 | LET F == [i \in Nat |-> [j \in Nat |-> i + j]] IN F[n][1] = n + 1 | model: holds | invariant I proved
+64 | [i \in Nat |-> [j \in Nat |-> i + j]][n][1] = n + 1 | model: holds | invariant I proved
+65 | [[i \in Nat |-> i] EXCEPT ![n] = 0][n] = 0 | model: holds | invariant I proved as written
+66 | [i \in Nat |-> i] = [i \in Nat |-> i] | model: holds | invariant I proved as written
+67 | [i \in Nat |-> i][n] = n | model: holds | invariant I proved as written
+68 | DOMAIN [i \in Nat |-> i] = Nat | model: unknown: the equality of a set not enumerated | invariant I not proved: manyan-sem model says unknown: the equality of a set not enumerated
+69 | <<[i \in Nat |-> i]>>[1][n] = n | model: holds | invariant I proved
+70 | [a |-> [i \in Nat |-> i]].a[n] = n | model: holds | invariant I proved
+71 | [i \in Nat |-> {i}][n] = {n} | model: holds | invariant I proved as written
+72 | [i \in Nat |-> SUBSET {i}][n] = {{}, {n}} | model: holds | invariant I proved as written
+73 | [i \in Nat |-> {i} \cup {1}][n] = {n, 1} | model: holds | invariant I proved as written
+74 | [i \in Int |-> i][n] = n | model: holds | invariant I proved as written
+75 | [i \in 1..3 |-> i] = <<1, 2, 3>> | model: holds | invariant I proved as written

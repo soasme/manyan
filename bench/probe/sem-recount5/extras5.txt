@@ -1,0 +1,11 @@
+[[a |-> SUBSET {n}] EXCEPT !.a = @].a = SUBSET {n}
+[[x \in {1,2} |-> SUBSET {x}] EXCEPT ![1] = @][1] = SUBSET {1}
+[[x \in {1,2} |-> {x} \X {1}] EXCEPT ![1] = @][1] = {<<1, 1>>}
+[[a |-> [{1} -> {n}]] EXCEPT !.a = @].a = [{1} -> {n}]
+[[a |-> [b : {n}]] EXCEPT !.a = @].a = [b : {n}]
+[<<{n} \X {2}>> EXCEPT ![1] = @][1] = {<<n, 2>>}
+[<<{n} \X {2}>> EXCEPT ![1] = {x \in {1, 2} : x > 1}][1] = {2}
+[<<[i \in Nat |-> i]>> EXCEPT ![1] = @][1][n] = n
+[[a |-> [i \in Nat |-> i]] EXCEPT !.a = @].a[n] = n
+LET Same(f) == f = f IN Same([i \in Nat |-> i])
+LET Same(f, g) == f = g IN ~Same([i \in Nat |-> i], [i \in 1..3 |-> i])

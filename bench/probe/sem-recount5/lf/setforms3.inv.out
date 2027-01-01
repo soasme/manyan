@@ -1,0 +1,43 @@
+1 | LET Id(S) == S IN Id({n, 2}) = {n, 2} | model: holds | invariant I proved as written
+2 | LET Id(S) == S IN Id({n}) = {n} | model: holds | invariant I proved as written
+3 | LET Id(S) == S IN Id(1..n) = 1..n | model: holds | invariant I proved as written
+4 | LET Id(S) == S IN Id({n} \cup {2}) = {n, 2} | model: holds | invariant I proved as written
+5 | LET Id(S) == S IN Id({n} \cap {1, n}) = {n} | model: holds | invariant I proved as written
+6 | LET Id(S) == S IN Id({1, 2} \ {n}) # {} | model: holds | invariant I proved as written
+7 | LET Id(S) == S IN Id({x \in {1,2,3} : x > n}) # {} | model: invariant I 3 | invariant I proved as written
+8 | LET Id(S) == S IN Id({x + n : x \in {1,2}}) # {} | model: holds | invariant I proved as written
+9 | LET Id(S) == S IN Id(SUBSET {n}) # {} | model: holds | invariant I proved as written
+10 | LET Id(S) == S IN Id(UNION {{n}}) = {n} | model: holds | invariant I proved as written
+11 | LET Id(S, T) == S \cup T IN Id({n}, {2}) = {n, 2} | model: holds | invariant I proved as written
+12 | LET Id(S, T) == S \cap T IN Id({n, 2}, {2}) = {2} | model: holds | invariant I proved as written
+13 | LET Id(S, T) == S \ T IN Id({n, 2}, {2}) = {n} | model: invariant I 2 | invariant I proved as written
+14 | LET Un(S) == UNION S IN Un({{n}, {2}}) = {n, 2} | model: holds | invariant I proved as written
+15 | LET P(S) == S \X {2} IN P({n}) = {<<n, 2>>} | model: holds | invariant I proved as written
+16 | LET Ex(S) == \E x \in S : x = n IN Ex({n, 2}) | model: holds | invariant I proved as written
+17 | LET Ex(S) == \E x \in S : x = n IN Ex({n} \cup {2}) | model: holds | invariant I proved as written
+18 | LET Ex(S) == \E x \in S : x = n IN Ex({x \in {1,2,3} : x > 0}) | model: holds | invariant I proved as written
+19 | LET Ex(S) == \E x \in S : x = n IN Ex(UNION {{n}}) | model: holds | invariant I proved as written
+20 | LET Ex(S) == \E x \in S : x = n IN Ex({n} \X {2} \X {3} = {}) | model: unknown: a quantifier over a value whose elements TLA⁺ leaves open | invariant I not proved: manyan-sem model says unknown: a quantifier over a value whose elements TLA⁺ leaves 
+21 | LET Ex(S) == \E x \in S : x = n IN Ex(1..3) | model: holds | invariant I proved as written
+22 | {x \in {1,2} \cup {3} : x > n} # {} | model: invariant I 3 | invariant I proved as written
+23 | {x \in {n} \cup {3} : x > 1} # {} | model: holds | invariant I proved as written
+24 | {x \in UNION {{n}, {2}} : x > 1} # {} | model: holds | invariant I proved as written
+25 | {x \in {1,2} \X {n} : x[2] = n} # {} | model: holds | invariant I proved as written
+26 | {x \in [a : {n}] : x.a = n} # {} | model: holds | invariant I proved as written
+27 | {x \in [{1} -> {n}] : x[1] = n} # {} | model: holds | invariant I proved as written
+28 | {x \in SUBSET {n} : x = {}} # {} | model: holds | invariant I proved as written
+29 | {x \in {y \in {1,2,3} : y > 1} : x > n} # {} | model: invariant I 3 | invariant I proved as written
+30 | {x \in {n, 2} : x > 1} = {2} | model: invariant I 3 | invariant I proved as written
+31 | {x \in {n, 2} : x > 1} | model: unknown: an outcome that rests on what TLA⁺ leaves open (a Boolean operand tha | invariant I not proved: manyan-sem model says unknown: an outcome that rests on what TLA⁺ leaves open (a Boo
+32 | {x \in {n} \cup {2} : x > 1} = {2} | model: invariant I 3 | invariant I proved as written
+33 | {x \in {n} \cap {1,2,3} : x > 0} = {n} | model: holds | invariant I proved as written
+34 | {x \in {1,2,3} \ {n} : x > 0} # {} | model: holds | invariant I proved as written
+35 | {x \in 1..3 : x # n} # {} | model: holds | invariant I proved as written
+36 | {x \in 1..n : x = 1} = {1} | model: holds | invariant I proved as written
+37 | {<<a, b>> \in {1, 2} \X {n} : a = 2} = {<<2, n>>} | model: holds | invariant I proved as written
+38 | {<<a, b>> \in {1, 2} \X {3} : a = n} # {} | model: invariant I 3 | invariant I proved as written
+39 | {<<a, b>> \in {1, 2} \X {n} : a = 2} | model: unknown: an outcome that rests on what TLA⁺ leaves open (a Boolean operand tha | invariant I not proved: manyan-sem model says unknown: an outcome that rests on what TLA⁺ leaves open (a Boo
+40 | {[a |-> x] : x \in {x \in {1,2} : x > n}} # {} | model: invariant I 2 | invariant I proved as written
+41 | {x \in {1,2} : x > n} \cup {5} # {} | model: holds | invariant I proved as written
+42 | {x \in {1,2} : x > n} \cup {5} = {5} | model: invariant I 1 | invariant I proved as written
+43 | ({x \in {1,2} : x > n} \cup {5}) # {} | model: holds | invariant I proved as written

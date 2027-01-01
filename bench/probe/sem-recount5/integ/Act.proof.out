@@ -1,0 +1,11 @@
+invariant Inv1 proved as written
+invariant Inv4 proved as written
+property Pr1 proved as written (tsem, spec)
+property Pr2 proved as written (tsem, spec)
+property Pr3 proved as written (tsem, spec)
+property Pr4 proved as written (tsem, spec)
+property Pr5 proved as written (tsem, spec)
+property Pr6 proved as written (tsem, spec)
+property Pr7 proved as written (tsem, spec)
+property Pr8 proved as written (tsem, spec)
+property Pr9 proved as written (tsem, spec)
