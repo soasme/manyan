@@ -1,5 +1,9 @@
 Unreleased:
 
+Changed:
+
+- `-jit` decodes a state that its layouts cannot pack once, not once for each action, and stops lowering when they fit almost no state: 3.4 to 4.8 times fewer instructions on counters, symmetry, queue and mutex with `MANYAN_COMP_WAIT=1` (#2135).
+
 2027-01-02 0.40.1:
 
 Manyan 0.40.1 checks a spec with a VIEW and a SYMMETRY up to 5.6 times faster: Raft models take two fifths to a fifth of the CPU they did, with the same states. -jit hashes a small nested value once. Install: https://manyan.julin.ai/install.sh

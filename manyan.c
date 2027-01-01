@@ -30630,6 +30630,8 @@ static uint64_t *ly_out;          /* the successors found, ly_words each */
 static int ly_nout, ly_capout;
 static StateId ly_loaded = -1;    /* the state ly_cw holds, -1 none */
 static StateId ly_refused = -1;   /* the last state some value of which does not pack, -1 none: its other actions are the engine's at once */
+static long ly_nrefused, ly_nloaded;   /* the states refused, the states loaded */
+static int ly_asked;
 static uint64_t *ly_chash;        /* each variable's hash in it, once found */
 static char *ly_chashed;
 static uint64_t *ly_csum, *ly_cn; /* a subset variable's: its elements' hashes' sum, their number */
@@ -31105,14 +31107,19 @@ static int ly_load(StateId idx) {
         if (*p != 'P' || (q = p + 1, get_int(&q) != i)) {
             Value **st = decode_state(idx);
             memset(ly_cw, 0, sizeof(uint64_t) * (size_t)ly_words);
-            for (int j = 0; j < nvars; j++) if (!ly_pack_quiet(layouts[j], st[j], ly_cur[j])) return ly_refused = idx, 0;
+            for (int j = 0; j < nvars; j++) if (!ly_pack_quiet(layouts[j], st[j], ly_cur[j])) {
+                ly_refused = idx;
+                /* the layouts, inferred from too few states, fit few: lowering costs more than it saves (not where MANYAN_LAYOUT or -jit-check asks for it) */
+                if (++ly_nrefused > 1024 && ly_nrefused > 8 * ly_nloaded && !ly_asked && !jit_check) layout_store = layout_lowering = 0;
+                return 0;
+            }
             break;
         }
         size_t bytes = (size_t)(layouts[i]->bits + 7) / 8;
         memcpy(ly_cur[i], q, bytes);
         p = q + bytes;
     }
-    ly_loaded = idx;
+    ly_loaded = idx, ly_nloaded++;
     return 1;
 }
 
@@ -32213,7 +32220,7 @@ static void layout_reset(void) {
     LZ(lid_v); LZ(lid_cls); LZ(lid_n); LZ(lid_cap); LZ(lid_enc); LZ(lid_val); LZ(lid_size); LZ(ly_bool_ids); LZ(ly_int_ids);
     LZ(ly_fail_to); LZ(ly_nslots); LZ(ly_priming); LZ(ly_at); LZ(ly_free_vars); LZ(ly_shared_defs); LZ(ly_shared); LZ(ly_nshared); LZ(ly_sharing); LZ(ly_stamp);
     LZ(ly_cur); LZ(ly_next); LZ(ly_assigned); LZ(ly_nassigned); LZ(ly_capframe); LZ(ly_frame); LZ(ly_nframe); LZ(ly_own); LZ(ly_pairs); LZ(ly_cappairs); LZ(ly_npairs);
-    LZ(ly_acts); LZ(ly_ninit_held); LZ(ly_asked); LZ(ly_syml); LZ(ly_sfps); LZ(ly_csym); LZ(ly_inv_code); LZ(ly_init_run); LZ(ly_init_code); LZ(ly_build_init); LZ(ly_compiled); LZ(ln_chunk); LZ(ln_left); LZ(ln_cold); LZ(ln_cold_left); LZ(ly_build_tick); LZ(ly_unit); LZ(ly_unit_due); LZ(ly_build_t); LZ(ly_build_made); LZ(ly_build_imade); LZ(ly_build_ninv); LZ(ly_comp_from); LZ(ly_why); LZ(ly_words); LZ(ly_cw); LZ(ly_nw); LZ(ly_cid); LZ(ly_cidgen); LZ(ly_cgen); LZ(ly_out); LZ(ly_nout); LZ(ly_capout); ly_loaded = ly_refused = -1;
+    LZ(ly_acts); LZ(ly_ninit_held); LZ(ly_asked); LZ(ly_syml); LZ(ly_sfps); LZ(ly_csym); LZ(ly_inv_code); LZ(ly_init_run); LZ(ly_init_code); LZ(ly_build_init); LZ(ly_compiled); LZ(ln_chunk); LZ(ln_left); LZ(ln_cold); LZ(ln_cold_left); LZ(ly_build_tick); LZ(ly_unit); LZ(ly_unit_due); LZ(ly_build_t); LZ(ly_build_made); LZ(ly_build_imade); LZ(ly_build_ninv); LZ(ly_comp_from); LZ(ly_why); LZ(ly_words); LZ(ly_cw); LZ(ly_nw); LZ(ly_cid); LZ(ly_cidgen); LZ(ly_cgen); LZ(ly_out); LZ(ly_nout); LZ(ly_capout); LZ(ly_nrefused); LZ(ly_nloaded); ly_loaded = ly_refused = -1;
     LZ(ly_chash); LZ(ly_chashed); LZ(ly_csum); LZ(ly_cn); LZ(ly_csummed);
     LZ(ly_invs); LZ(ly_invs_known); LZ(ly_ifilt); LZ(ly_ninit_cands); LZ(ly_ninit_packed); LZ(ly_nifilt_asked); LZ(ly_nifilt); LZ(ly_inv_slots); LZ(ly_nknown); LZ(ly_nadded); LZ(ly_noutside_found); LZ(ly_nengine); LZ(ly_inv_why);
     LZ(ly_outside); LZ(ly_capoutside); LZ(ly_noutside); LZ(ly_compared); LZ(ly_mismatched); LZ(ly_cmp_j); LZ(ly_cmp_bad); LZ(init_tab_now); LZ(init_cmp_tabs); LZ(init_cmp_all); LZ(init_cmp_ids); LZ(init_cmp_n); LZ(init_cmp_j); LZ(init_cmp_bad);
