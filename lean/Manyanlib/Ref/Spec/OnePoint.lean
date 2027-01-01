@@ -207,6 +207,12 @@ theorem OnePointFree.append {ρ : Scope U} (h : OnePointFree ρ) (l : Scope U) (
     obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hm; exact hl p hp ho)]
   exact h o ho
 
+/-- The prelude binds none of the operators the forms are read by. -/
+theorem onePointFree_prelude : OnePointFree (M.preludeScope : Scope U) := fun o ho => by
+  apply preludeScope_none
+  simp [onePointOps, prelude] at ho ⊢
+  rcases ho with rfl | rfl | rfl | rfl | rfl <;> decide
+
 theorem conj_assoc (A B C : U) : M.conj (M.conj A B) C = M.conj A (M.conj B C) :=
   bool_ext (conj_bool _ _) (conj_bool _ _) (by simp only [holds_conj, and_assoc])
 
