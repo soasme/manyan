@@ -125,7 +125,6 @@ def Expr.pushCall (x : String) (ps : List String) (b : Expr) : Expr → Expr
     if k.plain && Expr.pushFree x b y then .bind k y (Expr.pushCall x ps b s) (Expr.pushCall x ps b body)
     else .bind k y s body
   | .record fs => .record (fs.attach.map fun ⟨fe, _⟩ => (fe.1, Expr.pushCall x ps b fe.2))
-  | .recordSet fs => .recordSet (fs.attach.map fun ⟨fe, _⟩ => (fe.1, Expr.pushCall x ps b fe.2))
   | .except f us =>
     if Expr.pushFree x b "@" then
       .except (Expr.pushCall x ps b f) (us.attach.map fun ⟨q, _⟩ =>
@@ -275,9 +274,7 @@ theorem Expr.pushCall_record (x : String) (ps : List String) (b : Expr) (fs : Li
   exact congrArg Expr.record (List.attach_map_val (f := fun fe : String × Expr => (fe.1, Expr.pushCall x ps b fe.2)))
 
 theorem Expr.pushCall_recordSet (x : String) (ps : List String) (b : Expr) (fs : List (String × Expr)) :
-    Expr.pushCall x ps b (.recordSet fs) = .recordSet (fs.map fun fe => (fe.1, Expr.pushCall x ps b fe.2)) := by
-  rw [Expr.pushCall]
-  exact congrArg Expr.recordSet (List.attach_map_val (f := fun fe : String × Expr => (fe.1, Expr.pushCall x ps b fe.2)))
+    Expr.pushCall x ps b (.recordSet fs) = .recordSet fs := by push_leaf
 
 theorem Expr.pushCall_except (x : String) (ps : List String) (b : Expr) (f : Expr) (us : List (List Expr × Expr)) :
     Expr.pushCall x ps b (.except f us) =
@@ -631,17 +628,7 @@ theorem den_pushCall {x : _root_.String} {ps : List _root_.String} {b : Expr} {�
     have hK : (fs.map fun fe => (fe.1, Expr.pushCall x ps b fe.2)).map (fun (k, _) => M.str k) =
         fs.map (fun (k, _) => M.str k) := by simp [List.map_map, Function.comp_def]
     simp only [hF', hK]
-  | .recordSet fs, ρ₁, hF, hag => by
-    rw [Expr.pushCall_recordSet, den, den, denFields_eq, denFields_eq]
-    have hF' : (fs.map fun fe => (fe.1, Expr.pushCall x ps b fe.2)).map (M.den ρ₁ ·.2) = fs.map (M.den ρ₁ ·.2) := by
-      rw [List.map_map]
-      refine List.map_congr_left fun (fe : _root_.String × Expr) hfe => ?_
-      have : sizeOf fe.2 < sizeOf fe := by cases fe; simp; omega
-      have := List.sizeOf_lt_of_mem hfe
-      exact den_pushCall hnd fe.2 ρ₁ hF hag
-    have hK : (fs.map fun fe => (fe.1, Expr.pushCall x ps b fe.2)).map (fun (k, _) => M.str k) =
-        fs.map (fun (k, _) => M.str k) := by simp [List.map_map, Function.comp_def]
-    simp only [hF', hK]
+  | .recordSet fs, ρ₁, hF, hag => by rw [Expr.pushCall_recordSet]
   | .except f us, ρ₁, hF, hag => by
     rw [Expr.pushCall_except]
     split

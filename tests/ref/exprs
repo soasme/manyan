@@ -277,4 +277,5 @@ LET F(f) == f[3] IN {F([i \in Nat |-> i]) + n : n \in {1, 2}} = {4, 5}
 LET F(f) == f[3] IN [a |-> F([i \in Nat |-> i]), b |-> 1].a = 3
 LET F(f) == f[3] IN [[a |-> 1] EXCEPT !.a = @ + F([i \in Nat |-> i])].a = 4
 LET F(f) == f[3] IN CASE F([i \in Nat |-> i]) = 3 -> TRUE [] OTHER -> FALSE
+LET F(f) == f[3] IN CASE 1 = 2 -> FALSE [] OTHER -> F([i \in Nat |-> i]) = 3
 LET F(f) == f[3] IN LET g == 1 IN F([i \in Nat |-> i]) = 3 /\ g = 1
