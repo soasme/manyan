@@ -2114,6 +2114,8 @@ struct Env {
         uint64_t primed;   /* PRIMED: the evaluation of a prime it was read in (prime_now) */
     };
     Value **assigned;   /* v, forced as a state was generated: the values it had assigned then */
+    Value **assigned_in;   /* the state generated then, and how often its values had changed (gen_stamp) */
+    unsigned assigned_at;
     unsigned char pure;   /* evaluating e can have no effect: 1 yes, 2 no, 0 unknown (arg_pure) */
     unsigned char unbound;   /* a LET's name in an action walked: TLC binds nothing for it (#843) */
     unsigned char temporal;   /* a definition of a LET around a temporal formula (temporal_let) */
@@ -13438,6 +13440,7 @@ static int unassigned_read;     /* the last error read a primed variable not yet
 static int unchanged_enabled;   /* TLC's error for that, as UNCHANGED in ENABLED reads it */
 static Value **next_state;      /* the next state an action assigns; NULL entries unassigned */
 static Value **gen_target;      /* the state being assigned */
+static unsigned gen_stamp;      /* how often a value of gen_target has changed */
 static int shifted;             /* cur_state is not the outer state: under ', in cdot, or in made_in */
 static int gen_init;            /* assigning unprimed variables: an initial predicate */
 static unsigned long state_reads;        /* incremented by each read of a variable */
@@ -13986,10 +13989,28 @@ static int holds(Env *b) {
 static Value *fcndef_value(Def *d, Ctx c);
 /* Whether a state being generated has the values b was forced with, or
    more, as TLC reads the cached value of a LazyValue. */
-static int forced_in_target(Env *b) {
-    for (int i = 0; b->assigned && i < nvars; i++)
-        if (b->assigned[i] && !(gen_target && gen_target[i] && veq(b->assigned[i], gen_target[i]))) return 0;
+static inline int forced_in_target(Env *b) {
+    for (int i = 0; b->assigned && i < nvars; i++) {
+        Value *was = b->assigned[i];
+        if (was && !(gen_target && gen_target[i] && (was == gen_target[i] || veq(was, gen_target[i])))) return 0;
+    }
     return 1;
+}
+
+/* v, b's value read again: a state being generated that lacks what b was
+   forced with has TLC compute a LazyValue anew, and cache it for itself. */
+static __attribute__((noinline)) void forced_again(Env *b) {
+    b->assigned_at = gen_stamp, b->assigned_in = gen_target;
+    if (!forced_in_target(b) && b->perm == (arena == &perm_arena)) {
+        Arena *saved = keeping(b->perm);
+        b->assigned = snapshot(gen_target);
+        arena = saved;
+    }
+}
+
+static inline Value *read_again(Env *b, Value *v) {
+    if (__builtin_expect(b->assigned != NULL && (b->assigned_at != gen_stamp || b->assigned_in != gen_target), 0)) forced_again(b);
+    return v;
 }
 
 /* b's value where it holds, or NULL: read as what it was computed from. */
@@ -14093,9 +14114,9 @@ static int is_noisy(Expr *e) {
 static Cov *cov_forced(Def *d);
 static Value *force(Env *b) {
     if (b->e && !enabled_now && !(b->def && b->def->kind == D_FCN) && is_noisy(b->e)) return force_impure(b);
-    if (b->v && !b->stateful) return b->v;
+    if (b->v && !b->stateful) return read_again(b, b->v);
     Value *was = kept_value(b);
-    if (was) return was;
+    if (was) return read_again(b, was);
     /* under -coverage a primed argument is charged once, as TLC's LazyValue */
     if (__builtin_expect(cov_at != NULL, 0) && b->v && b->stateful == COUNTED && !enabled_now && !shifted && forced_in_target(b)) {
         read_state();
@@ -14130,7 +14151,7 @@ static Value *force(Env *b) {
             b->v = v, b->stateful = PRIMED, b->primed = prime_now;   /* for the rest of this prime, one state */
         else if (at && !b->perm && !prime_now && !enabled_now && !shifted && moving != moving_reads)
             b->v = v, b->stateful = COUNTED;
-        if (b->v == v) b->assigned = snapshot(gen_target);
+        if (b->v == v && v->kind == V_BOOL) b->assigned = snapshot(gen_target), b->assigned_at = gen_stamp, b->assigned_in = gen_target;
     }
     arena = saved;
     return v;
@@ -19195,9 +19216,9 @@ static int assignable(Expr *lhs, Ctx c, Inst *pc) {
    another, each time a variable's value changes (fr_kept). */
 static int gen_assign(int var, Value *v, Cont *k) {
     int now = gen_target == cur_state;
-    gen_target[var] = v, fast_stamp += now;
+    gen_target[var] = v, fast_stamp += now, gen_stamp++;
     int r = gen_cont(k);
-    gen_target[var] = NULL, fast_stamp += now;
+    gen_target[var] = NULL, fast_stamp += now, gen_stamp++;
     return r;
 }
 
@@ -19429,8 +19450,10 @@ static int gen_kept(Expr *e, Ctx c, Cont *k, Inst *pc) {
     int n = 0;
     for (int i = 0; i < nvars; i++)
         if (!gen_target[i]) gen_target[i] = cur_state[i], free[n++] = (Value *)(intptr_t)i;
+    gen_stamp++;
     int r = unchanged_now(e, c, pc, NULL) ? gen_cont(k) : 0;
     while (n--) gen_target[(intptr_t)free[n]] = NULL;
+    gen_stamp++;
     return r;
 }
 
