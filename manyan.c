@@ -26710,7 +26710,7 @@ static const char *jit_action(void) { return cur_action >= 0 && cur_action < nac
 static _Noreturn void jit_differ(const char *action, Value **st, const char *at, const char *interpreter, const char *generated) {
     fflush(stdout);
     fprintf(stderr, "manyan: -jit-check: the generated code and the interpreter differ\naction: %s\nat: %s\ninterpreter: %s\ngenerated code: %s\nstate:\n", action, at, interpreter, generated);
-    fprint_state(stderr, st);
+    if (st) fprint_state(stderr, st);
     stop(MANYAN_ERROR);
 }
 
