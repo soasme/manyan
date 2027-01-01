@@ -2149,16 +2149,18 @@ def kindsOfGen (shadow : Bool) (defs : List (_root_.String × List _root_.String
       (all.any (fun q => q.1 == x && isFcn q) && all.all fun q => (q.1 != x || isFcn q) && !q.2.1.contains x &&
         defs.all fun q' => q'.1 != x) }
 
-/-- Whether the definitions a module's claims reach have an `ENABLED` and the module no recursive operator:
-`ENABLED` is then of the fragment (`Core.enabled`, `Kinds.enab`), outside the bodies of recursive functions. -/
+/-- Whether the definitions a module's claims reach have an `ENABLED` and no recursive function or operator
+(`Kinds.flat`). A recursive function no claim reaches is kept unread (`setsOf`), as a definition outside the fragment is. -/
+def flatOf (defs reached : List (_root_.String × List _root_.String × Expr)) : Bool :=
+  (reached.any fun q => (subs q.2.2).any fun | .op "ENABLED" _ => true | _ => false) &&
+  defs.all (fun q => !recsOf defs q.1) &&
+  reached.all fun q => (subs q.2.2).all fun | .bind .recfcn .. => false | _ => true
+
+/-- Whether they have an `ENABLED` and the module no recursive operator: `ENABLED` is then of the fragment
+(`Core.enabled`, `Kinds.enab`), outside the bodies of recursive functions. -/
 def enabOf (defs reached : List (_root_.String × List _root_.String × Expr)) : Bool :=
   (reached.any fun q => (subs q.2.2).any fun | .op "ENABLED" _ => true | _ => false) &&
   defs.all (fun q => !recsOf defs q.1)
-
-/-- Whether they have an `ENABLED` and no recursive function or operator (`Kinds.flat`). A recursive function no claim
-reaches is kept unread (`setsOf`), as a definition outside the fragment is. -/
-def flatOf (defs reached : List (_root_.String × List _root_.String × Expr)) : Bool :=
-  enabOf defs reached && reached.all fun q => (subs q.2.2).all fun | .bind .recfcn .. => false | _ => true
 
 /-- The kinds of a module's operators: those of a `LET` are of calls in its own definition alone
 (`kindsOfGen`, hiding what a `LET` of the definition calling it is called). -/
