@@ -22360,19 +22360,21 @@ typedef struct { Value *v; uint64_t hash; unsigned frees, closes; int depth; } R
 #define RAW_MEMO (1 << 14)
 static RawMemo raw_memo[RAW_MEMO];
 
+static inline uint64_t nonzero(uint64_t h) { return h ? h : 1; }
+
 static uint64_t raw_hash(Value *v) {
-    if (v->kind <= V_MODEL) return fmix(atom_word(v->kind, v->u.i)) | 1;   /* mixed, as its sum with others' must not be linear */
+    if (v->kind <= V_MODEL) return nonzero(fmix(atom_word(v->kind, v->u.i)));
     if (v->kind != V_SET && v->kind != V_TUPLE && v->kind != V_FCN) return 0;
     RawMemo *m = &raw_memo[((uintptr_t)v >> 4) & (RAW_MEMO - 1)];
     if (m->v == v && m->frees == value_frees && m->depth <= nregions && m->closes == closes_below(m->depth)) return m->hash;
     uint64_t sum = 0, out = 0;
     for (int i = 0; i < v->n; i++) {
-        uint64_t k = v->kind == V_TUPLE ? fmix(atom_word(V_INT, i + 1)) | 1 : v->kind == V_SET ? 1 : raw_hash(v->u.fcn.keys[i]);
+        uint64_t k = v->kind == V_TUPLE ? nonzero(fmix(atom_word(V_INT, i + 1))) : v->kind == V_SET ? 1 : raw_hash(v->u.fcn.keys[i]);
         uint64_t x = raw_hash(v->kind == V_SET ? v->u.set.elems[i] : v->u.fcn.vals[i]);
         if (!k || !x) goto done;
         sum += v->kind == V_SET ? x : wymix(k ^ 0x8ebc6af09c88c6e3ULL, x ^ 0x589965cc75374cc3ULL);
     }
-    out = fmix(sum ^ ((uint64_t)v->kind | (uint64_t)v->n << 8)) | 1;
+    out = nonzero(fmix(sum ^ ((uint64_t)v->kind | (uint64_t)v->n << 8)));
 done:
     *m = (RawMemo){v, out, value_frees, closes_below(nregions), nregions};
     return out;
@@ -22380,9 +22382,12 @@ done:
 
 /* The fingerprints of the states under a VIEW, kept by the state as the
    search made it: it makes the same state again from others, the more where
-   a symmetry leaves many of its states equal (60% of Raft's). The hash
-   says what the state is, with the odds a fingerprint has; where the view
-   is of the level, as view_level says, the level is in it. */
+   a symmetry leaves many of its states equal (60% of Raft's). The key is a
+   64-bit fingerprint of the state's variables as they are, made as value_hash
+   makes the one the seen-table relies on (each atom mixed by kind and value
+   before sums and pairs combine it), so a hit is as sure as a hit there; the
+   table is not read on a hash that is less. Where the view is of the level,
+   as view_level says, the level is in it. */
 typedef struct { uint64_t key, fp; } RawFp;
 #define RAW_FPS (1 << 19)
 static RawFp *raw_fps;
@@ -22407,7 +22412,7 @@ static uint64_t raw_key(Value **st) {
         if (!raw_last_hash[i]) return 0;
         key = wymix(key ^ raw_last_hash[i], 0xe7037ed1a0b428dbULL);
     }
-    return key | 1;
+    return nonzero(key);
 }
 
 static uint64_t own_fingerprint(Value **st, int64_t level) {
@@ -22416,13 +22421,13 @@ static uint64_t own_fingerprint(Value **st, int64_t level) {
         if (key && !raw_fps) raw_fps = xcalloc(RAW_FPS, sizeof *raw_fps);
         RawFp *free = &raw_fps[key & (RAW_FPS - 1)], *bound = &raw_fps[at & (RAW_FPS - 1)];   /* where the level is not in it, or is */
         if (key && free->key == key) return free->fp;
-        if (key && bound->key == (at | 1)) return bound->fp;
+        if (key && bound->key == nonzero(at)) return bound->fp;
         unsigned long seen = effects;
         Value **least = nsymmetry ? least_permutation(st) : st;
         uint64_t fp = cut_fp(value_hash(view_of(least, view_level(least, st, level))));
         if (key && effects == seen) {
             if (least != st && !strict) *free = (RawFp){key, fp};
-            else *bound = (RawFp){at | 1, fp};
+            else *bound = (RawFp){nonzero(at), fp};
         }
         return fp;
     }

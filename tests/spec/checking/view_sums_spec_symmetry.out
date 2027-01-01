@@ -1,0 +1,14 @@
+Finished computing initial states: 2 states generated, with 1 of them distinct.
+Error: Invariant Inv is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ p = p1
+/\ x = {}
+
+State 2: <Next line 8, col 9 to line 8, col 62 of module view_sums_spec_symmetry>
+/\ p = p1
+/\ x = {2, 3}
+
+4 states generated, 3 distinct states found, 1 states left on queue.
+The depth of the complete state graph search is 2.
+exit 12
