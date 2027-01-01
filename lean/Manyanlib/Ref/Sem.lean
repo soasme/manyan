@@ -453,6 +453,8 @@ structure World where
   vars : List String := []
   states : Option (List State) := none
   enabled : Option (State → Env → Expr → M Bool) := none
+  /-- `A \cdot B` of a step from `s` to `u`, from the search for the states between them. -/
+  cdot : Option (State → State → Env → Expr → Expr → M Bool) := none
 
 structure Ctx where
   O : Oracle
@@ -1052,6 +1054,16 @@ def unchanged (σ : St) (ρ : Env) (e : Expr) : M Bool := do
   if c.constLevel 100 ρ e then pure true else
   c.eq (← c.ev (.mk σ.cur σ.nxt true) ρ e) (← c.ev σ ρ e)
 
+/-- `A \cdot B`: a step to `u` through some state `A` allows from the current one and `B` allows to `u`, as
+the world's search finds. -/
+def cdot (σ : St) (ρ : Env) (a b : Expr) : M Val :=
+  if σ.primed then unknown "A \\cdot B primed" else
+  match c.w.cdot with
+  | none => unknown "A \\cdot B without a search"
+  | some f => c.whole σ "A \\cdot B where the next state is not complete yet" fun σ => match σ.nxt with
+    | some u => .bool <$> f σ.cur u ρ a b
+    | none => unknown "A \\cdot B without a next state"
+
 def op (σ : St) (ρ : Env) (o : String) (args : List Expr) : M Val :=
   match c.lookup ρ o, args with
   | some (.op ps body ρ'), _ =>
@@ -1097,6 +1109,7 @@ def op (σ : St) (ρ : Env) (o : String) (args : List Expr) : M Val :=
     | "[A]_" => .bool <$> connective "\\/" (c.ev σ ρ a >>= asBool) (c.unchanged σ ρ v)
     | "<<A>>_" => .bool <$>
       connective "/\\" (c.ev σ ρ a >>= asBool) ((! ·) <$> c.unchanged σ ρ v)
+    | "\\cdot" => c.cdot σ ρ a v
     | "~>" | "WF_" | "SF_" => unknown "a temporal formula where a value is needed"
     -- `FALSE /\ e` is FALSE, `TRUE \/ e` TRUE: a side that decides it decides it.
     | "/\\" | "\\/" | "=>" => .bool <$>
