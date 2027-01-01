@@ -187,10 +187,11 @@ def says : Err → _root_.String
   | .undef why | .undefBool why => s!"manyan-sem model says undefined: {why}"
 
 /-- `line`, unless it claims a verdict of `subject` proved that `ref model` does not give, for `why`: a
-theorem says that what `ref` answers is right, and nothing where it answers nothing. -/
+theorem says that what `ref` answers is right, and nothing where it answers nothing; or says `subject` is not of
+the fragment, where `ref` answers nothing of it: that answer is the reason. -/
 def answeredOnly (why : Option _root_.String) (subject line : _root_.String) : _root_.String :=
   match why with
-  | some why => if line.startsWith (subject ++ " proved") then s!"{subject} not proved: {why}" else line
+  | some why => if line.startsWith (subject ++ " proved") || line.endsWith " is not of the fragment" then s!"{subject} not proved: {why}" else line
   | none => line
 
 /-- Of each assumption of `m`, whether a theorem says `ref model` is
@@ -282,7 +283,8 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
   -- a theorem says that what `ref model` answers is right: where it answers nothing, so does the proof
   | none => match modelAnswer w m md with
     | .error (.unknown why) => [s!"unknown: {why}"]
-    | .error (.undef why) | .error (.undefBool why) => [s!"undefined: {why}"]
+    -- undefined is a definite answer, and no theorem here says it is right
+    | .error (.undef why) | .error (.undefBool why) => [s!"not proved: manyan-sem model says undefined: {why}"]
     | _ => [s!"not proved: {fragmentWhy m cfg w (some md)} is not of the fragment"]
   | some (order, S, Rs) =>
     let ⟨h3, hsub, hord, hok, hspec⟩ := fragmentOf?_sound hf

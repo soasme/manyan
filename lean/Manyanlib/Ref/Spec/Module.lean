@@ -1021,6 +1021,6 @@ theorem module_sound (h : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι
     {e : Expr} (ce : Core θ (opsOf defs S) Rs e) {n : _root_.Nat} {v : Val}
     (ev : Ref.sem Oracle.exec (modWorld Γ defs vars) n (.mk s t false) [] e = .ok v) :
     Rep M ι v (M.sem (M.constScope ι Γ) defs e (M.moment ι s (t.getD s))) :=
-  sem_sound h hι (w := modWorld Γ defs vars) mo.hv (enabledOk_blind rfl rfl rfl) (mo.defsRep hw) hs ht ce ev
+  sem_sound h hι (w := modWorld Γ defs vars) mo.hv (enabledOk_blind rfl rfl ⟨rfl, rfl⟩) (mo.defsRep hw) hs ht ce ev
 
 end Manyanlib.Ref.Spec.Model
