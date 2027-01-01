@@ -1907,6 +1907,7 @@ def opB (k : Nat) (σ : St) (ρ : Env) (o : String) (args : List Expr) : M Val :
       | u => .bool <$> connective "\\/" (c.ev σ ρ a >>= asBool) u
     | "<<A>>_" => .bool <$>
       connectiveL "/\\" (c.ev σ ρ a >>= asBool) fun _ => (! ·) <$> c.unchanged σ ρ v
+    | "\\cdot" => c.cdot σ ρ a v
     | "~>" | "WF_" | "SF_" => unknown "a temporal formula where a value is needed"
     | "/\\" | "\\/" | "=>" => .bool <$>
       connectiveL o (c.ev σ ρ a >>= asBool) fun _ => c.ev σ ρ v >>= asBool
@@ -1939,7 +1940,7 @@ theorem opB_eq {k} (h : c.EqShape k) {σ : St} {ρ : Env} {o : String} {args : L
       simp only [op, hl]
       rcases c.unchanged σ ρ a with e | _ | _ <;> try rfl
       rcases c.ev σ ρ p >>= asBool with e | _ | _ <;> rfl
-    case h_11 =>
+    case h_12 =>
       unfold op
       simp only [hl]
       rw [binF_eq]

@@ -26,6 +26,18 @@ structure Gen where
   /-- The current state, for an action; `none` for an initial predicate. -/
   cur : Option State
 
+/-- A state `Gen` enumerates, each variable given its value: as in `s`
+with `any`, where `t` leaves it open. -/
+def fillState (c : Ctx) (s : Option State) (any : Bool) (t : State) : M State :=
+  c.w.vars.mapM fun x => match t.lookup x, s.bind (·.lookup x) with
+    | some v, _ => pure (x, v)
+    | none, some v => if any then pure (x, v) else unknown s!"a state that leaves {x} with no value"
+    | none, none => unknown s!"a state that leaves {x} with no value"
+
+/-- `genStates`, from the states `Gen` enumerates. -/
+def fillStates (c : Ctx) (s : Option State) (any : Bool) (ts : List State) : M (List State) :=
+  ts.mapM (fillState c s any)
+
 namespace Gen
 variable (g : Gen)
 
@@ -97,12 +109,18 @@ def keep (s t : State) (xs : List String) : Option State :=
   xs.foldlM (fun t x => if (t.lookup x).isSome then some t else
     (s.lookup x).bind fun u => if u.canon.ground then some (g.put t x u.canon) else none) t
 
+/-- The states extending `t` that `A \cdot B` allows from `s`: those `B` allows from each state `A` allows
+from `s`, which gives every variable a value; `states` is `go`, from the state it is given. -/
+def cdotStates (go : Option State → State → Env → Expr → M (List State)) (s t : State) (ρ : Env) (a b : Expr) :
+    M (List State) := do
+  (← fillStates g.c (some s) false (← go (some s) [] ρ a)).flatMapM fun m => go (some m) t ρ b
+
 /-- The states extending `t` that `e` allows, `fuel` bounding the
 definitions expanded. -/
-def states : (fuel : Nat) → State → Env → Expr → M (List State)
-  | 0, _, _, _ => unknown "definitions nested too deep to enumerate"
-  | fuel + 1, t, ρ, e =>
-  let go := states fuel
+def states : Gen → (fuel : Nat) → State → Env → Expr → M (List State)
+  | _, 0, _, _, _ => unknown "definitions nested too deep to enumerate"
+  | g, fuel + 1, t, ρ, e =>
+  let go := states g fuel
   let keeps (t : State) : M (List State) := do pure (if (← g.cond t ρ e) == some false then [] else [t])
   -- a function, so a branch that needs no condition does not evaluate one
   let guard (_ : Unit) := keeps t
@@ -145,6 +163,9 @@ def states : (fuel : Nat) → State → Env → Expr → M (List State)
           if vs.all Val.ground then pure (vs.map (g.put t x)) else unknown s!"{x} given a value kept unevaluated"
         | none => guard ()
       | "UNCHANGED", [v] => unchanged v
+      | "\\cdot", [a, b] => match g.cur with
+        | some s => g.cdotStates (fun cur => states (Gen.mk g.c cur) fuel) s t ρ a b
+        | none => guard ()
       | _, _ => guard ()
   | .bind .ex x S body => do
     (← asSet (← g.eval t ρ S)).flatMapM fun v => go t ((x, .val v) :: ρ) body
@@ -169,10 +190,6 @@ initial states, each giving every variable a value. With `any`, a
 variable `e` leaves alone, which no condition read, takes its value in
 `s`, as any value would do: for `ENABLED`. -/
 def genStates (c : Ctx) (s : Option State) (ρ : Env) (e : Expr) (any := false) : M (List State) := do
-  let ts ← (Gen.mk c s).states 1000 [] ρ e
-  ts.mapM fun t => c.w.vars.mapM fun x => match t.lookup x, s.bind (·.lookup x) with
-    | some v, _ => pure (x, v)
-    | none, some v => if any then pure (x, v) else unknown s!"a state that leaves {x} with no value"
-    | none, none => unknown s!"a state that leaves {x} with no value"
+  fillStates c s any (← (Gen.mk c s).states 1000 [] ρ e)
 
 end Manyanlib.Ref
