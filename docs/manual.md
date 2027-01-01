@@ -771,10 +771,10 @@ expanded by the coordinator, by its clock. As the check ends, each worker says o
 how many states it expanded, and exits 0; one whose coordinator is gone
 before the check ends says so and exits 255, a coordinator whose
 machine is gone without a word within about two minutes (TCP keepalive). The coordinator checkpoints (`-checkpoint`)
-after each batch it merges; a checkpoint written with `-coordinator` is
-recovered with `-coordinator`, and one written without it, without.
+after each batch it merges, as one process does, so its checkpoint is
+recovered with or without `-coordinator`.
 
-A level of 256 states or more is sent to the workers in batches of 512,
+A level of 256 states or more is sent to the workers in batches of 256,
 each worker holding two. With each batch go the strings and the
 fingerprints of the states found since its last, so a worker sends back
 only the successors it does not know to be seen, the first time it
@@ -793,8 +793,9 @@ These checks the coordinator takes alone, warning on standard error
 `-simulate`, `-symbolic`, temporal properties, `-coverage`, `-dump`,
 `-dfid`, `-validateTrace`, `_POSSIBLE` predicates, and two files of one
 name in different folders. The
-coordinator keeps every state as a worker sends it, its values not
-interned, which takes more memory than a check without workers that
+coordinator stores each state a worker sends as one process stores its
+own, its values interned, and frees a worker's buffers once they are
+merged, so it takes about the memory of a check without workers that
 join; each worker keeps the fingerprints of every state found.
 
 The coordinator listens on every interface and sends the model to
