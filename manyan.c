@@ -29200,19 +29200,51 @@ static Ln *ly_set_image(Expr *e, Ctx c, LyEnv *env) {
     return x;
 }
 
+/* Whether e is a variable of a subset layout, which lowering it cannot fail on. */
+static int ly_subset_var(Expr *e, Ctx c) {
+    if (e->kind != K_DECL || e->def->kind != D_VAR || c.inst || e->def->var_index < 0) return 0;
+    return layouts[e->def->var_index] && layouts[e->def->var_index]->kind == LY_SUBSET;
+}
+
+/* Whether t is a subset's place in the state, as the state's, not the successor's. */
+static int ly_state_subset(Ln *t) {
+    return t->t == LT_P && t->l->kind == LY_SUBSET && t->op == LN_VAR && !t->next;
+}
+
+/* y, the body of a quantifier of op over S \ T as over S: for the elements
+   of slot not in T, the place t, and only those. */
+static Ln *ly_unless(int op, Ln *slot, Ln *t, Ln *y) {
+    Ln *in = ln_new(LN_IN, LT_B, 2), *not = ln_new(LN_NOT, LT_B, 1);
+    in->a[0] = slot, in->a[1] = t;
+    not->a[0] = in;
+    if (op == SN_EXISTS) {
+        Ln *guard = ln_new(SN_GUARD, LT_B, 1), *both = ln_new(SN_AND, LT_B, 2);
+        guard->a[0] = not;
+        both->a[0] = guard, both->a[1] = y;
+        return both;
+    }
+    Ln *both = ln_new(op == LN_EXISTS ? LN_AND : LN_IMPLIES, LT_B, 2);
+    both->a[0] = not, both->a[1] = y;
+    return both;
+}
+
 /* A quantifier op of e over its names to the i-th, around what body lowers
    its body to: nested, the first name innermost, as for_bindings varies it
    fastest. */
 static Ln *ly_quant(int op, Expr *e, int i, Ctx c, LyEnv *env, Def **defs, Expr **sets, Ln *(*body)(Expr *, Ctx, LyEnv *)) {
     if (i < 0) return body(e->args[0], c, env);
     Ln *x = ln_new(op, LT_B, 2);
-    x->a[0] = ly_domain(sets[i], c, env);
+    Expr *set = sets[i];
+    Ln *gone = set->kind == K_SETMINUS && op != SN_FORALL && ly_subset_var(set->args[1], c) ? ly_lower(set->args[1], c, env) : NULL;
+    if (gone && !ly_state_subset(gone)) gone = NULL;
+    x->a[0] = ly_domain(gone ? set->args[0] : set, c, env);
     x->slot = ly_nslots++;
     Ln *s = ln_new(LN_SLOT, LT_ID, 0);
     s->k = x->slot;
     LyEnv *p = xcalloc(1, sizeof *p);
     *p = (LyEnv){.d = defs[i], .n = s, .next = env};
     x->a[1] = ly_quant(op, e, i - 1, c, p, defs, sets, body);
+    if (gone) x->a[1] = ly_unless(op, s, gone, x->a[1]);
     Ln *y = x->a[1];   /* \A stops at what fails a filter: only \E filters */
     if (op == LN_EXISTS || op == SN_EXISTS) {
         int and = op == LN_EXISTS ? LN_AND : SN_AND;
