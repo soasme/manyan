@@ -296,7 +296,7 @@ def core? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
         ((o == "=" || o == "#") && fcnE? θ O R a && fcnE? θ O R b) ||
         ((o == "=" || o == "#") && partL? θ O R a && partL? θ O R b) ||
         ((o == "\\in" || o == "\\notin") && partE? θ O R a && partMem? θ O R b) ||
-        ((o == "=" || o == "#") && setsE? θ O R a && setsE? θ O R b) ||
+        ((o == "=" || o == "#") && setsM? θ O R a && setsM? θ O R b) ||
         (o == "\\cdot" && θ.flat && core? θ O R a && core? θ O R b) ||
         match a with
         | .name f => o == "app" && decide (f ∈ O) && decide (f ∈ R) && core? θ O R b
@@ -511,6 +511,17 @@ decreasing_by
     | (apply Prod.Lex.left; have := List.sizeOf_lt_of_mem ‹_ ∈ bs›; omega)
     | (apply Prod.Lex.left; omega)
 
+/-- Whether `e` is of `SetsE θ O R`: `{S1, ..., Sn}` or `{S : y \in s}` of `setE?` sets. -/
+def setsM? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
+  | .bind .map y s b => !decide (y ∈ reserved) && !decide (y ∈ R) && setE? θ O R s && setE? θ O R b
+  | e => setsE? θ O R e
+termination_by e => (sizeOf e, 9)
+decreasing_by
+  all_goals simp_wf
+  all_goals first
+    | (apply Prod.Lex.left; omega)
+    | (apply Prod.Lex.right; omega)
+
 /-- Whether `b` is a set of sets `PartMemE` asks `\in` of: a `core?` set or `SUBSET T` of a `setE?` `T`. -/
 def elemSet? (θ : Kinds) (O R : List _root_.String) (b : Expr) : Bool :=
   core? θ O R b || match b with
@@ -694,6 +705,17 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
           exact .lit fun b hb => ihs O R b (by have := List.sizeOf_lt_of_mem hb; simp at hn; omega) (h b hb)
         · simp [setsE?, ho] at h
       | _ => simp [setsE?] at h
+    have hsm : ∀ O R (e : Expr), sizeOf e < n → setsM? θ O R e = true → SetsE θ O R e := by
+      intro O R e hn h
+      cases e with
+      | bind b y s' p =>
+        cases b with
+        | map =>
+          simp only [setsM?, Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at h
+          obtain ⟨⟨⟨h1, h2⟩, hs⟩, hb⟩ := h
+          exact .map h1 h2 (ihs O R s' (by simp at hn; omega) hs) (ihs O R p (by simp at hn; omega) hb)
+        | _ => simp [setsM?, setsE?] at h
+      | _ => exact hss O R _ hn (by simpa [setsM?] using h)
     have hpm : ∀ O R (e : Expr), sizeOf e < n → partMem? θ O R e = true → PartMemE θ O R e := by
       intro O R e hn h
       unfold partMem? at h
@@ -786,7 +808,7 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
             · exact .eqFcn ho (ihf O R a (by simp at hn; omega) ha) (ihf O R b (by simp at hn; omega) hb)
             · exact .eqPart ho (hpl O R a (by simp at hn; omega) ha) (hpl O R b (by simp at hn; omega) hb)
             · exact .memPart ho (ihp O R a (by simp at hn; omega) ha) (hpm O R b (by simp at hn; omega) hb)
-            · exact .eqSets ho (hss O R a (by simp at hn; omega) ha) (hss O R b (by simp at hn; omega) hb)
+            · exact .eqSets ho (hsm O R a (by simp at hn; omega) ha) (hsm O R b (by simp at hn; omega) hb)
             · subst ho; exact .cdot hfl (ihc O R a (by simp at hn; omega) ha) (ihc O R b (by simp at hn; omega) hb)
             · split at h
               · rename_i f
