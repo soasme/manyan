@@ -275,6 +275,10 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.enabled_rep Spec.Model.enabledOk_oracle Spec.Model.enabledOk_blind Spec.Model.EnvRep.raise
 -- `ENABLED A` an instance marks, where ref answers it so, is Specifying Systems' `I!(ENABLED A)` (`atomIn`)
 #assert_axioms Spec.Model.enabledAt_marked
+-- `A \cdot B` of a step, where ref answers it from the states `A` allows (`cdotBy`), is what `den` has it mean: some
+-- state of any values that `A` allows from the first and `B` allows to the last (`Manyanlib/Ref/Spec/Complete.lean`);
+-- and the states it enumerates for it are exactly those it allows (`allows_cdot`, `states_complete`).
+#assert_axioms Spec.Model.cdot_rep Spec.Model.cdotOk_oracle Spec.Model.cdotOk_world allows_cdot
 -- Each behavior a model allows is a run of ref's search, and a property ref reports holds holds of it
 -- (`Manyanlib/Ref/Spec/Complete.lean`).
 #assert_axioms Spec.Model.reached Spec.Model.behavior_run Spec.Model.property_holds_model
@@ -293,6 +297,16 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.nextOk?_sound Spec.Model.model_deadlock_reached Spec.Model.model_deadlock_free
 #assert_axioms Spec.Model.model_property_holds_model
 #assert_axioms Spec.Model.model_property_violated_model
+-- Where an instance's marked `ENABLED` is in an atom, under `~`, `/\`, `\/`, `=>` and `<=>` or by the name of a
+-- definition that is one or names one (`atomM`, `PropAtomM`, `InvM`), a property ref reports, and an invariant,
+-- are as `atomM` reads them, in every model (`Manyanlib/Ref/Spec/Complete.lean`, `Decide.lean`).
+#assert_axioms Spec.Model.markedBelow_core Spec.Model.markedBelow_atomE Spec.Model.nameMark_core Spec.Model.nameMark_atomE
+#assert_axioms Spec.Model.atomM_of_clean Spec.Model.atomM_op Spec.Model.propAtomM_den Spec.Model.propAtomM_holds
+#assert_axioms Spec.Model.propertyM_holds_model Spec.Model.propertyM_violated_model Spec.Model.invariantM_den
+#assert_axioms Spec.Model.invariantM_holds Spec.Model.invariantM_violated
+#assert_axioms Spec.Model.propAtomMOk?_sound Spec.Model.invMOk?_sound
+#assert_axioms Spec.Model.model_property_holds_modelM Spec.Model.model_property_violated_modelM
+#assert_axioms Spec.Model.model_invariant_holdsM Spec.Model.model_invariant_violatedM
 -- The same of a property, as `tsem` (`Manyanlib/Ref/Spec/Temporal.lean`) reads it, where `tsemOk?` covers it: the
 -- formula `toLtl` writes holds where `tsem` says (`Manyanlib/Ref/Spec/TemporalRun.lean`).
 #assert_axioms Spec.Model.toLtl_tden Spec.Model.tscopeOf_wscope Spec.Model.toLtl_tsem
@@ -310,6 +324,10 @@ namespace Manyanlib.Ref
 -- (`Manyanlib/Ref/Spec/LazyRep.lean`).
 #assert_axioms Spec.Model.model_invariant_lazy Spec.Model.invariant_holds_lazy Spec.Model.invariant_den_lazy Spec.Model.natRec_lrep
 #assert_axioms Spec.Model.model_assume_lazy Spec.Model.lazyE_sound Spec.Model.LRep.eq_fcn Spec.Model.LRep.eq_lazy_ground
+-- The same where the assumption calls an operator whose arguments are functions kept unevaluated (`At(Id, 3) = 3`, `At(f, k) == f[k]`):
+-- the operators `lazyOps` lists, each read at the depths its body reads (`opL?`), are `OpsLRep` by induction over the list,
+-- from the operator's meaning in the module's scope (`ModOk.lookup_op`).
+#assert_axioms Spec.Model.opsLRep_of_check Spec.Model.ModOk.lookup_op Spec.Model.opsL?_lazyOps
 -- Functions whose values are sets (`Sub == [i \in Nat |-> SUBSET {i}]`), applied, `DOMAIN`'d, `EXCEPT`ed and compared, and sets named by
 -- a definition, read lazily (`Manyanlib/Ref/Spec/LazyFcn.lean`): `=` of any two values kept unevaluated or not, the definitions
 -- as `DefsLRep`, the walk's `topF?`, and the twins of the two headlines above.

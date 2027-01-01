@@ -95,6 +95,17 @@ MUTANTS = [
      '| none => pure ((← go t ρ a) ++ (← go t ρ b))', '| none => go t ρ a'),
     ("enumeration skips CASE's OTHER where no guard is decided", 'Manyanlib/Ref/Gen.lean',
      'if guards.contains (some true) then', 'if guards.any (· != some false) then'),
+    ("A \\cdot B's second action enumerated from the current state, not the one the first leaves", 'Manyanlib/Ref/Gen.lean',
+     'fun m => go (some m) t ρ b', 'fun m => go (some s) t ρ b'),
+    ("A \\cdot B's states `A` leaves open given the current state's values", 'Manyanlib/Ref/Gen.lean',
+     'fillStates g.c (some s) false (← go (some s) [] ρ a)', 'fillStates g.c (some s) true (← go (some s) [] ρ a)'),
+    ("A \\cdot B's second action checked from the current state, not the one the first leaves", 'Manyanlib/Ref/Check.lean',
+     'c.ev (.mk t (some u) false) ρ b >>= asBool else pure false', 'c.ev (.mk s (some u) false) ρ b >>= asBool else pure false'),
+    ("A \\cdot B checked as B \\cdot A", 'Manyanlib/Ref/Check.lean',
+     'def cdotBy (c : Ctx) (s u : State) (ρ : Env) (a b : Expr) : M Bool := do\n  let ts ← genStates c (some s) ρ a',
+     'def cdotBy (c : Ctx) (s u : State) (ρ : Env) (b a : Expr) : M Bool := do\n  let ts ← genStates c (some s) ρ a'),
+    ("A \\cdot B taken to hold where some state `A` allows is found, whatever `B` says", 'Manyanlib/Ref/Check.lean',
+     'c.ev (.mk t (some u) false) ρ b >>= asBool else pure false', 'pure true else pure false'),
     ("a set kept unevaluated at an unfinished state", 'Manyanlib/Ref/Sem.lean',
      'c.whole σ "a set or function kept unevaluated where the next state is not complete yet" fun σ => pure (.lazy (l σ))',
      'pure (.lazy (l σ))'),
@@ -410,6 +421,17 @@ MUTANTS = [
      '       else if o == "\\\\notin" then', '       else if o == "\\\\in" then'),
     ("an assumption that leaves elements out of a recursive set expanded to a depth of five only", 'Manyanlib/Ref/Spec/Report.lean',
      '(List.range 13).find? (fun k => core? θ O\' Rs (unfoldN', '(List.range 5).find? (fun k => core? θ O\' Rs (unfoldN'),
+    ("an instance's marked ENABLED of an atom of a property found never of the fragment (the proofs read it under a connective)", 'Manyanlib/Ref/Spec/Report.lean',
+     '''              (fun a => !(valsOk? Rs a.2 && propAtomMOk? θ O' Rs m.vars defs a.2 a.1)) with
+          | none =>
+            let hu''', '''              (fun a => !(valsOk? Rs a.2 && propAtomMOk? θ O' Rs m.vars defs a.2 a.1 && false)) with
+          | none =>
+            let hu'''),
+    ("an instance's marked ENABLED named by a definition read in the values the atom binds, not in none", 'Manyanlib/Ref/Spec/Verdict.lean',
+     '    | none, some (xs, t) => markedAtom M ι κ defs [] xs t\n    | _, _ => atomIn M ι κ defs ρ (.name y)\n  | .op o args =>\n    if markedBelow',
+     '    | none, some (xs, t) => markedAtom M ι κ defs ρ xs t\n    | _, _ => atomIn M ι κ defs ρ (.name y)\n  | .op o args =>\n    if markedBelow'),
+    ("a name that is an instance's marked ENABLED through another name not followed", 'Manyanlib/Ref/Spec/Verdict.lean',
+     "    | some ([], .name y') => nameMark defs k y'", "    | some ([], .name _) => none"),
 ]
 
 def failing():

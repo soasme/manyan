@@ -4,3 +4,5 @@ ValidateOpen validate_empty_tuple.itf.json
 ValidateOpen validate_empty_set.itf.json
 ValidateCount validate_count.itf.json
 ValidateCount validate_count_wrong.itf.json
+ActCdot act_cdot.itf.json
+ActCdot act_cdot_wrong.itf.json

@@ -226,7 +226,7 @@ def assumeReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.Strin
         -- functions kept unevaluated, applied, `EXCEPT`ed and compared (`LazyRep.lean`), functions of sets and
         -- `\in DOMAIN` (`LazyFcn.lean`): not written out, so not "as written"; tried where nothing above proves it
         let notProved :=
-          if hl : lazyE? θ O' Rs (lazyDefs θ O' Rs defs) 0 a then
+          if hl : lazyE? θ O' Rs (lazyDefs θ O' Rs defs) (lazyOps θ O' Rs defs (lazyDefs θ O' Rs defs) a) 0 a then
             claim (fun n b ev => model_assume_lazy.{0} h3 hsub hw hord hok hl (n := n) (b := b) ev)
               s!"assumption {i + 1} proved"
           else if hl : topF? θ O' Rs (lazyDefsAll θ O' Rs defs) a then
@@ -351,6 +351,14 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
           ⟨fun r h hx => model_invariant_lazyF.{0} h3 hsub hw hmd hord hok hspec (r := r) h hxe hl hx,
            fun d h => model_invariant_violated_lazyF.{0} h3 hsub hw hmd hord hok hspec (d := d) h hinv'⟩
           s!"invariant {x} proved"
+      else if hm : invMOk? θ O' Rs m.vars defs e then
+        -- an instance's marked `ENABLED` named by the invariant's definition: `atomM` reads it (`invariantM_holds`)
+        let hinv' : ∀ e', (x, e') ∈ md.invariants → invMOk? θ O' Rs m.vars defs e' = true := fun e' he' => by
+          rw [hinvs x e' he', ← hinvs x e hxe]; exact hm
+        claim (P := _ ∧ _)
+          ⟨fun r h hx => model_invariant_holdsM.{0} h3 hsub hw hmd hord hok hspec (r := r) h hxe hm hx,
+           fun d h => model_invariant_violatedM.{0} h3 hsub hw hmd hord hok hspec (d := d) h hinv'⟩
+          s!"invariant {x} proved"
       else (uniqInvariant m cfg md hmd hxe).getD
         s!"invariant {x} not proved: {shortly (atomWhy θ defs O' Rs e)} is not of the fragment") ++
     (if hdl : md.deadlock then
@@ -455,9 +463,25 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
               else line
             | none => line
           else out
-        | some (e, ρ) => s!"property {x} not proved: " ++
-          if valsOk? Rs ρ then s!"{shortly (atomWhy θ defs O' Rs e)} is not of the fragment"
-          else "a value it is evaluated with is not of the fragment"
+        | some (e', ρ) =>
+          -- where an instance's marked `ENABLED` is in an atom of the formula, under a connective or by the name of a definition
+          match hfaM : (md.fairness.foldl .and f).atoms.find?
+              (fun a => !(valsOk? Rs a.2 && propAtomMOk? θ O' Rs m.vars defs a.2 a.1)) with
+          | none =>
+            let hu : ∀ e', (x, e') ∈ md.properties → e' = e := fun e' he' => (hprops x e' he').trans (hprops x e hxe).symm
+            let ha := (Ltl.All_of_find hfaM).imp fun a h => by simpa using h
+            let A₀ : Formula → Prop := fun f' => (md.fairness.foldl .and f').All fun a => valsOk? Rs a.2 = true ∧
+              propAtomMOk? θ O' Rs m.vars defs a.2 a.1 = true
+            let holds := fun r h hx => pick_calm (A := A₀)
+              (model_property_holds_modelM.{0} h3 hsub hw hmd hord hok hspec (r := r) (x := x) h hx) hu hf ha
+            if hc : md.constraints.isEmpty ∧ md.actionConstraints.isEmpty then
+              claim (P := _ ∧ _) ⟨holds, fun r h hx => pick_violated (A := A₀) (model_property_violated_modelM.{0}
+                (hcon := List.isEmpty_iff.1 hc.1) (hacon := List.isEmpty_iff.1 hc.2) h3 hsub hw hmd hord hok hspec
+                (r := r) (x := x) h hx) hu hf ha⟩ s!"property {x} proved"
+            else s!"{claim holds s!"property {x} proved"} where it holds"
+          | some _ => s!"property {x} not proved: " ++
+            if valsOk? Rs ρ then s!"{shortly (atomWhy θ defs O' Rs e')} is not of the fragment"
+            else "a value it is evaluated with is not of the fragment"
       | .error (.undef why) | .error (.undefBool why) | .error (.unknown why) => s!"property {x} not proved: {why}"
       -- `F -+-> G`, as `While.solve` answers it
       match While.arrow md.c 100 [] e with
