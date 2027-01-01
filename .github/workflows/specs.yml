@@ -26,7 +26,8 @@ jobs:
   tlc:
     # A branch of this repository runs on the self-hosted `do` box, as quick.yml does, a fork on
     # GitHub's. It was the last job to finish on 12 of 36 pull requests, most of that queue time.
-    runs-on: ${{ github.event.pull_request.head.repo.full_name == github.repository && fromJSON('["self-hosted","do"]') || 'ubuntu-latest' }}
+    # `heavy`: the 4-core runners. On a 2-core one it ran 44 minutes, against 22 on GitHub's.
+    runs-on: ${{ github.event.pull_request.head.repo.full_name == github.repository && fromJSON('["self-hosted","do","heavy"]') || 'ubuntu-latest' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
