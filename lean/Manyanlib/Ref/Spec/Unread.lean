@@ -188,11 +188,6 @@ that depth. Where `Kinds.cdotU` holds, what `EnvRep` keeps of each entry (`Kinds
 is what the move asks: the module's definitions are rebuilt at the new depth (`ModClean`), the entries of names the
 operands may mention (`Kinds.ag`) are values, and no entry is an operator or a recursive function. -/
 
-theorem bindParams_map_fst (ps : List _root_.String) (as : List (Arg U)) : (M.bindParams ps as).map (·.1) = ps := by
-  unfold Model.bindParams
-  rw [List.map_fst_zip]
-  simp; omega
-
 private theorem lookup_cons_eq' {α : Type _} {x y : _root_.String} (m : α) (l : List (_root_.String × α)) (h : y = x) :
     ((x, m) :: l).lookup y = some m := by subst h; simp [List.lookup]
 
