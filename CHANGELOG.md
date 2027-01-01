@@ -1,5 +1,14 @@
 Unreleased:
 
+2027-01-02 0.40.1:
+
+Manyan 0.40.1 checks a spec with a VIEW and a SYMMETRY up to 5.6 times faster: Raft models take two fifths to a fifth of the CPU they did, with the same states. -jit hashes a small nested value once. Install: https://manyan.julin.ai/install.sh
+
+Changed:
+
+- Under a VIEW and a SYMMETRY, finding a state's least permutation permutes only what holds a model value, stops at the first variable that is greater than the least so far, and keeps what it made for the states of one expansion. In CPU seconds, before and after: RaftWithReconfigJointConsensus 61.4 and 11.0, RaftFsync 15.1 and 5.9, PullRaftVariant2 12.5 and 4.1, PullRaft 8.9 and 3.1, Raft 8.7 and 3.5. The state counts are unchanged (#2103).
+- `-jit` keeps the hash of each value of at most 16 bits by its bits, so a changed variable is hashed from its slots' kept hashes: 7.2% fewer instructions on PaxosCommit and 11.4% fewer on MCKVSSafetySmall (#2070).
+
 2027-01-01 0.40.0:
 
 Manyan 0.40.0 brings -jit, still opt-in: actions, invariants and Init lowered to packed states and compiled C, with the same answers as the default engine. The default engine is unchanged, and checks set operations faster. Install: https://manyan.julin.ai/install.sh

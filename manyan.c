@@ -28244,7 +28244,7 @@ static uint64_t ly_slots_sum(Layout *l, const uint64_t *w, int64_t *at, int64_t 
     return sum;
 }
 
-static uint64_t ly_hash(Layout *l, const uint64_t *w, int64_t *at, uint64_t *x) {
+static uint64_t ly_hash_walk(Layout *l, const uint64_t *w, int64_t *at, uint64_t *x) {
     uint64_t sum = 0, h;
     switch (l->kind) {
     case LY_ATOM: {
@@ -28280,6 +28280,23 @@ static uint64_t ly_hash(Layout *l, const uint64_t *w, int64_t *at, uint64_t *x) 
         return *x = h;
     }
     }
+}
+
+/* l's hash of the value in w at *at. A value of few bits has its hash kept,
+   by its bits: a function's slots, a record's fields, a set's, hashed once
+   for each of the values they take, not each time a state holds one. */
+#define LY_SMALL 16
+static uint64_t ly_hash(Layout *l, const uint64_t *w, int64_t *at, uint64_t *x) {
+    if (l->kind == LY_ATOM || l->bits > LY_SMALL) return ly_hash_walk(l, w, at, x);
+    int64_t from = *at, s = from & 63;
+    uint64_t k = w[from >> 6] >> s;
+    if (s + l->bits > 64) k |= w[(from >> 6) + 1] << (64 - s);
+    k &= ((uint64_t)1 << l->bits) - 1;
+    from += l->bits;
+    if (!l->wh) l->wh = xcalloc((size_t)1 << l->bits, sizeof *l->wh), l->whas = xcalloc((size_t)1 << l->bits, 1);
+    if (l->whas[k]) *at = from;
+    else l->wh[k] = ly_hash_walk(l, w, at, x), l->whas[k] = 1;
+    return *x = l->wh[k];
 }
 
 /* MANYAN_LAYOUT=check: each state stored packed and unpacked again, which
@@ -31268,7 +31285,6 @@ static uint64_t ly_fp_sym(const uint64_t *w) {
 }
 
 /* Successor j's fingerprint, as fingerprint finds it of its values. */
-#define LY_SMALL 16
 static uint64_t ly_fp(int j) {
     const uint64_t *w = ly_out + (size_t)j * (size_t)ly_words;
     if (nsymmetry) return ly_fp_sym(w);

@@ -6,6 +6,7 @@
 \* Vanlightly/raft-tlaplus RaftWithReconfigJointConsensus, 70 s of CPU). The
 \* test fails by its time.
 \* seconds: 15
+\* no-coordinator: its coordinator holds about 25 times a one-process run's memory (#2104)
 EXTENDS Naturals, Sequences, FiniteSets, TLC
 CONSTANTS Procs
 VARIABLES table, msgs, seen, log, term
