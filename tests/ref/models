@@ -323,6 +323,8 @@ FcnLazyRcd
 FcnLazyRcdBad
 FcnLazyLet
 FcnLazyLetBad
+FcnLazyUnder
+FcnLazyUnderBad
 InstAssumeUndef
 InstAssumeUndefEmpty
 InstAssumeDef
