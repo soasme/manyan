@@ -1,0 +1,14 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Invariant Inv is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ x = {}
+/\ y = FALSE
+
+State 2: <Next line 8, col 9 to line 10, col 41 of module view_sets_sums>
+/\ x = {2, 3}
+/\ y = FALSE
+
+3 states generated, 3 distinct states found, 1 states left on queue.
+The depth of the complete state graph search is 2.
+exit 12
