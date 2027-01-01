@@ -329,3 +329,5 @@ RecursiveUnfixedFcn
 RecursiveFiniteDomain
 RecursiveUnfixedDomain
 CfgRowsSubst
+FragSetCase
+FragSetOpArg
