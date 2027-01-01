@@ -2,8 +2,9 @@
 # the IR's builder and tlasm's parsers under libFuzzer with ASan and UBSan,
 # the sanitized build over the suites and mutated models, and make test's
 # suites. Run by hand, by a push to a gates/ branch, or by a pull request to
-# a next- or release- branch (with 10 minutes of libFuzzer); each job fails
-# on any disagreement or sanitizer report.
+# a next- or release- branch; each job fails on any disagreement or sanitizer
+# report. libFuzzer has 45 minutes on a release's gates (gates/r*) and by hand,
+# 10 on a combo's (other gates/ branches) and on a pull request.
 name: gates
 
 on:
@@ -11,7 +12,7 @@ on:
     inputs:
       runs: { description: "fuzz-model and fuzz runs", default: "1000" }
       seed: { description: "their seed", default: "1" }
-      minutes: { description: "libFuzzer's time on fuzz_ir", default: "45" }
+      minutes: { description: "libFuzzer's time on each fuzz job", default: "45" }
   push:
     branches: ["gates/**"]
   pull_request:
@@ -24,7 +25,7 @@ concurrency:
 env:
   RUNS: ${{ inputs.runs || '1000' }}
   SEED: ${{ inputs.seed || '1' }}
-  MINUTES: ${{ inputs.minutes || (github.event_name == 'pull_request' && '10') || '45' }}
+  MINUTES: ${{ inputs.minutes || (startsWith(github.ref_name, 'gates/r') && '45') || '10' }}
 
 jobs:
   # Heavy jobs skip a pull request that changes docs only (.github/code-changed.sh).
@@ -77,7 +78,7 @@ jobs:
   fuzz-ir:
     if: needs.changes.outputs.code == 'true'
     needs: changes
-    runs-on: ${{ github.event_name != 'pull_request' && fromJSON('["self-hosted","do","heavy"]') || 'ubuntu-latest' }}
+    runs-on: ${{ github.event_name != 'pull_request' && fromJSON('["self-hosted","do"]') || 'ubuntu-latest' }}   # a fuzz run for MINUTES: any do runner
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
@@ -100,7 +101,7 @@ jobs:
   fuzz-tlasm:
     if: needs.changes.outputs.code == 'true'
     needs: changes
-    runs-on: ${{ github.event_name != 'pull_request' && fromJSON('["self-hosted","do","heavy"]') || 'ubuntu-latest' }}
+    runs-on: ${{ github.event_name != 'pull_request' && fromJSON('["self-hosted","do"]') || 'ubuntu-latest' }}   # a fuzz run for MINUTES: any do runner
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
@@ -138,10 +139,15 @@ jobs:
           path: |
             .obj/unpack-*
 
+  # make test is test-spec and test-rest (the Makefile's TEST_REST), each a job.
   suite:
     if: needs.changes.outputs.code == 'true'
     needs: changes
-    runs-on: ${{ github.event_name != 'pull_request' && fromJSON('["self-hosted","do","heavy"]') || 'ubuntu-latest' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [test-spec, test-rest, test-jit, fuzz-while]
+    runs-on: ${{ github.event_name != 'pull_request' && fromJSON(matrix.part == 'test-jit' && '["self-hosted","do","heavy"]' || '["self-hosted","do"]') || 'ubuntu-latest' }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
@@ -151,7 +157,7 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: astral-sh/setup-uv@v10.4.2
-      - run: make test test-jit fuzz-while RUNS=$RUNS SEED=$SEED
+      - run: make ${{ matrix.part }} RUNS=$RUNS SEED=$SEED
       # The workspace stays on a self-hosted runner and its disk is small: drop what this job built.
       - if: always() && runner.environment == 'self-hosted'
         run: git clean -fdxq -e .obj/tla -e '.obj/CommunityModules-*'
@@ -171,11 +177,24 @@ jobs:
     uses: ./.github/workflows/traces.yml
     with: { full: true }
 
+  # make sanitize's parts, and tests/recover_runner.py's cases in three shards:
+  # under ASan they took 66 of its 86 minutes.
   sanitize:
     if: needs.changes.outputs.code == 'true'
     needs: changes
-    runs-on: ${{ github.event_name != 'pull_request' && fromJSON('["self-hosted","do","heavy"]') || 'ubuntu-latest' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: suites, make: sanitize-suites sanitize-cli sanitize-net fuzz, heavy: true }
+          - { part: recover 0/3, make: sanitize-recover, shard: 0/3 }
+          - { part: recover 1/3, make: sanitize-recover, shard: 1/3 }
+          - { part: recover 2/3, make: sanitize-recover, shard: 2/3 }
+    name: sanitize (${{ matrix.part }})
+    runs-on: ${{ github.event_name != 'pull_request' && fromJSON(matrix.heavy && '["self-hosted","do","heavy"]' || '["self-hosted","do"]') || 'ubuntu-latest' }}
     timeout-minutes: 300
+    env:
+      RECOVER_SHARD: ${{ matrix.shard || '0/1' }}
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/tla-tools
@@ -183,7 +202,7 @@ jobs:
         with:
           path: .obj/deps
           key: deps-${{ runner.environment == 'self-hosted' && 'do' || 'ubuntu-latest' }}-${{ hashFiles('deps/build.sh', 'deps/cygwin-wincrypt.h') }}
-      - run: make sanitize sanitize-net fuzz RUNS=$RUNS SEED=$SEED
+      - run: make ${{ matrix.make }} RUNS=$RUNS SEED=$SEED
       # The workspace stays on a self-hosted runner and its disk is small: drop what this job built, but the deps cache, which the post step saves.
       - if: always() && runner.environment == 'self-hosted'
         run: git clean -fdxq -e .obj/tla -e '.obj/CommunityModules-*' -e .obj/deps
