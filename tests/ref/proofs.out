@@ -1317,3 +1317,14 @@ invariant Filter proved as written
 CfgRowsSubstWins
 invariant Inv proved as written
 deadlock proved as written
+FragSetCase
+assumption 1 proved as written
+invariant Case1 proved as written
+invariant Case2 proved as written
+invariant Case3 proved as written
+FragSetOpArg
+assumption 1 proved as written
+assumption 2 proved as written
+invariant Arg1 proved as written
+invariant Arg2 proved as written
+invariant Arg3 proved as written

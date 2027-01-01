@@ -349,3 +349,5 @@ QuantNear
 CfgRowsSubst
 ExceptPart
 CfgRowsSubstWins
+FragSetCase
+FragSetOpArg
