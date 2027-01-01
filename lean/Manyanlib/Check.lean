@@ -2,6 +2,7 @@ import Manyanlib.Eval
 import Manyanlib.Ref.Graph
 import Manyanlib.Ref.OpenCheck
 import Manyanlib.Ref.Spec.Report
+import Manyanlib.Ref.Spec.OnePoint
 
 /-!
 # Checking a model
@@ -153,7 +154,8 @@ override of a built-in, `Nat <- D`, as `D` written in its place, as TLC
 reads it (`Spec.Model.overrides`), and each operator the configuration gives
 by rows as a definition (`Spec.Model.rowsAsDefs`), and each substitution of a
 constant or of an operator of the language as such (`substsAsDefs`), and each definition of
-one a different name (`userOps`). Every command checks these, so what
+one a different name (`userOps`), and each form `\E x : x = e /\ P` that TLC refuses as the
+bounded form or value it is (`Module.rewriteForms`). Every command checks these, so what
 `manyan-sem model` checks is what `manyan-sem proof`'s theorems are of. -/
 def checked (mods : List Module) (m : Module) (cfg : Config) : M (Module × Config) := do
   let fm ← flatten mods m (cfg.modSubsts.map (fun (n, x, _) => (n, x)) ++
@@ -165,7 +167,9 @@ def checked (mods : List Module) (m : Module) (cfg : Config) : M (Module × Conf
   let xs := cfg.substs.map (·.1) ++ cfg.consts.map (·.1)
   let (m, cfg) := Spec.Model.overrides (replacedInInstances mods m xs (← ownInInstances mods m xs fm)) cfg
   let (m, cfg) := Spec.Model.rowsAsDefs m cfg
-  pure (substsAsDefs (userOps m cfg) cfg)
+  let (m, cfg) := substsAsDefs (userOps m cfg) cfg
+  -- a quantifier over all values TLC refuses, as the bounded form or value it is (`den_onePoint`)
+  pure (m.rewriteForms, cfg)
 
 /-- What checking a model gives. -/
 inductive Result where

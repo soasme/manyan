@@ -154,7 +154,19 @@ property holds. A property is decided as a formula of linear-time
 temporal logic over the state graph: its negation's tableau and the
 graph have a product with a fair cycle, or not. An action as a property,
 which TLC refuses, holds of a behavior whose first step it holds of, as
-in TLA⁺ (a first step may stutter). It has no `-timeout` or `-memory`, as
+in TLA⁺ (a first step may stutter). A quantifier over all values that TLC refuses,
+`\E x : x = e /\ P`, `\A x : x = e => P`, `\E x : x = e`, `CHOOSE x : x = e`,
+`\E x : x \in S /\ P` and `\A x : x \in S => P`, is read as the bounded form or the value it
+is (`\E x \in {e} : P`, `TRUE`, `e`, `\E x \in S : P`; `Expr.onePoint`, with `e` not mentioning
+`x`, `P` reading `x` as a constant: `x'` is `x`), so the proofs of the bounded forms apply;
+`den_onePoint` says it means the same in every model (Specifying Systems §16.1).
+`CHOOSE x : x \in S /\ P`, which has several values, and any other quantifier over all
+values stay `unknown`. A module's definitions and assumptions are read so (`Module.rewriteForms`,
+in `checked`), and its lines are `proved`, not `proved as written`: nothing yet says the module
+read so means what the module as written does, so they are of the module with the forms
+written as their bounded forms, as `Module.uniq`'s are (`tests/ref/OnePointForms`). An
+expression on standard input is `proved` of the expression as written
+(`model_value_forms`, `model_same_forms`). It has no `-timeout` or `-memory`, as
 Manyan has: a run is bounded from outside. With `TRACE`, a
 behavior Manyan prints, it also says whether that is a behavior of the
 specification that shows the error. Modules beside `M.tla` that it

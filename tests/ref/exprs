@@ -234,3 +234,20 @@ CASE 1 = 1 -> SUBSET {1} [] TRUE -> {}
 <<SUBSET {1}>> \notin [Nat -> SUBSET {1}]
 LET Ap(Op(_), a) == Op(a) IN Ap(SUBSET, {1})
 LET Ap(Op(_), a) == Op(a) IN Ap(SUBSET, Nat)
+\E x : x = 1 /\ x > 0
+\E x : x = 1 /\ x > 1
+\E x : x = 1 /\ x > 0 /\ x < 2
+\E x : x = <<>>[1]
+\E x : x = 1 /\ \E y : y = x /\ y > 0
+\A x : x = 2 => x > 1
+\A x : x = 2 => x > 3
+CHOOSE x : x = 5
+CHOOSE x : x = {1, 2}
+LET y == 2 IN CHOOSE x : x = y
+LET f(a) == a + 1 IN f(CHOOSE x : x = 7)
+\E x : x \in {1, 2} /\ x > 1
+\E x : x \in {1, 2} /\ x > 2
+\A x : x \in {1, 2} => x > 0
+\A x : x \in {1, 2} => x > 1
+CHOOSE x : x \in {1, 2} /\ x > 0
+\E x : x = x + 1 /\ TRUE

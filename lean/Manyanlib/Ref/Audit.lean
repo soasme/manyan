@@ -81,6 +81,8 @@ import Manyanlib.Ref.Spec.Recursive
 import Manyanlib.Ref.Spec.TypeRows
 import Manyanlib.Ref.Spec.Laws
 import Manyanlib.Ref.Spec.Pointwise
+import Manyanlib.Ref.Spec.OnePoint
+import Manyanlib.Ref.Spec.OnePointValue
 
 /-!
 # What is proved, and on what
@@ -624,5 +626,14 @@ namespace Manyanlib.Ref
 -- A closure may name its own name where `wrapEnv` wraps it (`safeOrder`: no `LET` captures a name of an earlier one), so an
 -- operator applied to an argument that calls an operator on it is read through nested closures.
 #assert_axioms Spec.Model.safeOrder_pairwise
+
+-- A quantifier over all values that TLC refuses, `\E x : x = e /\ P`, `\A x : x = e => P`, `\E x : x = e`,
+-- `CHOOSE x : x = e`, `\E x : x \in S /\ P` and `\A x : x \in S => P`, written as the bounded form or the
+-- value it is (`Expr.onePoint`) means the same in every model of TLAPS's axioms, under any scope that binds none of
+-- `=`, `/\`, `=>`, `\in` and `{}` (`Manyanlib/Ref/Spec/OnePoint.lean`).
+#assert_axioms Spec.Model.den_onePoint Spec.Model.den_rewriteForms
+-- an expression on standard input with those forms, which `manyan-sem` evaluates written as their bounded form or value, is
+-- the value it finds in every model (`model_value`, `model_same`)
+#assert_axioms Spec.Model.model_value_forms Spec.Model.model_same_forms
 
 end Manyanlib.Ref
