@@ -1228,3 +1228,5 @@ assumption 1 proved as written
 assumption 2 proved as written
 RecursiveUnfixedDomain
 unknown: RECURSIVE R, whose fixed point is not shown to exist
+CfgRowsSubst
+not proved: an operator the configuration defines by rows is not of the fragment
