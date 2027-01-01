@@ -15,6 +15,7 @@ import Manyanlib.Ref.Spec.Try
 import Manyanlib.Ref.Spec.Agree
 import Manyanlib.Ref.Spec.TwinMod
 import Manyanlib.Ref.Spec.JoinExample
+import Manyanlib.Ref.Spec.Unread
 -- imported by the files of `manyan-sem prove`; not by Proof.lean, whose importers index a `trace[..]`
 import Manyanlib.Ref.Spec.OpenOnError
 import Manyanlib.Ref.Blind
@@ -276,6 +277,9 @@ namespace Manyanlib.Ref
 -- A recursive function's `FcnRep` at a depth holds at every greater one, from the data `EnvRep.fcn` keeps; so does an environment
 -- with no recursive operator (`Manyanlib/Ref/Spec/Fragment.lean`, `LazyFcn.lean`).
 #assert_axioms Spec.Model.FcnRep.raise Spec.Model.EnvRep.raiseFcn Spec.Model.FcnRep.raise_sound Spec.Model.EnvRep.raise_sound
+-- Two scopes `DefsRep` relates to a module, at any depths, look up alike each name whose definition reads no recursive or
+-- hidden one: the same-meaning step `EnvRep.raise_unread` (not proved) needs (`Manyanlib/Ref/Spec/Unread.lean`).
+#assert_axioms Spec.Model.DefsRep.lookup_unread Spec.Model.DefsRep.den_unread Spec.Model.DefsRep.entry_expr Spec.Model.DefsRep.entry_op
 -- `ENABLED A` an instance marks, where ref answers it so, is Specifying Systems' `I!(ENABLED A)` (`atomIn`)
 #assert_axioms Spec.Model.enabledAt_marked
 -- `A \cdot B` of a step, where ref answers it from the states `A` allows (`cdotBy`), is what `den` has it mean: some
