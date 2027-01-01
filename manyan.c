@@ -30374,6 +30374,20 @@ static Ln *ly_fcn_slots(Expr *e, Ctx c, LyEnv *env, int var) {
     return x;
 }
 
+/* S \cup {...} and S \ {...}, S a subset's place of layout l or such a step of one: the steps, each over the last; NULL if e is not. */
+static Ln *ly_steps(Expr *e, Ctx c, LyEnv *env, Layout *l) {
+    if ((e->kind != K_CUP && e->kind != K_SETMINUS) || e->args[1]->kind != X_SETENUM) return NULL;
+    Expr *set = e->args[1];
+    Ln *base = ly_steps(e->args[0], c, env, l);
+    if (!base) base = ly_lower(e->args[0], c, env);
+    if (base->t != LT_P || base->l != l) return NULL;
+    Ln *x = ln_new(e->kind == K_CUP ? LN_WITH : LN_WITHOUT, LT_P, 1 + set->n);
+    x->a[0] = base, x->l = l;
+    for (int i = 0; i < set->n; i++)
+        if ((x->a[1 + i] = ly_val(ly_lower(set->args[i], c, env)))->t == LT_P) ly_fail();
+    return x;
+}
+
 static Ln *ly_rhs(Expr *e, Ctx c, LyEnv *env, int var) {
     Layout *l = layouts[var];
     if (e->kind == K_CALL && !e->def->replacement && l->kind == LY_SEQ && ((e->def->native == n_append && e->n == 2) || (e->def->native == n_tail && e->n == 1))) {
@@ -30419,18 +30433,9 @@ static Ln *ly_rhs(Expr *e, Ctx c, LyEnv *env, int var) {
     }
     Ln *slots = e->kind == X_FCN && l->kind == LY_FCN ? ly_fcn_slots(e, c, env, var) : NULL;
     if (slots) return slots;
-    if (e->kind == K_CUP && l->kind == LY_SUBSET) {
-        Ln *base = ly_lower(e->args[0], c, env);
-        Expr *add = e->args[1];
-        if (base->t == LT_P && base->l == l && add->kind == X_SETENUM) {
-            Ln *x = ln_new(LN_WITH, LT_P, 1 + add->n);
-            x->a[0] = base, x->l = l;
-            for (int i = 0; i < add->n; i++) {
-                x->a[1 + i] = ly_val(ly_lower(add->args[i], c, env));
-                if (x->a[1 + i]->t == LT_P) ly_fail();
-            }
-            return x;
-        }
+    if (l->kind == LY_SUBSET) {
+        Ln *x = ly_steps(e, c, env, l);
+        if (x) return x;
     }
     Ln *v = ly_lower(e, c, env);
     return v->t == LT_P && v->l == l ? v : ly_val(v);   /* a place of its layout is copied */
@@ -30874,6 +30879,22 @@ static void ly_seq_step(Layout *l, Ln *v, uint64_t *w, int64_t at) {
     ly_clear(w, at, lb), i = at, ly_put(w, &i, lb, (uint64_t)len);
 }
 
+/* Whether r adds elements to a subset or takes them out. */
+static int ly_step(Ln *r) { return r->op == LN_WITH || r->op == LN_WITHOUT; }
+
+/* The steps of r, innermost first, on the words w of a subset of l. */
+static void ly_steps_on(Layout *l, Ln *r, uint64_t *w) {
+    if (!ly_step(r)) return;
+    ly_steps_on(l, r->a[0], w);
+    for (int i = 1; i < r->n; i++) {
+        int rank = ly_rank_put(l->sub[0], ly_value_id(r->a[i]));
+        if (rank < 0) ly_fail();
+        uint64_t bit = (uint64_t)1 << ((1 + rank) & 63);
+        if (r->op == LN_WITH) w[(1 + rank) >> 6] |= bit;
+        else w[(1 + rank) >> 6] &= ~bit;
+    }
+}
+
 /* Writes the value x' = e gives x, of s, at w. */
 static void ly_assign_to(Ln *s, uint64_t *w) {
     Layout *l = layouts[s->k];
@@ -30886,8 +30907,10 @@ static void ly_assign_to(Ln *s, uint64_t *w) {
         ly_seq_step(l, r, w, 0);
         return;
     }
-    if (r->op == LN_EXCEPT || r->op == LN_WITH || r->t == LT_P) {
-        LyPlace p = ly_place(r->op == LN_EXCEPT || r->op == LN_WITH ? r->a[0] : r);
+    if (r->op == LN_EXCEPT || ly_step(r) || r->t == LT_P) {
+        Ln *root = r;
+        while (ly_step(root)) root = root->a[0];
+        LyPlace p = ly_place(r->op == LN_EXCEPT ? r->a[0] : root);
         if (p.at) memset(w, 0, sizeof(uint64_t) * n), ly_copy(w, 0, p.w, p.at, l->bits);
         else memcpy(w, p.w, sizeof(uint64_t) * n);   /* a variable's words, whole, the bits past it clear */
         if (r->op == LN_EXCEPT && r->k) w[0] = (w[0] & ~(uint64_t)3) | (uint64_t)(r->k - 1);   /* [x \in D |-> e]: its tag */
@@ -30906,13 +30929,9 @@ static void ly_assign_to(Ln *s, uint64_t *w) {
                 } else if (v->op == LN_APPEND || v->op == LN_TAIL) ly_seq_step(v->l, v, t.w, t.at);
                 else ly_write_value(r->a[i]->l, t.w, t.at, v);
             }
-        else if (r->op == LN_WITH) {
+        else if (ly_step(r)) {
             if (w[0] & 1) ly_fail();   /* an interval: the engine's */
-            for (int i = 1; i < r->n; i++) {
-                int rank = ly_rank_put(l->sub[0], ly_value_id(r->a[i]));
-                if (rank < 0) ly_fail();
-                w[(1 + rank) >> 6] |= (uint64_t)1 << ((1 + rank) & 63);
-            }
+            ly_steps_on(l, r, w);
         }
     } else memset(w, 0, sizeof(uint64_t) * n), ly_write_value(l, w, 0, r);
 }

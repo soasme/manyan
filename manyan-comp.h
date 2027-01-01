@@ -52,7 +52,8 @@ enum {
     LN_EXISTS, LN_FORALL, LN_IF, LN_EVAL,
     /* what SN_ASSIGN gives its variable, other than a place of its layout
        or an id: an EXCEPT of a place (the place, then each clause's path in
-       the successor, from LN_TARGET, and its value), a subset with ids added */
+       the successor, from LN_TARGET, and its value), a subset with ids added
+       (LN_WITH, and LN_WITHOUT at the end: removed) */
     LN_EXCEPT, LN_WITH, LN_TARGET,
     LN_TOBOOL,   /* an id's Boolean */
     LN_KEPT,     /* a[0], a definition without parameters that checks share: its value for the state, kept */
@@ -67,7 +68,8 @@ enum {
     LN_SEQLEN,   /* Len(a[0]), a[0] a sequence's place: an integer */
     LN_SEQAT,    /* a[0][a[1]], a[0] a sequence's place, a[1] an integer (none: 1): the element's place */
     LN_APPEND,   /* Append(a[0], a[1]), a[0] a sequence's place: only what an x' = writes */
-    LN_TAIL      /* Tail(a[0]), a[0] a sequence's place: only what an x' = writes */
+    LN_TAIL,     /* Tail(a[0]), a[0] a sequence's place: only what an x' = writes */
+    LN_WITHOUT   /* a[0] \ {a[1..]}, a[0] a subset's place or LN_WITH or LN_WITHOUT of one: the elements' bits cleared in place */
 };
 /* Statements: the generator's ways (gen_untracked), in its order. */
 enum { SN_AND = 64, SN_OR, SN_EXISTS, SN_FORALL, SN_IF, SN_IMPLIES, SN_GUARD, SN_ASSIGN, SN_UNCHANGED };

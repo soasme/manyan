@@ -631,6 +631,20 @@ static void write_value(ManyanCompUnit *u, const Tree *tr, Text *t, const Manyan
     put(t, ");\n");
 }
 
+/* Whether r adds elements to a subset or takes them out. */
+static int is_step(const ManyanCompNode *r) { return r->op == LN_WITH || r->op == LN_WITHOUT; }
+
+/* The steps of r, innermost first, on the words d of s's subset (ly_steps_on). */
+static void steps(ManyanCompUnit *u, const Tree *tr, Text *b, const ManyanCompNode *s, const ManyanCompNode *r) {
+    if (!is_step(r)) return;
+    steps(u, tr, b, s, arg(tr, r, 0));
+    for (int i = 1; i < r->n; i++) {
+        put(b, "{ int rk = A->rank_put(T[%d], ", tnum(u, s->sub));
+        value_id(u, tr, b, arg(tr, r, i));
+        put(b, ");\nif (rk < 0) A->fail();\nd[(1 + rk) >> 6] %s ((uint64_t)1 << ((1 + rk) & 63)); }\n", r->op == LN_WITH ? "|=" : "&= ~");
+    }
+}
+
 /* s's x' = e written at d (ly_assign_to), as a function of its own. */
 static int assign_fn(ManyanCompUnit *u, const Tree *tr, const ManyanCompNode *s) {
     const ManyanCompNode *r = arg(tr, s, 0);
@@ -641,10 +655,12 @@ static int assign_fn(ManyanCompUnit *u, const Tree *tr, const ManyanCompNode *s)
     int step = r->op == LN_APPEND || r->op == LN_TAIL;   /* a sequence's Append or Tail: the checker's, in place */
     for (int i = 1; r->op == LN_EXCEPT && i < r->n; i += 2) step |= arg(tr, r, i + 1)->op == LN_APPEND || arg(tr, r, i + 1)->op == LN_TAIL;
     if (step) put(&b, "A->assign_to(T[%d], d);\n", tnum(u, s->ln));
-    else if (r->op == LN_EXCEPT || r->op == LN_WITH || r->t == LT_P) {
+    else if (r->op == LN_EXCEPT || is_step(r) || r->t == LT_P) {
         put(&b, "uint64_t *w; int64_t at;\n");
-        if (r->op == LN_EXCEPT || r->op == LN_WITH) place(u, tr, &b, arg(tr, r, 0));
-        else place(u, tr, &b, r);
+        const ManyanCompNode *root = r;
+        while (is_step(root)) root = arg(tr, root, 0);
+        if (r->op == LN_EXCEPT) place(u, tr, &b, arg(tr, r, 0));
+        else place(u, tr, &b, root);
         put(&b, "if (at) { for (int j = 0; j < %lld; j++) d[j] = 0; COPY(d, 0, w, at, %lld); }\nelse for (int j = 0; j < %lld; j++) d[j] = w[j];\n",
             nw, (long long)s->bits, nw);
         if (r->op == LN_EXCEPT && r->k) put(&b, "d[0] = (d[0] & ~(uint64_t)3) | %lld;\n", (long long)(r->k - 1));   /* [x \in D |-> e]: its tag */
@@ -663,13 +679,9 @@ static int assign_fn(ManyanCompUnit *u, const Tree *tr, const ManyanCompNode *s)
                 } else write_value(u, tr, &b, arg(tr, r, i), "w", "at", v);
                 put(&b, "}\n");
             }
-        else if (r->op == LN_WITH) {
+        else if (is_step(r)) {
             put(&b, "if (d[0] & 1) A->fail();\n");
-            for (int i = 1; i < r->n; i++) {
-                put(&b, "{ int rk = A->rank_put(T[%d], ", tnum(u, s->sub));
-                value_id(u, tr, &b, arg(tr, r, i));
-                put(&b, ");\nif (rk < 0) A->fail();\nd[(1 + rk) >> 6] |= (uint64_t)1 << ((1 + rk) & 63); }\n");
-            }
+            steps(u, tr, &b, s, r);
         }
     } else {
         put(&b, "for (int j = 0; j < %lld; j++) d[j] = 0;\n", nw);
