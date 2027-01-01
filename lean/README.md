@@ -1262,12 +1262,16 @@ the specification satisfies that formula, its atoms meaning what
 `atomIn` has them mean in the model. `WF_v(A)` and `SF_v(A)` are so read as TLAPS reads them
 (`enabled_iff`).
 
-Where an instance's marked `ENABLED` is inside an atom, under `~`, `<=>`, `/\`, `\/` or `=>`, or named by a definition
+Where an instance's marked `ENABLED` is inside an atom, under `~`, `<=>`, `/\`, `\/` or `=>`, under a bounded `\A` or `\E`
+over an enumerated set, or named by a definition
 (`I!E`, `E == I!E`: `nameMark` follows a chain of names to it), `atomM` reads each part as `atomIn` does and
 the marked one through the twin of its action (`markedAtom`): `PropAtomM`, `propAtomM_den` and `model_property_holds_modelM`,
 `model_property_violated_modelM` say that of a property, and `InvM`, `invariantM_den` and `model_invariant_holdsM`,
-`model_invariant_violatedM` of an invariant (`InstEnabled`, `InstEnabledAtom`). Where such an atom is
-under a quantifier or an operator's argument it is not proved (`InstEnabledAtomBad`). `tsemOk?` and
+`model_invariant_violatedM` of an invariant (`InstEnabled`, `InstEnabledAtom`, `InstEnabledAtomBad`, `InstEnabledQuant`).
+Under a quantifier `atomM` has each member of the set read as the value `ofVal` names it, bound in the body
+(`quantM_rep`); an invariant that is the name of a definition whose body is such a quantifier is read as that body
+(`atomN`, `quantBody`). Where the set is not enumerated, the instance has a parameter or the atom is under an
+operator's argument it is not proved (`InstEnabledQuantOpen`, `InstEnabledQuantParam`). `tsemOk?` and
 the proof as written do not cover it, so such a line is "proved", not "(tsem)" or "as written".
 
 `model_property_violated_model`: where `manyan-sem model` reports a property

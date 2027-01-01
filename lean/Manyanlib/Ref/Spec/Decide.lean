@@ -1648,6 +1648,9 @@ def propAtomMOk? (θ : Kinds) (O R vars : List _root_.String)
     | some (xs, t) => core? θ O R t && xs.all fun p => core? θ O R (.name p.2) && !decide (p.1 ∈ vars) &&
         !decide (p.1 ∈ ["BOOLEAN", "Nat", "Int", "STRING", "$any"])
     | none => false
+  | .bind b x s body => (b matches .all || b matches .ex) && !decide (x ∈ reserved) && !decide (x ∈ R) &&
+      setE? θ O R s && markedBelow defs ρ (.bind b x s body) &&
+      propAtomMOk? θ O R vars defs ((x, .val (.bool true)) :: ρ) body
   | _ => false
 
 theorem propAtomMOk?_sound {O R vars : List _root_.String} {defs : List (_root_.String × List _root_.String × Expr)}
@@ -1670,6 +1673,11 @@ theorem propAtomMOk?_sound {O R vars : List _root_.String} {defs : List (_root_.
       exact .markedName hρ hm (core?_sound h.1) fun p hp =>
         ⟨core?_sound (h.2 p hp).1.1, (h.2 p hp).1.2, (h.2 p hp).2⟩
     · cases h
+  · rename_i b x s body h
+    simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at h
+    obtain ⟨⟨⟨⟨⟨hb, hx⟩, hxR⟩, hs⟩, hmb⟩, hbody⟩ := h
+    exact .quant (by cases b <;> simp_all) hx hxR (setE?_sound hs) hmb fun u =>
+      (propAtomMOk?_sound hbody).congr _ (isNone_lookup_cons (fun _ => rfl) _ _ _)
   · cases h
 
 /-- Whether an invariant is of `InvE`. -/
@@ -1699,7 +1707,9 @@ def invMOk? (θ : Kinds) (O R vars : List _root_.String)
   | .name y => match nameMark defs defs.length y with
     | some (xs, t) => core? θ O R t && xs.all fun p => core? θ O R (.name p.2) && !decide (p.1 ∈ vars) &&
         !decide (p.1 ∈ ["BOOLEAN", "Nat", "Int", "STRING", "$any"])
-    | none => false
+    | none => match quantBody defs y with
+      | some d => propAtomMOk? θ O R vars defs [] d
+      | none => false
   | _ => false
 
 theorem invMOk?_sound {O R vars : List _root_.String} {defs : List (_root_.String × List _root_.String × Expr)} {e : Expr}
@@ -1715,7 +1725,10 @@ theorem invMOk?_sound {O R vars : List _root_.String} {defs : List (_root_.Strin
       simp only [Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at h
       exact .markedName hm (core?_sound h.1) fun p hp =>
         ⟨core?_sound (h.2 p hp).1.1, (h.2 p hp).1.2, (h.2 p hp).2⟩
-    · cases h
+    · split at h
+      · rename_i hq
+        exact .quantName hq (propAtomMOk?_sound h)
+      · cases h
   · cases h
 
 /-- Whether a part of the initial predicate is of the fragment. -/
@@ -1956,8 +1969,8 @@ theorem model_invariant_violatedM {m : Module} {cfg : Config} (h3 : cfg.rows = [
         (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md).init (p 0) ∧
       (∀ i < k, (specSys M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)
         (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md).step (p i) (p (i + 1))) ∧
-      ¬ M.holds (atomM M ι (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length))
-        (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) [] e (M.moment ι (p k) (p k))) := by
+      ¬ M.holds (atomN M ι (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length))
+        (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) e (M.moment ι (p k) (p k))) := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
   obtain ⟨w₁, w'', hw₁, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
@@ -1990,8 +2003,8 @@ theorem model_invariant_holdsM {m : Module} {cfg : Config} (h3 : cfg.rows = [])
         (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b 0) →
       (∀ i, b (i + 1) = b i ∨ modelStep M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)
         (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) →
-      ∀ k, M.holds (atomM M ι (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length))
-        (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) [] e ⟨b k, b k, false⟩) := by
+      ∀ k, M.holds (atomN M ι (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length))
+        (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) e ⟨b k, b k, false⟩) := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
   obtain ⟨w₁, w'', hw₁, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')

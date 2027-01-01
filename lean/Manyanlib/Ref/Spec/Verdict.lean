@@ -168,19 +168,29 @@ def nameMark (defs : List (_root_.String × List _root_.String × Expr)) :
     | some ([], .name y') => nameMark defs k y'
     | _ => none
 
+/-- Whether a binder of `s` is `\\A` or `\\E` over a set, not over everything. -/
+def quantOver : Binder → Expr → Bool
+  | .all, s | .ex, s => !(s matches .name "$any")
+  | _, _ => false
+
 omit M in
 /-- Whether `e`, read with `ρ` bound, has an instance's marked `ENABLED` of its own below its top: in the name of a
-definition that is one, or under `~`, `/\\`, `\\/`, `=>` and `<=>`. -/
+definition that is one, or under `~`, `/\\`, `\\/`, `=>` and `<=>`, or under a bounded `\\A` or `\\E` (the bound name
+shadows, whatever value it has). -/
 def markedBelow (defs : List (_root_.String × List _root_.String × Expr)) (ρ : Env) : Expr → Bool
   | .op "ENABLED" [y] => (enabledMarks y).isSome
   | .name y => (ρ.lookup y).isNone && (nameMark defs defs.length y).isSome
   | .op o args => ["~", "/\\", "\\/", "=>", "<=>"].contains o && args.attach.any fun ⟨a, _⟩ => markedBelow defs ρ a
+  | .bind b x s body => quantOver b s && markedBelow defs ((x, .val (.bool true)) :: ρ) body
   | _ => false
 termination_by e => sizeOf e
-decreasing_by simp_wf; have := List.sizeOf_lt_of_mem ‹_ ∈ args›; omega
+decreasing_by
+  all_goals simp_wf
+  · have := List.sizeOf_lt_of_mem ‹_ ∈ args›; omega
+  · omega
 
 /-- What an atom of a temporal formula means as `atomIn` has it, and so too an instance's marked `ENABLED` that a
-definition names, or that is under `~`, `/\\`, `\\/`, `=>` or `<=>`. -/
+definition names, or that is under `~`, `/\\`, `\\/`, `=>` or `<=>`, or under a bounded `\\A` or `\\E`. -/
 noncomputable def atomM (M : Model U) (ι : _root_.String → U) (κ : Scope U)
     (defs : List (_root_.String × List _root_.String × Expr)) (ρ : Env) : Expr → Exp U
   | .op "ENABLED" [y] => atomIn M ι κ defs ρ (.op "ENABLED" [y])
@@ -190,9 +200,20 @@ noncomputable def atomM (M : Model U) (ι : _root_.String → U) (κ : Scope U)
   | .op o args =>
     if markedBelow defs ρ (.op o args) then fun m => M.op o (args.attach.map fun ⟨a, _⟩ => atomM M ι κ defs ρ a m)
     else atomIn M ι κ defs ρ (.op o args)
+  | .bind b x s body =>
+    if markedBelow defs ρ (.bind b x s body) then fun m =>
+      -- `\\A` or `\\E` of the set, each member read as the value that names it where the body is
+      let B (e : U) : U := M.ofProp (∃ u : Val, e = M.ofVal ι u ∧ M.holds (atomM M ι κ defs ((x, .val u) :: ρ) body m))
+      match b with
+      | .all => M.bAll (semIn M ι κ defs ρ s m) B
+      | _ => M.bEx (semIn M ι κ defs ρ s m) B
+    else atomIn M ι κ defs ρ (.bind b x s body)
   | e => atomIn M ι κ defs ρ e
 termination_by e => sizeOf e
-decreasing_by simp_wf; have := List.sizeOf_lt_of_mem ‹_ ∈ args›; omega
+decreasing_by
+  all_goals simp_wf
+  · have := List.sizeOf_lt_of_mem ‹_ ∈ args›; omega
+  · omega
 
 omit M in
 theorem defs_lookup_of_mem {α : Type _} {y : _root_.String} : ∀ {l : List (_root_.String × α)}, (l.map (·.1)).Nodup → ∀ {a}, (y, a) ∈ l → l.lookup y = some a
@@ -230,6 +251,7 @@ theorem atomM_of_clean {ι : _root_.String → U} {κ : Scope U} {defs : List (_
     · rfl
   · rename_i o args hne
     rw [if_neg (by rw [h]; simp)]
+  · rw [if_neg (by rw [h]; simp)]
   · rfl
 
 /-- Under a connective, `atomM` reads each argument as it reads an atom. -/

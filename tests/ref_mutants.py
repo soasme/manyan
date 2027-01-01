@@ -441,6 +441,8 @@ MUTANTS = [
      '| some (s, false) => some (s, false, .bool true)', '| some (s, false) => some (s, false, .bool false)'),
     ("an unbounded quantifier over x \\in S read as one over {S}, and x = e as one over e", 'Manyanlib/Ref/Sem.lean',
      '(if el then s else .op "{}" [s]) p', '(if el then .op "{}" [s] else s) p'),
+    ("an invariant outside the fragment, that the model answers nothing of, reported as not of the fragment", 'Manyanlib/Ref/Spec/Report.lean',
+     '      answeredOnly (noInvariant x) s!"invariant {x}" <|', '      answeredOnly none s!"invariant {x}" <|'),
     ("an instance's marked ENABLED of an atom of a property found never of the fragment (the proofs read it under a connective)", 'Manyanlib/Ref/Spec/Report.lean',
      '''              (fun a => !(valsOk? Rs a.2 && propAtomMOk? θ O' Rs m.vars defs a.2 a.1)) with
           | none =>
@@ -467,6 +469,17 @@ MUTANTS = [
      'if (m₀.assumes ++ mods₀.flatMap (·.assumes)).any (·.same a) then', 'if true then'),
     ("an invariant outside the fragment, which ref model answers nothing of, not said unknown", 'Manyanlib/Ref/Spec/Report.lean',
      'answeredOnly (noInvariant x) s!"invariant {x}" <|', 'answeredOnly none s!"invariant {x}" <|'),
+    ("an instance's marked ENABLED under a bounded \\A read as under \\E", 'Manyanlib/Ref/Spec/Verdict.lean',
+     "      | .all => M.bAll (semIn M ι κ defs ρ s m) B\n      | _ => M.bEx (semIn M ι κ defs ρ s m) B",
+     "      | .all => M.bEx (semIn M ι κ defs ρ s m) B\n      | _ => M.bAll (semIn M ι κ defs ρ s m) B"),
+    ("an instance's marked ENABLED under a quantifier read with the set evaluated in no values", 'Manyanlib/Ref/Spec/Verdict.lean',
+     "      | .all => M.bAll (semIn M ι κ defs ρ s m) B\n      | _ => M.bEx (semIn M ι κ defs ρ s m) B",
+     "      | .all => M.bAll (semIn M ι κ defs [] s m) B\n      | _ => M.bEx (semIn M ι κ defs [] s m) B"),
+    ("an instance's marked ENABLED under a bounded \\E not read through the twin of its action", 'Manyanlib/Ref/Spec/Verdict.lean',
+     "  | .all, s | .ex, s => !(s matches .name \"$any\")", "  | .all, s => !(s matches .name \"$any\")\n  | .ex, _ => false"),
+    ("a definition whose body is a quantifier read as its body where a name of one that is ENABLED stands between", 'Manyanlib/Ref/Spec/VerdictQuant.lean',
+     "  match nameMark defs defs.length y, defs.lookup y with\n  | none, some ([], .bind b x s body) =>",
+     "  match nameMark defs defs.length y, defs.lookup y with\n  | _, some ([], .bind b x s body) =>"),
     ("a module not of the fragment whose model answer is unknown proved not", 'Manyanlib/Ref/Spec/Report.lean',
      '| .error (.unknown why) => [s!"unknown: {why}"]\n', '| .error (.unknown _) => [s!"not proved: {fragmentWhy m cfg w (some md)} is not of the fragment"]\n'),
 ]

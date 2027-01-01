@@ -838,10 +838,28 @@ property NotE proved
 property Impl proved
 property Iff proved
 InstEnabledAtomBad
-invariant Some not proved: I!E is not of the fragment
+invariant Some proved
 deadlock proved
-property Quant not proved: I!E is not of the fragment
-property Nested not proved: I!E is not of the fragment
+property Quant proved
+property Nested proved
+InstEnabledQuant
+invariant All proved
+invariant Reads proved
+invariant Weak proved
+invariant None proved
+invariant Nest proved
+deadlock proved
+property Box proved
+InstEnabledQuantFalse
+invariant Never proved
+deadlock proved
+property Dia proved
+InstEnabledQuantOpen
+invariant Inf not proved: manyan-sem model says unknown: a quantifier over a set not enumerated
+deadlock not proved: manyan-sem model says unknown: a quantifier over a set not enumerated
+InstEnabledQuantParam
+invariant Par not proved: manyan-sem model says unknown: the name y^2.InstEnabledN
+deadlock not proved: manyan-sem model says unknown: the name y^2.InstEnabledN
 CaseAgree
 deadlock proved as written
 property Agree proved as written (tsem)
