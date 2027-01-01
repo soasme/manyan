@@ -634,20 +634,15 @@ static void write_value(ManyanCompUnit *u, const Tree *tr, Text *t, const Manyan
 /* Whether r adds elements to a subset or takes them out. */
 static int is_step(const ManyanCompNode *r) { return r->op == LN_WITH || r->op == LN_WITHOUT; }
 
-/* r's elements' bits set or cleared in the subset of layout sub at w + at (ly_step_on). */
-static void step_bits(ManyanCompUnit *u, const Tree *tr, Text *b, const void *_Unchecked _Nullable sub, const ManyanCompNode *r, const char *w, const char *at) {
-    for (int i = 1; i < r->n; i++) {
-        put(b, "{ int rk = A->rank_put(T[%d], ", tnum(u, sub));
-        value_id(u, tr, b, arg(tr, r, i));
-        put(b, ");\nif (rk < 0) A->fail();\nint64_t q = %s + 1 + rk;\n%s[q >> 6] %s ((uint64_t)1 << (q & 63)); }\n", at, w, r->op == LN_WITH ? "|=" : "&= ~");
-    }
-}
-
 /* The steps of r, innermost first, on the words d of s's subset (ly_steps_on). */
 static void steps(ManyanCompUnit *u, const Tree *tr, Text *b, const ManyanCompNode *s, const ManyanCompNode *r) {
     if (!is_step(r)) return;
     steps(u, tr, b, s, arg(tr, r, 0));
-    step_bits(u, tr, b, s->sub, r, "d", "0");
+    for (int i = 1; i < r->n; i++) {
+        put(b, "{ int rk = A->rank_put(T[%d], ", tnum(u, s->sub));
+        value_id(u, tr, b, arg(tr, r, i));
+        put(b, ");\nif (rk < 0) A->fail();\nd[(1 + rk) >> 6] %s ((uint64_t)1 << ((1 + rk) & 63)); }\n", r->op == LN_WITH ? "|=" : "&= ~");
+    }
 }
 
 /* s's x' = e written at d (ly_assign_to), as a function of its own. */
@@ -674,9 +669,13 @@ static int assign_fn(ManyanCompUnit *u, const Tree *tr, const ManyanCompNode *s)
                 const ManyanCompNode *v = arg(tr, r, i + 1);
                 put(&b, "{\n");
                 place(u, tr, &b, arg(tr, r, i));
-                if (is_step(v)) {   /* @ \cup {...}, @ \ {...} */
+                if (v->op == LN_WITH) {   /* @ \cup {...} */
                     put(&b, "if (w[at >> 6] >> (at & 63) & 1) A->fail();\n");
-                    step_bits(u, tr, &b, v->sub, v, "w", "at");
+                    for (int k = 1; k < v->n; k++) {
+                        put(&b, "{ int rk = A->rank_put(T[%d], ", tnum(u, v->sub));
+                        value_id(u, tr, &b, arg(tr, v, k));
+                        put(&b, ");\nif (rk < 0) A->fail();\nint64_t q = at + 1 + rk;\nw[q >> 6] |= (uint64_t)1 << (q & 63); }\n");
+                    }
                 } else write_value(u, tr, &b, arg(tr, r, i), "w", "at", v);
                 put(&b, "}\n");
             }
