@@ -21921,6 +21921,70 @@ static Value **permute_atoms(Value *f, Value *perm) {
     return vals;
 }
 
+/* The keys of a function under a permutation: their images sorted, and the
+   place in them of each key's image (pos), and the key of each place (from).
+   Kept while the addresses name the same values: the functions of an
+   expansion that differ in their values only (EXCEPT) share their keys,
+   and so what becomes of them; those that differ in a few keys are made of
+   the last one's images, as successors of a state are. Only for keys that
+   are not atoms, of which permute_atoms takes care. */
+typedef struct { Value **keys, *perm, **image; int n, *pos, *from; unsigned frees, closes; int depth; } KeysMemo;
+#define KEYS_MEMO (1 << 12)
+static KeysMemo keys_memo[KEYS_MEMO], keys_base[64];
+
+static int keys_kept(KeysMemo *m) { return m->frees == value_frees && m->depth <= nregions && m->closes == closes_below(m->depth); }
+
+/* Into image and from, those of keys made of base's, which has all but a few
+   of the keys; 0 if it has not. */
+static int keys_patched(KeysMemo *base, Value **keys, int n, Value *perm, Value **image, int *from) {
+    int n0 = base->n, *to = NEWN(int, n0), add[8], nadd = 0, m = 0;
+    /* The keys in both are in the same order, so each is found within a few places. */
+    for (int i = 0, j = 0, cut = 0; i < n || j < n0;) {
+        if (i < n && j < n0 && keys[i] == base->keys[j]) { to[j++] = i++; continue; }
+        int gone = 0, new = 0;   /* base's from j, the keys' from i */
+        for (int t = 1; t <= 4 && !gone && !new; t++) {
+            if (i < n && j + t < n0 && keys[i] == base->keys[j + t]) gone = t;
+            else if (j < n0 && i + t < n && keys[i + t] == base->keys[j]) new = t;
+            else if (i + t < n && j + t < n0 && keys[i + t] == base->keys[j + t]) gone = new = t;
+        }
+        if (!gone && !new) gone = j < n0, new = i < n;   /* what is left, or all that differs */
+        if (cut += gone + new, cut > 8 || nadd + new > 8 || (!gone && !new)) return 0;
+        for (int t = 0; t < gone; t++) to[j++] = -1;
+        for (int t = 0; t < new; t++) add[nadd++] = i++;
+    }
+    for (int q = 0; q < n0; q++)
+        if (to[base->from[q]] >= 0) image[m] = base->image[q], from[m++] = to[base->from[q]];
+    for (int k = 0; k < nadd; k++) {
+        Value *pk = permute_value(keys[add[k]], perm);
+        int j = m++;
+        for (; j > 0 && vcmp(image[j - 1], pk) > 0; j--) image[j] = image[j - 1], from[j] = from[j - 1];
+        image[j] = pk, from[j] = add[k];
+    }
+    return m == n;
+}
+
+static KeysMemo *keys_permuted(Value *f, Value *perm) {
+    Value **keys = f->u.fcn.keys;
+    int n = f->n;
+    KeysMemo *m = &keys_memo[(((uintptr_t)keys >> 4) * 31 + ((uintptr_t)perm >> 4)) & (KEYS_MEMO - 1)];
+    if (m->keys == keys && m->perm == perm && m->n == n && keys_kept(m)) return m;
+    KeysMemo *base = &keys_base[((uintptr_t)perm >> 4) & 63];
+    Value **image = NEWN(Value *, n);
+    int *pos = NEWN(int, n), *from = NEWN(int, n), same = 1;
+    if (!(base->perm == perm && keys_kept(base) && keys_patched(base, keys, n, perm, image, from))) {
+        for (int i = 0; i < n; i++) {   /* by insertion: the images are often nearly in order */
+            Value *pk = permute_value(keys[i], perm);
+            int j = i;
+            for (; j > 0 && vcmp(image[j - 1], pk) > 0; j--) image[j] = image[j - 1], from[j] = from[j - 1];
+            image[j] = pk, from[j] = i;
+        }
+    }
+    for (int j = 0; j < n; j++) pos[from[j]] = j, same &= image[j] == keys[j];
+    *m = (KeysMemo){keys, perm, same ? keys : image, n, pos, from, value_frees, closes_below(nregions), nregions};
+    *base = *m;
+    return m;
+}
+
 /* v with each model value mapped by perm; v itself where none moves. */
 static Value *permute_build(Value *v, Value *perm) {
     switch (v->kind) {
@@ -21962,18 +22026,15 @@ static Value *permute_build(Value *v, Value *perm) {
             f->u.fcn.keys = v->u.fcn.keys, f->u.fcn.vals = moved;
             return f;
         }
-        List keys = {0}, vals = {0};
-        for (int i = 0; i < v->n; i++) {
-            Value *k = v->u.fcn.keys[i], *x = v->u.fcn.vals[i];
-            Value *pk = permute_value(k, perm), *px = permute_value(x, perm);
-            if ((pk != k || px != x) && !keys.n)
-                for (int j = 0; j < i; j++) { list_add(&keys, v->u.fcn.keys[j]); list_add(&vals, v->u.fcn.vals[j]); }
-            if (keys.n || pk != k || px != x) { list_add(&keys, pk); list_add(&vals, px); }
-        }
-        if (!keys.n) return v;
-        Value *f = mk_fcn_from(&keys, &vals);
-        f->made = v->made;
-        f->range = v->range;
+        KeysMemo m = *keys_permuted(v, perm);   /* the values' own may take its place */
+        Value **vals = NEWN(Value *, v->n);
+        int changed = m.image != v->u.fcn.keys;
+        for (int i = 0; i < v->n; i++) vals[m.pos[i]] = permute_value(v->u.fcn.vals[i], perm);
+        for (int i = 0; i < v->n; i++) changed |= vals[i] != v->u.fcn.vals[i];
+        if (!changed) return v;
+        Value *f = NEW(Value);
+        f->kind = V_FCN, f->n = v->n, f->made = v->made, f->range = v->range;
+        f->u.fcn.keys = m.image, f->u.fcn.vals = vals;
         return f;
     }
     default:
