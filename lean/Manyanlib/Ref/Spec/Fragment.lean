@@ -28,8 +28,9 @@ structure Kinds where
   /-- The module has an `ENABLED` and no recursive function: `ENABLED` is of the fragment (`Core.enabled`), as ref answers
   it from a search at a depth of its own. -/
   flat : Bool := false
-  /-- The depth of that search (`enabledOk_oracle`), at least: where a world answers `ENABLED`, names stand for what an
-  environment of that depth beneath the evaluation's gives them (`Kinds.shift`). -/
+  /-- The depth of that search (`enabledOk_oracle`), at least: where a world answers `ENABLED`, a recursive operator's
+  meaning in an environment is the one that many expansions deeper than the evaluation's fix (`Kinds.shift`). `mkModel`
+  searches at depth `fuel`, and `enabled_rep` asks 1000 more: `fuel + 1000 = 11000` (`ModOk.depth`). -/
   depth : _root_.Nat := 11000
   /-- The operator parameters (`kindAt`) a set-valued operator may be passed for (`LAMBDA a : SUBSET a`, `F(SUBSET)`):
   the parameter's own name is then a set (`sets`), and its calls are set expressions. -/
@@ -858,7 +859,7 @@ theorem OpMeans.mono {N N' ps ks d OB ρ₀ ρ₀' O₀ R₀} {G : List (Arg U) 
 its element, an expression (a definition, `LET x == d`) to its meaning
 where it is defined, an operator (`LET x(ps) == d`) to its body's meaning
 of its arguments, a recursive function to the function, to depth `N`;
-beneath them the module's definitions; `O` the names of the operators,
+beneath them the module's definitions, to depth `N + θ.shift w` (`Kinds.shift`); `O` the names of the operators,
 `R` of the recursive functions. -/
 inductive EnvRep (M : Model U) (ι : _root_.String → U) (θ : Kinds) (Δ : Env) (w : World) (N : _root_.Nat) :
     List _root_.String → List _root_.String → Env → Scope U → Prop

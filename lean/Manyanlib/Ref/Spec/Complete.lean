@@ -1854,8 +1854,8 @@ on depth is in the one world `w`. Here is what carries it over:
 * `enabled_rep`: where ref answers `ENABLED A` from `s` with no universe (`enabledBy`), `A` of the fragment with names
   bound as `EnvRep` has them, it answers as every model does: some next state, of any values, `A` allows from `s`.
 * `enabledOk_oracle`: where `w.enabled` is `enabledAt (tie Oracle.exec w₀ k)`, `ev`'s `ENABLED A` is what `den` has
-  `ENABLED A` mean (`EnabledOk`). `Kinds.flat` makes the depth of an environment immaterial (`EnvRep.raise`), so
-  that the search's depth, `k + 1000`, need not be the evaluation's.
+  `ENABLED A` mean (`EnabledOk`). Where a world answers `ENABLED`, `Kinds.shift` makes every environment of the
+  evaluation at least `θ.depth ≥ k + 1000` deep for `w₀`, whatever the evaluation's depth (`EnvRep.blind`).
 -/
 
 /-- A function ref keeps unevaluated stands for the same function in a world with no oracle: it has fewer answers there. -/
@@ -1967,8 +1967,9 @@ theorem enabled_rep (hM : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι
 
 /-- Where `w` answers `ENABLED A` with `enabledAt (tie Oracle.exec w₀ k)`, `w₀` that world with no universe and no answer
 of its own (`World.Blind`), ref's answer is what `den` has `ENABLED A` mean, in every model, wherever the module has no
-recursive function or operator (`Kinds.flat`): ref's search in `w₀` at depth `k`, where its names are bound as in `w`
-(`EnvRep.blind`, at the depth `EnvRep.raise` gives it), is what `ENABLED` asks of every model (`enabled_rep`). The
+recursive function a claim reads (`Kinds.flat`), a recursive operator or not, and `k + 1000 ≤ θ.depth`: ref's search in
+`w₀` at depth `k`, where its names are bound as in `w` (`EnvRep.blind`, at the depth `Kinds.shift` adds), is what
+`ENABLED` asks of every model (`enabled_rep`). The
 universe is none (`w.states`), as for the model-checker's search with no universe of states. -/
 theorem enabledOk_oracle (hM : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι) {w w₀ : World} (hb : w₀.Blind w)
     (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars) (hst : w.states = none) {k : _root_.Nat}
