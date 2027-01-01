@@ -22361,13 +22361,13 @@ typedef struct { Value *v; uint64_t hash; unsigned frees, closes; int depth; } R
 static RawMemo raw_memo[RAW_MEMO];
 
 static uint64_t raw_hash(Value *v) {
-    if (v->kind <= V_MODEL) return ((uint64_t)v->u.i * 0x9e3779b97f4a7c15ULL + v->kind) | 1;
+    if (v->kind <= V_MODEL) return fmix(atom_word(v->kind, v->u.i)) | 1;   /* mixed, as its sum with others' must not be linear */
     if (v->kind != V_SET && v->kind != V_TUPLE && v->kind != V_FCN) return 0;
     RawMemo *m = &raw_memo[((uintptr_t)v >> 4) & (RAW_MEMO - 1)];
     if (m->v == v && m->frees == value_frees && m->depth <= nregions && m->closes == closes_below(m->depth)) return m->hash;
     uint64_t sum = 0, out = 0;
     for (int i = 0; i < v->n; i++) {
-        uint64_t k = v->kind == V_TUPLE ? ((uint64_t)(i + 1) * 0x9e3779b97f4a7c15ULL + V_INT) | 1 : v->kind == V_SET ? 1 : raw_hash(v->u.fcn.keys[i]);
+        uint64_t k = v->kind == V_TUPLE ? fmix(atom_word(V_INT, i + 1)) | 1 : v->kind == V_SET ? 1 : raw_hash(v->u.fcn.keys[i]);
         uint64_t x = raw_hash(v->kind == V_SET ? v->u.set.elems[i] : v->u.fcn.vals[i]);
         if (!k || !x) goto done;
         sum += v->kind == V_SET ? x : wymix(k ^ 0x8ebc6af09c88c6e3ULL, x ^ 0x589965cc75374cc3ULL);
