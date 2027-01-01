@@ -296,7 +296,7 @@ jobs:
             unzip -Z1 $wheel | grep -q /scripts/cacert.pem || { echo "::error::no cacert.pem in $wheel"; exit 1; }
           done
       # Windows' own Python, where Cygwin's comes first on the PATH.
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - shell: pwsh
@@ -341,7 +341,7 @@ jobs:
         with:
           name: wheels-windows
           path: wheels
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - shell: pwsh
