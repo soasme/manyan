@@ -1,0 +1,12 @@
+states 1
+init 1
+depth 1
+property AlwaysVar holds
+property AlwaysConst holds
+property AlwaysConstTrue holds
+property AlwaysGTrue holds
+property AlwaysGFalse holds
+property AlwaysHAction holds
+property AlwaysHNever holds
+property AlwaysConn holds
+property AlwaysName holds
