@@ -246,6 +246,8 @@ inductive EnvRep.Clean (OD₀ RD₀ : List _root_.String) (Ag : _root_.String �
       Clean OD₀ RD₀ Ag (EnvRep.fcnLit hf hfc hR hl h0 hr)
   | hide {O R x d ρ₀ u ρ ρ'} (hx : x ∉ reserved) (hO : x ∉ O) (hr : EnvRep M ι θ Δ w N O R ρ ρ') :
       Clean OD₀ RD₀ Ag hr → Clean OD₀ RD₀ Ag (EnvRep.hide (d := d) (ρ₀ := ρ₀) (u := u) hx hO hr)
+  | hideVal {O R x v u ρ ρ'} (hx : x ∉ reserved) (hO : x ∉ O) (hr : EnvRep M ι θ Δ w N O R ρ ρ') :
+      Clean OD₀ RD₀ Ag hr → Clean OD₀ RD₀ Ag (EnvRep.hideVal (v := v) (u := u) hx hO hr)
 
 theorem bindParams_map_fst (ps : List _root_.String) (as : List (Arg U)) : (M.bindParams ps as).map (·.1) = ps := by
   unfold Model.bindParams
@@ -325,6 +327,10 @@ theorem EnvRep.raise_unread (hM : M.Axioms) {OD₀ RD₀ : List _root_.String}
   | @hide O R x d ρ₀ u ρ ρ' hx hO _ _ ih =>
     obtain ⟨ρ'', e1, a1⟩ := ih
     refine ⟨_, .hide (u := u) hx hO e1, fun y hy => ?_⟩
+    exact lookup_cons_agree _ _ _ _ (fun _ => rfl) fun _ => a1 y hy
+  | @hideVal O R x v u ρ ρ' hx hO _ _ ih =>
+    obtain ⟨ρ'', e1, a1⟩ := ih
+    refine ⟨_, .hideVal (u := u) hx hO e1, fun y hy => ?_⟩
     exact lookup_cons_agree _ _ _ _ (fun _ => rfl) fun _ => a1 y hy
   | @op O R O₀ R₀ x ps ks kf d ρ₀ ρ₀' ρ ρ' G hx hps hp hpR hks hfo hsl hG cd _ _ hag _ _ ih0 ih =>
     obtain ⟨ρ₀'', e0, a0⟩ := ih0
