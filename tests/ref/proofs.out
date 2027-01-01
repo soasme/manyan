@@ -881,7 +881,11 @@ FragUnion
 invariant OfSubset proved as written
 invariant OfDef proved as written
 invariant OfUnion proved as written
-invariant Outside not proved: [i \in Nat |-> i] is not of the fragment
+invariant Outside proved
+invariant Flip proved
+invariant Equal proved
+invariant OfSets proved
+invariant Gap proved
 CaseGuard
 deadlock proved as written
 property Cycle proved as written (tsem, spec)
