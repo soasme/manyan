@@ -44,10 +44,9 @@ def free(port):
 def ports():
     for i in range(12000):
         port = 20000 + (os.getpid() + i) % 12000
-        try:   # held while this process runs
-            lock = os.open(os.path.join(tempfile.gettempdir(), f"manyan-distributed-{port}.lock"), os.O_CREAT | os.O_RDWR, 0o666)
-        except OSError:   # another user's
-            continue
+        # held while this process runs; one user's, so a lock another left in a
+        # shared /tmp, which this user cannot open, takes no port from it
+        lock = os.open(os.path.join(tempfile.gettempdir(), f"manyan-distributed-{os.getuid()}-{port}.lock"), os.O_CREAT | os.O_RDWR, 0o600)
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
