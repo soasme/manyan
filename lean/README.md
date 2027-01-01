@@ -1297,7 +1297,7 @@ Not proved there yet:
   (no test pins it): `Core.enabled` needs `Kinds.enab` (no recursive operator) or `Kinds.flat` (no recursive function
   reached). A recursive function's body is proved at the depth it is evaluated at (`FcnRep`, by induction on it), below the
   one `ENABLED`'s search runs at, which `Kinds.shift` does not move it to and `EnvRep.raiseFcn` cannot where an operator is
-  recursive. (A recursive operator alone is not in the way: `recprimed/RecActionArgDeadlock`.)
+  recursive. (A recursive operator alone is not in the way: `recprimed/RecActionArgDeadlock`, `recprimed/RecActionArgPlain`.)
 - `[x \in S |-> e]` over a set kept unevaluated, which keeps its
   environment, but applied where it is written or under `DOMAIN`
   (`Core.appMap`, `SetE.domMap`, `e` mentioning no `$self`) (over `S1 \X ... \X Sn` of the fragment it is: `Core.fcnX`,

@@ -40,6 +40,7 @@ recprimed/RecFair
 recprimed/RecInst
 recprimed/RecActionArg
 recprimed/RecActionArgDeadlock
+recprimed/RecActionArgPlain
 recprimed/RecCaptured
 Assign
 Bag

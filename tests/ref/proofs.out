@@ -103,6 +103,8 @@ recprimed/RecActionArg
 
 recprimed/RecActionArgDeadlock
 deadlock proved as written
+recprimed/RecActionArgPlain
+deadlock proved as written
 recprimed/RecCaptured
 
 Assign
