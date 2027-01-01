@@ -384,6 +384,20 @@ property AlwaysHAction proved (tsem)
 property AlwaysHNever proved (tsem)
 property AlwaysConn proved
 property AlwaysName proved
+BookLambda
+invariant Own proved
+invariant Clash proved
+invariant Second proved
+invariant Differs proved
+invariant Conn proved
+invariant Name proved
+deadlock proved
+property AlwaysOwn proved
+property AlwaysClash proved
+property AlwaysSecond proved
+property AlwaysDiffers proved
+property AlwaysConn proved
+property AlwaysName proved
 SubsetSet
 invariant Inv proved as written
 invariant Small proved as written
