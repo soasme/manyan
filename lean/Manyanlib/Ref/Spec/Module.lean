@@ -1,6 +1,7 @@
 import Manyanlib.Ref.Spec.Correct
 import Manyanlib.Ref.Spec.Runs
 import Manyanlib.Ref.Check
+import Manyanlib.Ref.Spec.FixRun
 
 /-!
 # A module's definitions
@@ -163,33 +164,54 @@ theorem scopeOf_lookup {y : _root_.String} : ∀ {ρ : Scope U} {defs : List (_r
       rw [beq_eq_false_iff_ne]; rintro rfl; exact hy (.head _)
     simp only [List.lookup, this]
 
+theorem GoodScope.cons {ρ : Scope U} (gd : GoodScope M ρ) {x : _root_.String} (hx : x ∉ reserved) (μ : Meaning U) :
+    GoodScope M ((x, μ) :: ρ) :=
+  gd.append [(x, μ)] fun p hp => by simp at hp; subst hp; exact hx
+
+theorem GoodScope.knot {ρ : Scope U} (gd : GoodScope M ρ) (g : List (_root_.String × List _root_.String × Expr))
+    (H : _root_.Nat × List (Arg U) × Moment U → U) (hg : ∀ q ∈ g, q.1 ∉ reserved) :
+    GoodScope M (M.knotScope ρ g H ++ ρ) :=
+  gd.append _ fun p hp => by
+    have := List.mem_map_of_mem (f := (·.1)) hp
+    rw [M.knotScope_names, List.mem_reverse] at this
+    obtain ⟨q, hq, e⟩ := List.mem_map.1 this
+    exact e ▸ hg q hq
+
 /-- A scope `scopeRec` makes of definitions above `ρ`, but each run of
 operators that apply each other (all of `R`) bound to any function `H`
-that agrees with what `N` expansions of them fix (`fixedAt`). Each
-definition mentions none after its run. -/
-inductive Built (M : Model U) (N : _root_.Nat) (R : _root_.String → Prop) :
+that agrees with what `N` expansions of them fix (`fixedAt`), and each run
+of two functions that apply each other (`Fx`, `FixData`) bound to a function `H`
+that satisfies them. Each definition mentions none after its run. -/
+inductive Built (M : Model U) (N : _root_.Nat) (R : _root_.String → Prop)
+    (Fx : List (_root_.String × List _root_.String × Expr) → Prop) :
     Scope U → List (_root_.String × List _root_.String × Expr) → Scope U → Prop
-  | nil {ρ} : Built M N R ρ [] ρ
-  | next {ρ x ps d defs Δ'} : (∀ y ∈ x :: defs.map (·.1), ¬ Mentions y d) →
-      Built M N R ((x, M.plainMeaning ρ ps d) :: ρ) defs Δ' → Built M N R ρ ((x, ps, d) :: defs) Δ'
-  | run {ρ g defs Δ'} {H : _root_.Nat × List (Arg U) × Moment U → U} : g ≠ [] → (∀ q ∈ g, q.2.1 ≠ [] ∧ R q.1) →
+  | nil {ρ} : Built M N R Fx ρ [] ρ
+  | next {ρ x ps d defs Δ'} : x ∉ reserved → (∀ y ∈ x :: defs.map (·.1), ¬ Mentions y d) →
+      Built M N R Fx ((x, M.plainMeaning ρ ps d) :: ρ) defs Δ' → Built M N R Fx ρ ((x, ps, d) :: defs) Δ'
+  | run {ρ g defs Δ'} {H : _root_.Nat × List (Arg U) × Moment U → U} : g ≠ [] →
+      (∀ q ∈ g, q.2.1 ≠ [] ∧ R q.1 ∧ q.1 ∉ reserved) →
       (∀ q ∈ g, ∀ y ∈ defs.map (·.1), ¬ Mentions y q.2.2) →
       (∀ b v, fixedAt (M.knotBody (M.runMean ρ g)) N b = some v → H b = v) →
-      Built M N R (M.knotScope ρ g H ++ ρ) defs Δ' → Built M N R ρ (g ++ defs) Δ'
+      Built M N R Fx (M.knotScope ρ g H ++ ρ) defs Δ' → Built M N R Fx ρ (g ++ defs) Δ'
+  | fix {ρ g defs Δ'} {H : _root_.Nat × List (Arg U) × Moment U → U} : FixData g → Fx g →
+      (∀ q ∈ g, ∀ y ∈ defs.map (·.1), ¬ Mentions y q.2.2) →
+      (∀ c, H c = M.knotBody (M.runMean ρ g) H c) →
+      Built M N R Fx (M.knotScope ρ g H ++ ρ) defs Δ' → Built M N R Fx ρ (g ++ defs) Δ'
 
-theorem Built.mono {N j : _root_.Nat} {R} {ρ : Scope U} {defs Δ'} (hb : Built M N R ρ defs Δ') (hj : j ≤ N) :
-    Built M j R ρ defs Δ' := by
+theorem Built.mono {N j : _root_.Nat} {R Fx} {ρ : Scope U} {defs Δ'} (hb : Built M N R Fx ρ defs Δ') (hj : j ≤ N) :
+    Built M j R Fx ρ defs Δ' := by
   induction hb with
   | nil => exact .nil
-  | next hm _ ih => exact .next hm ih
+  | next hx hm _ ih => exact .next hx hm ih
   | run hg hR hm hH _ ih => exact .run hg hR hm (fun b v e => hH b v (fixedAt_le hj e)) ih
+  | fix fd fx hm hH _ ih => exact .fix fd fx hm hH ih
 
 /-- A name none of them makes is looked up beneath them. -/
-theorem Built.lookup {N : _root_.Nat} {R} {ρ : Scope U} {defs Δ'} (hb : Built M N R ρ defs Δ') {y : _root_.String}
+theorem Built.lookup {N : _root_.Nat} {R Fx} {ρ : Scope U} {defs Δ'} (hb : Built M N R Fx ρ defs Δ') {y : _root_.String}
     (hy : y ∉ defs.map (·.1)) : Δ'.lookup y = ρ.lookup y := by
   induction hb with
   | nil => rfl
-  | @next ρ x _ _ _ _ _ _ ih =>
+  | @next ρ x _ _ _ _ _ _ _ ih =>
     rw [ih fun h => hy (.tail _ h)]
     have : (y == x) = false := by
       rw [beq_eq_false_iff_ne]; rintro rfl; exact hy (.head _)
@@ -200,60 +222,94 @@ theorem Built.lookup {N : _root_.Nat} {R} {ρ : Scope U} {defs Δ'} (hb : Built 
       rw [M.knotScope_names, List.mem_reverse] at h
       simp only [List.map_append, List.mem_append]; exact .inl h)
     rw [this]; rfl
+  | @fix ρ g _ _ H _ _ _ _ _ ih =>
+    rw [ih fun h => hy (by simp only [List.map_append, List.mem_append]; exact .inr h), List.lookup_append]
+    have : (M.knotScope ρ g H).lookup y = none := lookup_none_iff.2 fun h => hy (by
+      rw [M.knotScope_names, List.mem_reverse] at h
+      simp only [List.map_append, List.mem_append]; exact .inl h)
+    rw [this]; rfl
 
-/-- The same definitions, above any scope, to any depth. -/
-theorem Built.rebase {N : _root_.Nat} {R} {ρ : Scope U} {defs Δ'} (hb : Built M N R ρ defs Δ') :
-    ∀ (j : _root_.Nat) (ρ' : Scope U), ∃ Δ'', Built M j R ρ' defs Δ'' := by
+/-- The same definitions, above any scope that reads the reserved names as the prelude does, to any depth. -/
+theorem Built.rebase (h : M.Axioms) {N : _root_.Nat} {R Fx} {ρ : Scope U} {defs Δ'} (hb : Built M N R Fx ρ defs Δ') :
+    ∀ (j : _root_.Nat) (ρ' : Scope U), GoodScope M ρ' → ∃ Δ'', Built M j R Fx ρ' defs Δ'' := by
   induction hb with
-  | nil => exact fun j ρ' => ⟨_, .nil⟩
-  | @next ρ x ps d _ _ hm _ ih =>
-    intro j ρ'
-    obtain ⟨Δ'', h⟩ := ih j ((x, M.plainMeaning ρ' ps d) :: ρ')
-    exact ⟨Δ'', .next hm h⟩
+  | nil => exact fun j ρ' _ => ⟨_, .nil⟩
+  | @next ρ x ps d _ _ hx hm _ ih =>
+    intro j ρ' gd
+    obtain ⟨Δ'', hb⟩ := ih j ((x, M.plainMeaning ρ' ps d) :: ρ') (gd.cons hx _)
+    exact ⟨Δ'', .next hx hm hb⟩
   | @run ρ g _ _ _ hg hR hm _ _ ih =>
-    intro j ρ'
-    obtain ⟨Δ'', h⟩ := ih j (M.knotScope ρ' g (M.knotFn (M.runMean ρ' g)) ++ ρ')
-    exact ⟨Δ'', .run hg hR hm (fun b v e => M.knotFn_fixed e) h⟩
+    intro j ρ' gd
+    obtain ⟨Δ'', hb⟩ := ih j (M.knotScope ρ' g (M.knotFn (M.runMean ρ' g)) ++ ρ')
+      (gd.knot g _ fun q hq => (hR q hq).2.2)
+    exact ⟨Δ'', .run hg hR hm (fun b v e => M.knotFn_fixed e) hb⟩
+  | @fix ρ g _ _ _ fd fx hm _ _ ih =>
+    intro j ρ' gd
+    obtain ⟨H', hH'⟩ := fixData_exists h gd fd
+    obtain ⟨Δ'', hb⟩ := ih j (M.knotScope ρ' g H' ++ ρ') (gd.knot g _ fd.names)
+    exact ⟨Δ'', .fix fd fx hm hH' hb⟩
 
 /-- Where definition `q` is bound in a `Built` scope: on its own, in the
 scope `ρ` beneath it, mentioning none after it; or in a run
-`g1 ++ q :: g2`, bound to `H` at index `g2.length`, the run mentioning
+`g1 ++ q :: g2` of operators, bound to `H` at index `g2.length`, the run mentioning
 none after it, and the same derivation, to each lesser depth, with any
-`H'` that agrees with what that many expansions fix. -/
-theorem Built.find {N : _root_.Nat} {R} {ρ0 : Scope U} {defs Δ'} (hb : Built M N R ρ0 defs Δ') :
-    ∀ {q : _root_.String × List _root_.String × Expr}, q ∈ defs →
+`H'` that agrees with what that many expansions fix; or in a run of two
+functions that apply each other, bound to `H`. -/
+theorem Built.find (h : M.Axioms) {N : _root_.Nat} {R Fx} {ρ0 : Scope U} {defs Δ'} (hb : Built M N R Fx ρ0 defs Δ') :
+    GoodScope M ρ0 → ∀ {q : _root_.String × List _root_.String × Expr}, q ∈ defs →
     (∃ pre post ρ, defs = pre ++ q :: post ∧ (∀ y ∈ q.1 :: post.map (·.1), ¬ Mentions y q.2.2) ∧
-      Built M N R ((q.1, M.plainMeaning ρ q.2.1 q.2.2) :: ρ) post Δ') ∨
+      Built M N R Fx ((q.1, M.plainMeaning ρ q.2.1 q.2.2) :: ρ) post Δ') ∨
     (∃ pre g1 g2 post ρ H, defs = pre ++ (g1 ++ q :: g2) ++ post ∧ q.2.1 ≠ [] ∧ R q.1 ∧
       (∀ p ∈ g1 ++ q :: g2, ∀ y ∈ post.map (·.1), ¬ Mentions y p.2.2) ∧
       (∀ b v, fixedAt (M.knotBody (M.runMean ρ (g1 ++ q :: g2))) N b = some v → H b = v) ∧
-      Built M N R (M.knotScope ρ (g1 ++ q :: g2) H ++ ρ) post Δ' ∧
+      Built M N R Fx (M.knotScope ρ (g1 ++ q :: g2) H ++ ρ) post Δ' ∧
       ∀ j ≤ N, ∀ H' : _root_.Nat × List (Arg U) × Moment U → U,
         (∀ b v, fixedAt (M.knotBody (M.runMean ρ (g1 ++ q :: g2))) j b = some v → H' b = v) →
-        ∃ Δ'', Built M j R ρ0 defs Δ'' ∧ Built M j R (M.knotScope ρ (g1 ++ q :: g2) H' ++ ρ) post Δ'') := by
+        ∃ Δ'', Built M j R Fx ρ0 defs Δ'' ∧ Built M j R Fx (M.knotScope ρ (g1 ++ q :: g2) H' ++ ρ) post Δ'') ∨
+    (∃ pre g1 g2 post ρ H, defs = pre ++ (g1 ++ q :: g2) ++ post ∧ FixData (g1 ++ q :: g2) ∧ Fx (g1 ++ q :: g2) ∧
+      (∀ p ∈ g1 ++ q :: g2, ∀ y ∈ post.map (·.1), ¬ Mentions y p.2.2) ∧
+      (∀ c, H c = M.knotBody (M.runMean ρ (g1 ++ q :: g2)) H c) ∧
+      Built M N R Fx (M.knotScope ρ (g1 ++ q :: g2) H ++ ρ) post Δ') := by
   induction hb with
-  | nil => intro q hq; cases hq
-  | @next ρ x ps d defs Δ' hm hb ih =>
-    intro q hq
+  | nil => intro _ q hq; cases hq
+  | @next ρ x ps d defs Δ' hx hm hb ih =>
+    intro gd q hq
     rcases List.mem_cons.1 hq with rfl | hq
     · exact .inl ⟨[], defs, ρ, rfl, hm, hb⟩
-    · rcases ih hq with ⟨pre, post, ρ1, e, h1, h2⟩ | ⟨pre, g1, g2, post, ρ1, H, e, h1, h2, h3, h4, h5, h6⟩
+    · rcases ih (gd.cons hx _) hq with ⟨pre, post, ρ1, e, h1, h2⟩ | ⟨pre, g1, g2, post, ρ1, H, e, h1, h2, h3, h4, h5, h6⟩ |
+        ⟨pre, g1, g2, post, ρ1, H, e, h1, h2, h3, h4, h5⟩
       · exact .inl ⟨(x, ps, d) :: pre, post, ρ1, by rw [e]; rfl, h1, h2⟩
-      · refine .inr ⟨(x, ps, d) :: pre, g1, g2, post, ρ1, H, by rw [e]; rfl, h1, h2, h3, h4, h5, fun j hj H' hH' => ?_⟩
+      · refine .inr (.inl ⟨(x, ps, d) :: pre, g1, g2, post, ρ1, H, by rw [e]; rfl, h1, h2, h3, h4, h5, fun j hj H' hH' => ?_⟩)
         obtain ⟨Δ'', b1, b2⟩ := h6 j hj H' hH'
-        exact ⟨Δ'', .next hm b1, b2⟩
+        exact ⟨Δ'', .next hx hm b1, b2⟩
+      · exact .inr (.inr ⟨(x, ps, d) :: pre, g1, g2, post, ρ1, H, by rw [e]; rfl, h1, h2, h3, h4, h5⟩)
   | @run ρ g defs Δ' H0 hg hR hm hH hb ih =>
-    intro q hq
+    intro gd q hq
     rcases List.mem_append.1 hq with hq | hq
     · obtain ⟨g1, g2, rfl⟩ := List.mem_iff_append.1 hq
-      refine .inr ⟨[], g1, g2, defs, ρ, H0, by simp, (hR q hq).1, (hR q hq).2, hm, hH, hb, fun j hj H' hH' => ?_⟩
-      obtain ⟨Δ'', h⟩ := hb.rebase j (M.knotScope ρ (g1 ++ q :: g2) H' ++ ρ)
-      exact ⟨Δ'', .run hg hR hm hH' h, h⟩
-    · rcases ih hq with ⟨pre, post, ρ1, e, h1, h2⟩ | ⟨pre, g1, g2, post, ρ1, H, e, h1, h2, h3, h4, h5, h6⟩
+      refine .inr (.inl ⟨[], g1, g2, defs, ρ, H0, by simp, (hR q hq).1, (hR q hq).2.1, hm, hH, hb, fun j hj H' hH' => ?_⟩)
+      obtain ⟨Δ'', h'⟩ := hb.rebase h j (M.knotScope ρ (g1 ++ q :: g2) H' ++ ρ) (gd.knot _ _ fun p hp => (hR p hp).2.2)
+      exact ⟨Δ'', .run hg hR hm hH' h', h'⟩
+    · rcases ih (gd.knot _ _ fun p hp => (hR p hp).2.2) hq with ⟨pre, post, ρ1, e, h1, h2⟩ |
+        ⟨pre, g1, g2, post, ρ1, H, e, h1, h2, h3, h4, h5, h6⟩ | ⟨pre, g1, g2, post, ρ1, H, e, h1, h2, h3, h4, h5⟩
       · exact .inl ⟨g ++ pre, post, ρ1, by rw [e]; simp, h1, h2⟩
-      · refine .inr ⟨g ++ pre, g1, g2, post, ρ1, H, by rw [e]; simp, h1, h2, h3, h4, h5, fun j hj H' hH' => ?_⟩
+      · refine .inr (.inl ⟨g ++ pre, g1, g2, post, ρ1, H, by rw [e]; simp, h1, h2, h3, h4, h5, fun j hj H' hH' => ?_⟩)
         obtain ⟨Δ'', b1, b2⟩ := h6 j hj H' hH'
         exact ⟨Δ'', .run hg hR hm (fun b v e => hH b v (fixedAt_le hj e)) b1, b2⟩
+      · exact .inr (.inr ⟨g ++ pre, g1, g2, post, ρ1, H, by rw [e]; simp, h1, h2, h3, h4, h5⟩)
+  | @fix ρ g defs Δ' H0 fd fx hm hH hb ih =>
+    intro gd q hq
+    rcases List.mem_append.1 hq with hq | hq
+    · obtain ⟨g1, g2, rfl⟩ := List.mem_iff_append.1 hq
+      exact .inr (.inr ⟨[], g1, g2, defs, ρ, H0, by simp, fd, fx, hm, hH, hb⟩)
+    · rcases ih (gd.knot _ _ fd.names) hq with ⟨pre, post, ρ1, e, h1, h2⟩ |
+        ⟨pre, g1, g2, post, ρ1, H, e, h1, h2, h3, h4, h5, h6⟩ | ⟨pre, g1, g2, post, ρ1, H, e, h1, h2, h3, h4, h5⟩
+      · exact .inl ⟨g ++ pre, post, ρ1, by rw [e]; simp, h1, h2⟩
+      · refine .inr (.inl ⟨g ++ pre, g1, g2, post, ρ1, H, by rw [e]; simp, h1, h2, h3, h4, h5, fun j hj H' hH' => ?_⟩)
+        obtain ⟨Δ'', b1, b2⟩ := h6 j hj H' hH'
+        exact ⟨Δ'', .fix fd fx hm hH b1, b2⟩
+      · exact .inr (.inr ⟨g ++ pre, g1, g2, post, ρ1, H, by rw [e]; simp, h1, h2, h3, h4, h5⟩)
+
 
 /-- Of `scopeRec`'s definitions run by run: a run's meanings where `ρr`
 gives theirs. -/
@@ -269,29 +325,38 @@ theorem runStep_mean (ρr : Scope U) (out : List (Bool × _root_.String × Meani
 
 /-- A run none of whose definitions mentions one of them, nor one after it,
 defines them one by one. -/
-theorem built_flatRun {N : _root_.Nat} {R} {ρc : Scope U} {rest Δ}
+theorem built_flatRun {N : _root_.Nat} {R Fx} {ρc : Scope U} {rest Δ}
     : ∀ (g : List (_root_.String × List _root_.String × Expr)) (acc : Scope U),
-    (∀ q ∈ g, ∀ y ∈ g.map (·.1) ++ rest.map (·.1), ¬ Mentions y q.2.2) →
-    Built M N R (g.foldl (fun acc q => (q.1, M.plainMeaning ([] ++ acc ++ ρc) q.2.1 q.2.2) :: acc) acc ++ ρc) rest Δ →
-    Built M N R (acc ++ ρc) (g ++ rest) Δ
-  | [], _, _, hb => hb
-  | (x, ps, d) :: g, acc, hm, hb => by
-    refine .next (fun y hy => hm _ (.head _) y (by
+    (∀ q ∈ g, ∀ y ∈ g.map (·.1) ++ rest.map (·.1), ¬ Mentions y q.2.2) → (∀ q ∈ g, q.1 ∉ reserved) →
+    Built M N R Fx (g.foldl (fun acc q => (q.1, M.plainMeaning ([] ++ acc ++ ρc) q.2.1 q.2.2) :: acc) acc ++ ρc) rest Δ →
+    Built M N R Fx (acc ++ ρc) (g ++ rest) Δ
+  | [], _, _, _, hb => hb
+  | (x, ps, d) :: g, acc, hm, hres, hb => by
+    refine .next (hres _ (.head _)) (fun y hy => hm _ (.head _) y (by
       simp only [List.append_eq, List.map_cons, List.map_append, List.mem_cons, List.mem_append] at hy ⊢
       rcases hy with h | h | h <;> simp [h])) ?_
     have := built_flatRun g ((x, M.plainMeaning ([] ++ acc ++ ρc) ps d) :: acc)
       (fun q hq y hy => hm q (.tail _ hq) y (by
         simp only [List.map_cons, List.mem_append, List.mem_cons] at hy ⊢
-        rcases hy with h | h <;> simp [h])) hb
+        rcases hy with h | h <;> simp [h])) (fun q hq => hres q (.tail _ hq)) hb
     simpa using this
 
+/-- Where a function satisfying the definitions of a run exists, `knotFn` is one. -/
+theorem knotFn_isFixed {mean : Scope U → Scope U} (hex : ∃ G, ∀ a, G a = M.knotBody mean G a) :
+    ∀ a, M.knotFn mean a = M.knotBody mean (M.knotFn mean) a := by
+  have e : M.knotFn mean = Classical.choose hex := by
+    unfold knotFn; rw [dif_pos hex]
+  intro a; rw [e]; exact Classical.choose_spec hex a
+
 /-- `scopeRec` builds its scope: each run that mentions its own
-definitions is of operators of `R`. -/
-theorem built_scopeRec {N : _root_.Nat} {R} (ρ : Scope U) (defs : List (_root_.String × List _root_.String × Expr))
+definitions is of operators of `R`, or two functions that apply each other (`Fx`). -/
+theorem built_scopeRec (h : M.Axioms) {N : _root_.Nat} {R Fx} (ρ : Scope U) (gρ : GoodScope M ρ)
+    (defs : List (_root_.String × List _root_.String × Expr))
     (hr : ∀ g ∈ runsBy (fun q : _root_.String × List _root_.String × Expr => [q.1]) (fun y q => Mentions y q.2.2) defs,
-      (∃ q ∈ g, ∃ y ∈ g.flatMap fun q => [q.1], Mentions y q.2.2) → ∀ q ∈ g, q.2.1 ≠ [] ∧ R q.1)
-    (hpa : ∀ q ∈ defs, ∀ p ∈ q.2.1, p ∉ defs.map (·.1)) :
-    Built M N R ρ defs (M.scopeRec ρ defs) := by
+      (∃ q ∈ g, ∃ y ∈ g.flatMap fun q => [q.1], Mentions y q.2.2) →
+        (∀ q ∈ g, q.2.1 ≠ [] ∧ R q.1) ∨ (FixData g ∧ Fx g))
+    (hpa : ∀ q ∈ defs, ∀ p ∈ q.2.1, p ∉ defs.map (·.1)) (hres : ∀ q ∈ defs, q.1 ∉ reserved) :
+    Built M N R Fx ρ defs (M.scopeRec ρ defs) := by
   unfold scopeRec
   rw [M.runFold_congr (m' := fun y q => Mentions y q.2.2) _ _ _ fun u hu y hy =>
     ⟨fun h => h.1, fun h => ⟨h, fun hp => hpa u hu y hp (by simpa using hy)⟩⟩]
@@ -304,38 +369,56 @@ theorem built_scopeRec {N : _root_.Nat} {R} (ρ : Scope U) (defs : List (_root_.
   rw [hrs] at hcut hne hfl
   conv => lhs; rw [← hfl]
   suffices key : ∀ (rs' pre : List (List (_root_.String × List _root_.String × Expr)))
-      (out : List (Bool × _root_.String × Meaning U)), rs = pre ++ rs' →
-      Built M N R (out.map (·.2) ++ ρ) rs'.flatten
+      (out : List (Bool × _root_.String × Meaning U)), rs = pre ++ rs' → GoodScope M (out.map (·.2) ++ ρ) →
+      Built M N R Fx (out.map (·.2) ++ ρ) rs'.flatten
         ((rs'.foldl (M.runStep (fun q : _root_.String × List _root_.String × Expr => [q.1]) (fun y q => Mentions y q.2.2)
           (fun _ ρ q => [(true, q.1, M.plainMeaning ρ q.2.1 q.2.2)]) [] ρ) out).map (·.2) ++ ρ) from
-    key rs [] [] rfl
+    key rs [] [] rfl (by simpa using gρ)
   intro rs'
   induction rs' with
-  | nil => intro _ _ _; exact .nil
+  | nil => intro _ _ _ _; exact .nil
   | cons g rs' ih =>
-    intro pre out e
+    intro pre out e hgo
     have hg : g ∈ rs := by rw [e]; simp
     have hc : ∀ u ∈ g, ∀ y ∈ rs'.flatten.map (·.1), ¬ Mentions y u.2.2 := fun u hu y hy => by
       obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hy
       exact hcut pre g rs' e u hu q.1 (List.mem_flatMap.2 ⟨q, hq, List.mem_singleton_self _⟩)
+    have hgres : ∀ u ∈ g, u.1 ∉ reserved := fun u hu => hres u (by rw [← hfl]; exact List.mem_flatten.2 ⟨g, hg, hu⟩)
+    have hmean : ∀ ρr, ((g.foldl (fun acc u => [(true, u.1, M.plainMeaning (ρr ++ acc.map (·.2) ++ out.map (·.2) ++ ρ)
+        u.2.1 u.2.2)] ++ acc) []).map (·.2)) = M.runMean (out.map (·.2) ++ ρ) g ρr := fun ρr => by
+      rw [runStep_mean]; rfl
+    have hk : (fun ρr => (g.foldl (fun acc u => [(true, u.1, M.plainMeaning (ρr ++ acc.map (·.2) ++ out.map (·.2) ++ ρ)
+          u.2.1 u.2.2)] ++ acc) []).map (·.2)) = M.runMean (out.map (·.2) ++ ρ) g := funext hmean
+    have hgn : GoodScope M ((M.runStep (fun q : _root_.String × List _root_.String × Expr => [q.1])
+        (fun y q => Mentions y q.2.2) (fun _ ρ q => [(true, q.1, M.plainMeaning ρ q.2.1 q.2.2)]) [] ρ out g).map (·.2) ++ ρ) := by
+      unfold runStep
+      dsimp only
+      by_cases hcnd : ∃ u ∈ g, ∃ y ∈ g.flatMap (fun q : _root_.String × List _root_.String × Expr => [q.1]), Mentions y u.2.2
+      · rw [ite_pos hcnd, List.map_append, zipWith_snd _ _ (by rw [knot_length, List.length_map]), hk, List.append_assoc]
+        exact hgo.knot g (M.knotFn (M.runMean (out.map (·.2) ++ ρ) g)) hgres
+      · rw [ite_neg hcnd, List.map_append, hmean, List.append_assoc]
+        refine hgo.append _ fun p hp => ?_
+        have := List.mem_map_of_mem (f := (·.1)) hp
+        rw [M.runMean_names, List.mem_reverse] at this
+        obtain ⟨q, hq, e⟩ := List.mem_map.1 this
+        exact e ▸ hgres q hq
     have hb := ih (pre ++ [g]) (M.runStep (fun q : _root_.String × List _root_.String × Expr => [q.1])
       (fun y q => Mentions y q.2.2) (fun _ ρ q => [(true, q.1, M.plainMeaning ρ q.2.1 q.2.2)]) [] ρ out g)
-      (by rw [e]; simp)
+      (by rw [e]; simp) hgn
     rw [List.flatten_cons, List.foldl_cons]
     generalize (rs'.foldl _ _) = fin at hb ⊢
     unfold runStep at hb
     dsimp only at hb
-    have hmean : ∀ ρr, ((g.foldl (fun acc u => [(true, u.1, M.plainMeaning (ρr ++ acc.map (·.2) ++ out.map (·.2) ++ ρ)
-        u.2.1 u.2.2)] ++ acc) []).map (·.2)) = M.runMean (out.map (·.2) ++ ρ) g ρr := fun ρr => by
-      rw [runStep_mean]; rfl
     by_cases hcnd : ∃ u ∈ g, ∃ y ∈ g.flatMap (fun q : _root_.String × List _root_.String × Expr => [q.1]), Mentions y u.2.2
-    · have hk : (fun ρr => (g.foldl (fun acc u => [(true, u.1, M.plainMeaning (ρr ++ acc.map (·.2) ++ out.map (·.2) ++ ρ)
-          u.2.1 u.2.2)] ++ acc) []).map (·.2)) = M.runMean (out.map (·.2) ++ ρ) g := funext hmean
-      rw [ite_pos hcnd, List.map_append, zipWith_snd _ _ (by rw [knot_length, List.length_map]), hk,
+    · rw [ite_pos hcnd, List.map_append, zipWith_snd _ _ (by rw [knot_length, List.length_map]), hk,
         List.append_assoc] at hb
-      exact .run (hne g hg) (hr g hg hcnd) hc (fun b v e => M.knotFn_fixed e) hb
+      rcases hr g hg hcnd with hop | ⟨fd, fx⟩
+      · exact .run (hne g hg) (fun q hq => ⟨(hop q hq).1, (hop q hq).2, hgres q hq⟩) hc
+          (fun b v e => M.knotFn_fixed e) hb
+      · obtain ⟨H0, hH0⟩ := fixData_exists h hgo fd
+        exact .fix fd fx hc (M.knotFn_isFixed ⟨H0, hH0⟩) hb
     · rw [ite_neg hcnd, List.map_append, hmean, List.append_assoc] at hb
-      refine built_flatRun g [] (fun q hq y hy hm => ?_) (by simpa [runMean] using hb)
+      refine built_flatRun g [] (fun q hq y hy hm => ?_) hgres (by simpa [runMean] using hb)
       rcases List.mem_append.1 hy with hy | hy
       · obtain ⟨q', hq', rfl⟩ := List.mem_map.1 hy
         exact hcnd ⟨q, hq, q'.1, List.mem_flatMap.2 ⟨q', hq', List.mem_singleton_self _⟩, hm⟩
@@ -582,13 +665,31 @@ theorem mkWorld_substs (m : Module) (cfg : Config) (h3 : cfg.rows = [])
   rw [hsub _ fun p hp => (hs p hp).2]
   simp [defsEnv, substDefs]
 
+/-- A definition `q` without parameters, of a run `g1 ++ q :: g2` bound to a function `H` that satisfies the run:
+the final scope reads its name as `H` at its index, which is `q`'s body's meaning there. -/
+theorem fix_member {N R Fx} {ρ : Scope U} {g1 g2 post : List (_root_.String × List _root_.String × Expr)}
+    {q : _root_.String × List _root_.String × Expr} {H : _root_.Nat × List (Arg U) × Moment U → U} {Δ' : Scope U}
+    (hgn : ((g1 ++ q :: g2).map (·.1)).Nodup) (hq0 : q.2.1 = [])
+    (hmrun : ∀ p ∈ g1 ++ q :: g2, ∀ y ∈ post.map (·.1), ¬ Mentions y p.2.2)
+    (hfix : ∀ c, H c = M.knotBody (M.runMean ρ (g1 ++ q :: g2)) H c)
+    (hrest : Built M N R Fx (M.knotScope ρ (g1 ++ q :: g2) H ++ ρ) post Δ') (hpost : q.1 ∉ post.map (·.1)) :
+    Δ'.lookup q.1 = some (.exp fun m => H (g2.length, [], m)) ∧ ∀ m, M.den Δ' q.2.2 m = H (g2.length, [], m) := by
+  refine ⟨?_, fun m => ?_⟩
+  · rw [hrest.lookup hpost, List.lookup_append, knotScope_lookup_exp M ρ hgn hq0 H]; rfl
+  · rw [hfix (g2.length, [], m), knotBody_at_exp M ρ (g1 := g1) (g2 := g2) (q := q) hq0 H ([], m)]
+    refine (congrFun (den_agree q.2.2 fun y hy => ?_) m)
+    rw [hrest.lookup fun h => hmrun q (by simp) y h hy, lookup_shadow fun z hz => by
+      rw [M.knotScope_names, List.mem_reverse]
+      rw [M.runMean_names, List.mem_reverse] at hz
+      simp only [List.map_append, List.mem_append]; exact .inl hz]
+
 /-- A module's definitions, of distinct names none reserved, each of the
 fragment and mentioning no definition made after it nor itself, above a
 model's constants of values that stand for their elements, are as
 `sem`'s scope gives them, each operator that applies itself to depth
 `N` (`Built`). Those `Rs` are recursive functions over `Nat` (`natRec`),
 named only where they are applied, and definitions not read. -/
-theorem defsRep_built {ι : _root_.String → U} {Γ : List (_root_.String × Val)}
+theorem defsRep_built (h : M.Axioms) {ι : _root_.String → U} {Γ : List (_root_.String × Val)}
     {defs : List (_root_.String × List _root_.String × Expr)}
     (hΓ : ∀ p ∈ Γ, p.1 ∉ reserved ∧ p.1 ∉ defs.map (·.1) ∧ Ground p.2 ∧ M.Wf ι p.2)
     (hn : (defs.map (·.1)).Nodup) {S Rs : List _root_.String}
@@ -604,7 +705,7 @@ theorem defsRep_built {ι : _root_.String → U} {Γ : List (_root_.String × Va
       (q.2.1 = [] ∧ q.1 ∈ S ∧ q.1 ∈ Rs ∧ θ.fcns q.1 = true ∧
         ∃ y s e, q.2.2 = .bind .fcn y s e ∧ FcnLit θ (opsOf defs S) Rs y s e)) :
     ∀ N {Δ'}, Built M N (fun x => θ.recs x = true ∧ cyclic? (constEnv Γ ++ defsEnv defs) x = true)
-      (M.constScope ι Γ ++ M.preludeScope) defs Δ' →
+      (FixRun θ (opsOf defs S) Rs) (M.constScope ι Γ ++ M.preludeScope) defs Δ' →
       DefsRep M ι θ (constEnv Γ ++ defsEnv defs) N Δ' (opsOf defs S) Rs := by
   intro N
   induction N using _root_.Nat.strongRecOn with | _ N IH =>
@@ -663,8 +764,11 @@ theorem defsRep_built {ι : _root_.String → U} {Γ : List (_root_.String × Va
     · exact ⟨ps, hne, h1⟩
   have inOD : ps ≠ [] → x' ∈ opsOf defs S := fun hne =>
     List.mem_map.2 ⟨_, List.mem_filter.2 ⟨hq, by cases ps; exact absurd rfl hne; rfl⟩, rfl⟩
-  rcases hb.find hq with ⟨pre, post, ρ, hsplit, hmq, hrest⟩ |
-    ⟨pre, g1, g2, post, ρ, H, hsplit, hps, hθ, hmrun, hH, hrest, hstage⟩
+  have gdBase : GoodScope M (M.constScope ι Γ ++ M.preludeScope) := fun o ho => by
+    rw [base o (cnames o ho)]
+  rcases hb.find h gdBase hq with ⟨pre, post, ρ, hsplit, hmq, hrest⟩ |
+    ⟨pre, g1, g2, post, ρ, H, hsplit, hps, hθ, hmrun, hH, hrest, hstage⟩ |
+    ⟨pre, g1, g2, post, ρ, H, hsplit, fd, fx, hmrun, hfix, hrest⟩
   · -- on its own: its plain meaning in the scope beneath it
     have hn' := hsplit ▸ hn
     simp only [List.map_append, List.map_cons, List.nodup_append, List.nodup_cons, List.mem_cons] at hn'
@@ -713,7 +817,7 @@ theorem defsRep_built {ι : _root_.String → U} {Γ : List (_root_.String × Va
       rw [hrest.lookup hpost, List.lookup_append, M.knotScope_lookup _ hgn hps]; rfl
     -- the body, in a scope the run bound to `H'` builds, is `knotBody` at the index
     have body : ∀ {j Δ''} (H' : _root_.Nat × List (Arg U) × Moment U → U),
-        Built M j (fun x => θ.recs x = true ∧ cyclic? (constEnv Γ ++ defsEnv defs) x = true) (M.knotScope ρ (g1 ++ (x', ps, d) :: g2) H' ++ ρ) post Δ'' →
+        Built M j (fun x => θ.recs x = true ∧ cyclic? (constEnv Γ ++ defsEnv defs) x = true) (FixRun θ (opsOf defs S) Rs) (M.knotScope ρ (g1 ++ (x', ps, d) :: g2) H' ++ ρ) post Δ'' →
         ∀ a, M.den (M.bindParams ps a.1 ++ Δ'') d a.2 =
           M.knotBody (M.runMean ρ (g1 ++ (x', ps, d) :: g2)) H' (g2.length, a) := fun H' hb' a => by
       rw [M.knotBody_at ρ hps H' a]
@@ -737,6 +841,40 @@ theorem defsRep_built {ι : _root_.String → U} {Γ : List (_root_.String × Va
     · exact absurd hps' hps
     · exact absurd ⟨hxR, hS⟩ hu
     · exact absurd hps' hps
+  · -- in a run of two functions that apply each other: `H` at its index
+    have hn' := hsplit ▸ hn
+    simp only [List.map_append, List.map_cons, List.nodup_append] at hn'
+    have hgn : ((g1 ++ (x', ps, d) :: g2).map (·.1)).Nodup := by
+      simpa only [List.map_append, List.map_cons, List.nodup_append] using hn'.1.2.1
+    have hpost : x' ∉ post.map (·.1) := fun h => hn'.2.2 x' (by simp) x' h rfl
+    obtain ⟨f1, f2, n', y', γ, a, b, hg, hf1, hf2, hn1, hy1, h12, hnf, hyf1, fa, fb, fcb, fcl, hfc1, hfc2, hf1O, hf1R, hf2O, hf2R⟩ := fx
+    -- which of the two it is
+    have hwhich : ((x', ps, d) = (f1, [], fixFcn f2 n') ∧ g1 = [] ∧ g2 = [(f2, [], fixLit y' γ a b)]) ∨
+        ((x', ps, d) = (f2, [], fixLit y' γ a b) ∧ g1 = [(f1, [], fixFcn f2 n')] ∧ g2 = []) := by
+      simp only [fixRunDefs] at hg
+      rcases g1 with _ | ⟨u, g1⟩
+      · simp only [List.nil_append, List.cons.injEq] at hg
+        exact .inl ⟨hg.1, rfl, hg.2⟩
+      · simp only [List.cons_append, List.cons.injEq] at hg
+        rcases g1 with _ | ⟨v, g1⟩
+        · simp only [List.nil_append, List.cons.injEq] at hg
+          exact .inr ⟨hg.2.1, by rw [hg.1], hg.2.2⟩
+        · have := congrArg List.length hg.2
+          simp at this
+    have hfm : ∀ (hq0 : ps = []), Δ'.lookup x' = some (.exp fun m => H (g2.length, [], m)) ∧
+        ∀ m, M.den Δ' d m = H (g2.length, [], m) := fun hq0 =>
+      fix_member (q := (x', ps, d)) hgn hq0 hmrun hfix hrest hpost
+    rcases hwhich with ⟨hqq, -, -⟩ | ⟨hqq, -, -⟩
+    · simp only [Prod.mk.injEq] at hqq; obtain ⟨rfl, rfl, rfl⟩ := hqq
+      refine .inr (.inr (.inr (.inr (.inr (.inr (.inr ⟨n', .name "Nat", .op "app" [.name f2, .name n'],
+        by rw [defsEnv_some hn hq]; rfl, ?_, fcl, hfc1, hf1O, hf1R⟩))))))
+      rw [(hfm rfl).1]
+      exact congrArg some (congrArg Meaning.exp (funext fun m => ((hfm rfl).2 m).symm))
+    · simp only [Prod.mk.injEq] at hqq; obtain ⟨rfl, rfl, rfl⟩ := hqq
+      refine .inr (.inr (.inr (.inr (.inr (.inr (.inr ⟨y', .name "Nat", natIf y' γ a b,
+        by rw [defsEnv_some hn hq]; rfl, ?_, fcb, hfc2, hf2O, hf2R⟩))))))
+      rw [(hfm rfl).1]
+      exact congrArg some (congrArg Meaning.exp (funext fun m => ((hfm rfl).2 m).symm))
 
 /-- A module of the fragment: its definitions have distinct names none
 reserved, are of the fragment (those `S` names, without parameters, may
@@ -768,29 +906,42 @@ structure ModOk (θ : Kinds) (Γ : List (_root_.String × Val)) (defs : List (_r
       ∃ y s e, q.2.2 = .bind .fcn y s e ∧ FcnLit θ (opsOf defs S) Rs y s e)
   /-- Each run of definitions that apply each other (`runsBy`), as
   `RECURSIVE` lets them, is of operators of `θ.recs`, each applying
-itself through the others (`cyclic?`, which ref reads). -/
+itself through the others (`cyclic?`, which ref reads), or of two functions
+that apply each other (`FixRun`). -/
   hm : ∀ g ∈ runsBy (fun q : _root_.String × List _root_.String × Expr => [q.1]) (fun y q => Mentions y q.2.2) defs,
     (∃ q ∈ g, ∃ y ∈ g.flatMap (fun q : _root_.String × List _root_.String × Expr => [q.1]), Mentions y q.2.2) →
-      ∀ q ∈ g, q.2.1 ≠ [] ∧ θ.recs q.1 = true ∧ cyclic? (constEnv Γ ++ defsEnv defs) q.1 = true
+      (∀ q ∈ g, q.2.1 ≠ [] ∧ θ.recs q.1 = true ∧ cyclic? (constEnv Γ ++ defsEnv defs) q.1 = true) ∨
+        FixRun θ (opsOf defs S) Rs g
 
 /-- The world ref makes of a module (`mkWorld_substs`). -/
 def modWorld (Γ : List (_root_.String × Val)) (defs : List (_root_.String × List _root_.String × Expr))
     (vars : List _root_.String) : World :=
   { defs := constEnv Γ ++ defsEnv defs, vars }
 
+theorem ModOk.good {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
+    {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) (ι : _root_.String → U) :
+    GoodScope M (M.constScope ι Γ ++ M.preludeScope) := fun o ho => by
+  have hg : Γ.lookup o = none := lookup_of_not_mem fun h => by
+    obtain ⟨p, hp, rfl⟩ := List.mem_map.1 h
+    exact (mo.hΓ p hp).1 ho
+  rw [List.lookup_append, show (M.constScope ι Γ).lookup o = (Γ.lookup o).map fun v => Meaning.exp fun _ => M.ofVal ι v from
+    lookup_map_snd (fun v => Meaning.exp fun _ => M.ofVal ι v) o Γ, hg]
+  rfl
+
 theorem ModOk.defsRep {ι : _root_.String → U} {Γ : List (_root_.String × Val)}
     {defs : List (_root_.String × List _root_.String × Expr)} {vars S Rs : List _root_.String}
-    (mo : ModOk θ Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2) {N : _root_.Nat} :
+    (mo : ModOk θ Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2) {N : _root_.Nat} (h : M.Axioms := by assumption) :
     DefsRep M ι θ (modWorld Γ defs vars).defs N (M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs) (opsOf defs S) Rs :=
-  defsRep_built (fun p hp => ⟨(mo.hΓ p hp).1, (mo.hΓ p hp).2.1, (mo.hΓ p hp).2.2, hw p hp⟩) mo.hn mo.hr mo.hRs mo.hc
-    N (built_scopeRec _ defs mo.hm mo.hpa)
+  defsRep_built h (fun p hp => ⟨(mo.hΓ p hp).1, (mo.hΓ p hp).2.1, (mo.hΓ p hp).2.2, hw p hp⟩) mo.hn mo.hr mo.hRs mo.hc
+    N (built_scopeRec h _ (mo.good ι) defs (fun g hg hi => (mo.hm g hg hi).elim (fun h => .inl fun q hq => ⟨(h q hq).1, (h q hq).2⟩) (fun fr => .inr ⟨fr.data, fr⟩))
+      mo.hpa fun q hq => (mo.hr q hq).1)
 
 /-- A definition without parameters: ref reads its name as its body, and
 the module's scope gives the name the body's meaning in a scope that
 agrees with it on what the body mentions. -/
 theorem ModOk.lookup_def {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
     {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {y : _root_.String} {d : Expr}
-    (hq : (y, [], d) ∈ defs) (κ : Scope U) :
+    (hq : (y, [], d) ∈ defs) (κ : Scope U) (h : M.Axioms := by assumption) (gκ : GoodScope M κ := by exact mo.good _) :
     (modWorld Γ defs vars).defs.lookup y = some (.expr d []) ∧
       ∃ Δ₀, (M.scopeRec κ defs).lookup y = some (.exp (M.den Δ₀ d)) ∧ Agree Δ₀ (M.scopeRec κ defs) d := by
   have hg : Γ.lookup y = none := lookup_of_not_mem fun h => by
@@ -798,8 +949,11 @@ theorem ModOk.lookup_def {Γ : List (_root_.String × Val)} {defs : List (_root_
     exact (mo.hΓ p hp).2.1 (e ▸ List.mem_map_of_mem (f := (·.1)) hq)
   refine ⟨?_, ?_⟩
   · rw [modWorld, List.lookup_append, constEnv, lookup_map_snd _ y Γ, hg, defsEnv_some mo.hn hq]; rfl
-  rcases (M.built_scopeRec (N := 0) (R := fun x => θ.recs x = true ∧ cyclic? (constEnv Γ ++ defsEnv defs) x = true) κ defs mo.hm mo.hpa).find hq with ⟨pre, post, ρ, hsplit, hmq, hrest⟩ |
-    ⟨-, -, -, -, -, -, -, hps, -⟩
+  rcases (M.built_scopeRec h (N := 0) (R := fun x => θ.recs x = true ∧ cyclic? (constEnv Γ ++ defsEnv defs) x = true)
+      (Fx := FixRun θ (opsOf defs S) Rs) κ gκ defs (fun g hg hi => (mo.hm g hg hi).elim
+        (fun h' => .inl fun q hq => ⟨(h' q hq).1, (h' q hq).2⟩) (fun fr => .inr ⟨fr.data, fr⟩))
+      mo.hpa fun q hq => (mo.hr q hq).1).find h gκ hq with ⟨pre, post, ρ, hsplit, hmq, hrest⟩ |
+    ⟨-, -, -, -, -, -, -, hps, -⟩ | ⟨pre, g1, g2, post, ρ, H, hsplit, fd, fx, hmrun, hfix, hrest⟩
   · have hn' := hsplit ▸ mo.hn
     simp only [List.map_append, List.map_cons, List.nodup_append, List.nodup_cons, List.mem_cons] at hn'
     refine ⟨ρ, by rw [hrest.lookup hn'.2.1.1]; simp [List.lookup, plainMeaning], fun x hx => ?_⟩
@@ -808,12 +962,20 @@ theorem ModOk.lookup_def {Γ : List (_root_.String × Val)} {defs : List (_root_
       rw [beq_eq_false_iff_ne]; rintro rfl; exact hmq _ (.head _) hx
     simp only [List.lookup, this]
   · exact absurd rfl hps
+  · have hn' := hsplit ▸ mo.hn
+    simp only [List.map_append, List.map_cons, List.nodup_append] at hn'
+    have hgn : ((g1 ++ (y, [], d) :: g2).map (·.1)).Nodup := by
+      simpa only [List.map_append, List.map_cons, List.nodup_append] using hn'.1.2.1
+    have hpost : y ∉ post.map (·.1) := fun h => hn'.2.2 y (by simp) y h rfl
+    have hfm := fix_member (q := (y, [], d)) hgn rfl hmrun hfix hrest hpost
+    exact ⟨_, by rw [hfm.1]; exact congrArg some (congrArg Meaning.exp (funext fun m => (hfm.2 m).symm)), fun x _ => rfl⟩
 
 /-- An operator that is not recursive: ref reads its name as the operator, and the module's scope gives it its body's
 meaning of its arguments, in a scope that agrees with the module's on what the body mentions. -/
 theorem ModOk.lookup_op {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
     {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {y : _root_.String} {ps : List _root_.String} {d : Expr}
-    (hq : (y, ps, d) ∈ defs) (hps : ps ≠ []) (hrec : θ.recs y = false) (κ : Scope U) :
+    (hq : (y, ps, d) ∈ defs) (hps : ps ≠ []) (hrec : θ.recs y = false) (κ : Scope U) (h : M.Axioms := by assumption)
+    (gκ : GoodScope M κ := by exact mo.good _) :
     (modWorld Γ defs vars).defs.lookup y = some (.op ps d []) ∧
       ∃ G, (M.scopeRec κ defs).lookup y = some (.op G) ∧ ∀ as, G as = M.den (M.bindParams ps as ++ M.scopeRec κ defs) d := by
   have hg : Γ.lookup y = none := lookup_of_not_mem fun h => by
@@ -824,8 +986,11 @@ theorem ModOk.lookup_op {Γ : List (_root_.String × Val)} {defs : List (_root_.
     cases ps with
     | nil => exact absurd rfl hps
     | cons => rfl
-  rcases (M.built_scopeRec (N := 0) (R := fun x => θ.recs x = true ∧ cyclic? (constEnv Γ ++ defsEnv defs) x = true) κ defs mo.hm mo.hpa).find hq with ⟨pre, post, ρ, hsplit, hmq, hrest⟩ |
-    ⟨-, -, -, -, -, -, -, -, hθ, -⟩
+  rcases (M.built_scopeRec h (N := 0) (R := fun x => θ.recs x = true ∧ cyclic? (constEnv Γ ++ defsEnv defs) x = true)
+      (Fx := FixRun θ (opsOf defs S) Rs) κ gκ defs (fun g hg hi => (mo.hm g hg hi).elim
+        (fun h' => .inl fun q hq => ⟨(h' q hq).1, (h' q hq).2⟩) (fun fr => .inr ⟨fr.data, fr⟩))
+      mo.hpa fun q hq => (mo.hr q hq).1).find h gκ hq with ⟨pre, post, ρ, hsplit, hmq, hrest⟩ |
+    ⟨-, -, -, -, -, -, -, -, hθ, -⟩ | ⟨pre, g1, g2, post, ρ, H, hsplit, fd, fx, hmrun, hfix, hrest⟩
   · have hn' := hsplit ▸ mo.hn
     simp only [List.map_append, List.map_cons, List.nodup_append, List.nodup_cons, List.mem_cons] at hn'
     have ha : Agree ρ (M.scopeRec κ defs) d := fun x hx => by
@@ -839,6 +1004,7 @@ theorem ModOk.lookup_op {Γ : List (_root_.String × Val)} {defs : List (_root_.
     | nil => exact absurd rfl hps
     | cons => simp [List.lookup, plainMeaning]
   · exact absurd hθ.1 (by simp [hrec])
+  · exact absurd (fd.nil (y, ps, d) (by simp)) hps
 
 /-- Where ref gives a value of an expression of the fragment at a step
 from `s` to `t`, or in `s` alone, in a module of definitions `defs` and variables `vars`,

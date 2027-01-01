@@ -234,6 +234,11 @@ namespace Manyanlib.Ref
 -- A recursive function over `Nat` by strong recursion, `IF x < c THEN a ELSE b` with `f` applied at `x - j`, `1 <= j <= c`
 -- (`fib`); `IF x = 0` is `c = 1` (`natRec_fix`).
 #assert_axioms Spec.Model.natRecK_fix Spec.Model.natRec_fix Spec.Model.den_pred Spec.Model.natRec_rep Spec.Model.natRec_eval
+-- Two functions that apply each other, `f1[n \in Nat] == f2[n]` before `f2[y \in Nat] == IF y = 0 THEN a ELSE b` (or `IF y < c`),
+-- `f1` applied in `a` and `b` only at `y - j`, `1 <= j <= c`: the run `knot` of `Den.lean` has a function that satisfies both
+-- definitions (`fixRun_exists`), each run of a module that applies its own definitions is of operators, or that pair
+-- (`span_runs`, `runsBy_conn`; `Manyanlib/Ref/Spec/FixRun.lean`).
+#assert_axioms Spec.Model.fixRun_exists Spec.Model.fixData_exists Spec.Model.runsBy_conn Spec.Model.span_runs
 -- Of a set expression (`SetE`: `Nat`, `Int`, `SUBSET`, `Seq`, `[A -> B]`, `\X`, record sets, `\cup`, `\cap`, `\`), what ref gives,
 -- enumerated or kept unevaluated, stands for the set (`Manyanlib/Ref/Spec/Lazy.lean`, `Manyanlib/Ref/Spec/Correct.lean`).
 #assert_axioms Spec.Model.memRep_filter Spec.Model.ev_set_sound Spec.Model.subseteq_memRep Spec.Model.cup_setRep Spec.Model.cap_setRep Spec.Model.setminus_setRep Spec.Model.subset_setRep Spec.Model.seq_setRep Spec.Model.funSet_setRep Spec.Model.product_setRep Spec.Model.recordSet_setRep

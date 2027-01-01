@@ -1119,7 +1119,15 @@ assumption 1 proved
 assumption 2 proved
 assumption 3 proved
 MutualFcn
-not proved: fact1, which mentions fact defined after it is not of the fragment
+invariant Inv proved
+deadlock proved
+MutualFib
+invariant Inv proved
+deadlock proved
+MutualFcnBad
+unknown: an expression nested too deep
+MutualFcnFar
+unknown: two values TLA⁺ leaves open, which may be one
 FragLetFcn
 assumption 1 proved as written
 invariant Applied proved as written
