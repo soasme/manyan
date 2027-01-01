@@ -21983,6 +21983,7 @@ typedef struct { Value *v, *perm, *out; unsigned frees, closes; int depth; } Per
 static PermMemo perm_memo[PERM_MEMO];
 
 static Value *permute_value(Value *v, Value *perm) {
+    if (v->kind <= V_MODEL) return v->kind == V_MODEL ? permute(v, perm) : v;
     if (v->kind != V_SET && v->kind != V_TUPLE && v->kind != V_FCN) return permute_build(v, perm);
     PermMemo *m = &perm_memo[(((uintptr_t)v >> 4) * 31 + ((uintptr_t)perm >> 4)) & (PERM_MEMO - 1)];
     if (m->v == v && m->perm == perm && m->frees == value_frees && m->depth <= nregions && m->closes == closes_below(m->depth)) return m->out;
