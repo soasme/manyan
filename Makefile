@@ -457,7 +457,7 @@ check-kernel:
 
 # The checks below do not depend on each other: they run together, each one's output in a piece.
 test-sem: $(SEM) proofs-sem check-kernel
-	@$(MAKE) --no-print-directory -j --output-sync=target sem-ref sem-print sem-sany sem-spec sem-model-spec sem-values sem-prove
+	@$(MAKE) --no-print-directory -j $(if $(filter output-sync,$(.FEATURES)),--output-sync=target) sem-ref sem-print sem-sany sem-spec sem-model-spec sem-values sem-prove
 
 sem-ref:
 	@cd tests/ref && fail=0; while read -r m t u; do \

@@ -39,8 +39,9 @@ if [ "$1" != one ]; then
   echo "JOBS=$JOBS"
   tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
   ls tests/prove/*.tla | awk -v i="$i" -v n="$n" '(NR - 1) % n == i' > "$tmp/modules"
-  xargs -P "$JOBS" -n1 sh "$0" one "$1" "$tmp" < "$tmp/modules"
+  # a worker killed before its exit trap leaves no .fail: xargs then exits non-zero
   fail=0
+  xargs -P "$JOBS" -n1 sh "$0" one "$1" "$tmp" < "$tmp/modules" || fail=1
   for t in $(cat "$tmp/modules"); do
     m=$(basename "$t" .tla)
     cat "$tmp/$m.out" && [ ! -e "$tmp/$m.fail" ] || fail=1
