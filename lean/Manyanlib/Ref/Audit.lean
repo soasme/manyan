@@ -269,10 +269,10 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.enabled_iff
 -- Taking `ENABLED`'s oracle away only removes answers: where `sem` answers in a world with no universe and no `enabled`,
 -- it answers alike in any world alike but for them; so what a world's names stand for (`EnvRep`) its oracle-free
--- `w₀`'s do (`Manyanlib/Ref/Blind.lean`). And `w.enabled = enabledAt (tie Oracle.exec w₀ k)`, `ENABLED A` of the
+-- `w₀`'s do, at the depth `Kinds.shift` gives them (`Manyanlib/Ref/Blind.lean`). And `w.enabled = enabledAt (tie Oracle.exec w₀ k)`, `ENABLED A` of the
 -- fragment in an environment as `EnvRep` has it, is what `den` has it mean (`Manyanlib/Ref/Spec/Complete.lean`, `EnabledOk`).
 #assert_axioms sem_blind sem_blind_ok app_blind_ok Spec.Model.EnvRep.blind
-#assert_axioms Spec.Model.enabled_rep Spec.Model.enabledOk_oracle Spec.Model.enabledOk_blind Spec.Model.EnvRep.raise
+#assert_axioms Spec.Model.enabled_rep Spec.Model.enabledOk_oracle Spec.Model.enabledOk_blind
 -- `ENABLED A` an instance marks, where ref answers it so, is Specifying Systems' `I!(ENABLED A)` (`atomIn`)
 #assert_axioms Spec.Model.enabledAt_marked
 -- Each behavior a model allows is a run of ref's search, and a property ref reports holds holds of it
