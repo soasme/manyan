@@ -15534,7 +15534,19 @@ static Value *eval_primed(Expr *e, Ctx c) {
     return v;
 }
 
-static __attribute__((noinline)) Value *ev_prime(Expr *e, Ctx c) { return eval_primed(e->args[0], c); }
+/* As TLC, in ENABLED a primed parameter is its argument primed, the prime
+   still written where it is: the parameter keeps no value of that, for its
+   unprimed reads. */
+static __attribute__((noinline)) Value *ev_prime(Expr *e, Ctx c) {
+    Expr *a = e->args[0];
+    Env *b = enabled_now && a->kind == K_BOUND ? env_find(c.env, a->def) : NULL;
+    if (!b || !b->e) return eval_primed(a, c);
+    Inst *saved = prime_inst;
+    prime_inst = c.inst;
+    Value *v = eval_primed_in(b->e, (Ctx){b->ctx_env, b->ctx_inst});
+    prime_inst = saved;
+    return v;
+}
 
 /* Whether e' = e. */
 static int kept(Expr *e, Ctx c) {
