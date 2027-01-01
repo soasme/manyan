@@ -31,6 +31,8 @@ MUTANTS = [
       '  obtain ⟨⟨cfs, ca⟩, -⟩ := ht']),
     ("each definition's LETs named from the same place, so two definitions' LETs of one name share it", 'Manyanlib/Ref/Spec/UniqModule.lean',
      'q.2.2.uniqAt m.uniqBound id q.1', 'q.2.2.uniqAt m.uniqBound id ""'),
+    ("a line that says its subject is not of the fragment kept where the model answers unknown", 'Manyanlib/Ref/Spec/Report.lean',
+     '|| line.endsWith " is not of the fragment" then', 'then'),
     ("the proof route not run on the module with each LET its own name", 'Manyanlib/Ref/Spec/Report.lean',
      '(uniqInvariant m cfg md hmd hxe).getD', '(none : Option _root_.String).getD'),
     ("a recursive function over Nat applied at x - 0", 'Manyanlib/Ref/Sem.lean',

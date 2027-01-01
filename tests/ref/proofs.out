@@ -83,7 +83,7 @@ scope/Deep
 invariant Three proved as written
 deadlock proved as written
 localstd/LocalStd
-invariant Inv not proved: CS is not of the fragment
+invariant Inv not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
 deadlock not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
 recprimed/RecFrame
 undefined: argument 1 of the recursive operator Frame is primed, which SANY rejects
@@ -469,7 +469,7 @@ assumption 1 proved
 assumption 2 proved
 assumption 3 proved
 LocalInstHidden
-assumption 1 not proved: L!Twice(1) is not of the fragment
+assumption 1 not proved: manyan-sem model says unknown: the operator L!Twice
 RecFcnNext
 invariant Small proved as written
 deadlock proved as written
@@ -740,7 +740,7 @@ property Both proved (tsem)
 property Same proved (tsem)
 property Bad proved (tsem)
 property Bad1 proved (tsem)
-property Vac not proved: No -+-> x = 5 is not of the fragment
+property Vac not proved: manyan-sem model says unknown: manyan-sem can neither prove -+-> nor find a behavior against it
 property Lag proved (tsem)
 property Short proved (tsem)
 property Longer proved (tsem)
@@ -845,9 +845,9 @@ UnansweredAssume
 assumption 1 proved as written
 assumption 2 not proved: manyan-sem model says unknown: CHOOSE among several values: that is the choice function's
 RecLocal
-assumption 1 not proved: Sum(3) is not of the fragment
+assumption 1 not proved: manyan-sem model says unknown: the operator Sum
 RecLocalInst
-assumption 1 not proved: I!Sum(3) is not of the fragment
+assumption 1 not proved: manyan-sem model says unknown: the operator I!Sum
 FragUnion
 invariant OfSubset proved as written
 invariant OfDef proved as written
@@ -1173,7 +1173,7 @@ assumption 3 not proved: [i \in Nat |-> i] is not of the fragment
 FcnLazyEqBad
 assumption 1 not proved: [i \in Nat |-> i] is not of the fragment
 FcnLazyEqOpen
-assumption 1 not proved: [i \in Nat |-> i] is not of the fragment
+assumption 1 not proved: manyan-sem model says unknown: the equality of a set not enumerated
 FcnLazyRcd
 assumption 1 not proved: [i \in Nat |-> i] is not of the fragment
 assumption 2 not proved: [i \in Nat |-> i] is not of the fragment
@@ -1231,5 +1231,5 @@ invariant Pick proved as written
 invariant Sole proved as written
 deadlock proved as written
 QuantNear
-invariant Inv not proved: \E y : y = y + 1 /\ x >= 0 is not of the fragment
+invariant Inv not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
 deadlock not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values

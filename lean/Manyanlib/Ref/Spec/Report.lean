@@ -187,10 +187,11 @@ def says : Err → _root_.String
   | .undef why | .undefBool why => s!"manyan-sem model says undefined: {why}"
 
 /-- `line`, unless it claims a verdict of `subject` proved that `ref model` does not give, for `why`: a
-theorem says that what `ref` answers is right, and nothing where it answers nothing. -/
+theorem says that what `ref` answers is right, and nothing where it answers nothing; or says `subject` is not of
+the fragment, where `ref` answers nothing of it: that answer is the reason. -/
 def answeredOnly (why : Option _root_.String) (subject line : _root_.String) : _root_.String :=
   match why with
-  | some why => if line.startsWith (subject ++ " proved") then s!"{subject} not proved: {why}" else line
+  | some why => if line.startsWith (subject ++ " proved") || line.endsWith " is not of the fragment" then s!"{subject} not proved: {why}" else line
   | none => line
 
 /-- Of each assumption of `m`, whether a theorem says `ref model` is
