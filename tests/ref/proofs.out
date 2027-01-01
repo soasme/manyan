@@ -1021,6 +1021,8 @@ invariant OtherTuple proved as written
 invariant Unevaluated proved as written
 invariant OutsideMember proved
 invariant OutsideIn proved as written
+invariant OutsideNested proved
+invariant OutsideRecord proved
 FragPartFcn
 assumption 1 proved as written
 assumption 2 proved as written
