@@ -72,3 +72,39 @@ its own `found`, which claims the state in the shared table.
 The generated C is safe-c checkable from this step on: the state's words
 and the tables come in one struct of counted arrays, and `make test-jit`
 runs safecc on the code made for PaxosCommit and a few arena models.
+
+## Tried: unboxed values in generated code (no gain)
+
+The JIT's C works on boxed `Value *` and calls back through `JitApi`
+(equality, membership, apply, update). Keeping integers, Booleans, model
+values and small functions as machine words in the code would save what
+that costs, and only that. Measured first, as total Ir of `valgrind
+--tool=cachegrind --cache-sim=no`, one worker, on the Replication models
+of tlaplus-arena (Raft models of `69ad9d6`, `standard-raft/*.cfg`, and
+LedgerChaining of `fe199dc`); each gives the same verdict and state counts
+with and without `-jit`:
+
+| model | Ir main | Ir main `-jit` | generated code + its callbacks, main `-jit` | same, with #2103 |
+|---|---|---|---|---|
+| PullRaft | 92.2 G | 90.3 G | 2.8% | 9.9% |
+| PullRaftVariant2 | 130.4 G | 128.0 G | 2.4% | 8.6% |
+| RaftFsync | 155.1 G | 152.9 G | 2.0% | 6.5% |
+| Raft | 88.8 G | 87.6 G | 2.1% | 6.2% |
+| RaftWithReconfigJointConsensus (`MaxReconfigs = 1`) | 400.0 G | 398.5 G | 0.7% | 4.0% |
+| LedgerChaining | 23.0 G | 18.9 G | 18.7% | 18.7% |
+
+"Generated code" is the `g` and `j` functions and their `AP` and `IX`;
+"callbacks" is what they call in the engine for the same values (`jit_apply`,
+`jit_eq`, `veq`, `fcn_index`, `jit_record`, `jit_quant`). Where a model has SYMMETRY,
+it and the view's permutations take the rest (`vcmp`, `permute_*`,
+`list_add`, `qsort`), and with #2103 the fingerprint and the engine's own
+sets and functions. Removing all of the generated code and its callbacks
+would give at most 3% on main and 10% with #2103 on the Raft models, and unboxing removes part
+of it: a record or function the successor keeps is boxed again for its
+state (`fcn_update`, `encode`, `value_hash`, `outside_hash`). LedgerChaining
+is the one model with a larger share, and its hot callbacks are `fast_in`
+(7%) and `fcn_update` (5%), which unboxing does not reach. Not built.
+
+What moves these models is the engine's work per state, not the code
+`-jit` writes: SYMMETRY first (#2103), then the fingerprint and the
+state's values.
