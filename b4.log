@@ -1,7 +1,7 @@
-⚠ [3/264] Replayed Manyanlib.Ref.Sem
+⚠ [3/266] Replayed Manyanlib.Ref.Sem
 warning: lean/Manyanlib/Ref/Sem.lean:1276:10: `if_pos` has been deprecated: Use `ite_eq_left` instead
 warning: lean/Manyanlib/Ref/Sem.lean:1277:10: `if_neg` has been deprecated: Use `ite_eq_right` instead
-⚠ [6/264] Replayed Manyanlib.Ref.Choice
+⚠ [6/266] Replayed Manyanlib.Ref.Choice
 warning: lean/Manyanlib/Ref/Choice.lean:366:28: This simp argument is unused:
   Val.isFcn
 
@@ -44,7 +44,7 @@ Hint: Omit it from the simp argument list.
   [apply] simp only [Val.isFcn, Val.isSet, Bool.false_and, Bool.and_false, Bool.false_eq_true] at h
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-⚠ [8/264] Replayed Manyanlib.Ref.Lazy
+⚠ [8/266] Replayed Manyanlib.Ref.Lazy
 warning: lean/Manyanlib/Ref/Lazy.lean:106:38: This simp argument is unused:
   Ctx.kinds
 
@@ -52,7 +52,7 @@ Hint: Omit it from the simp argument list.
   [apply] simp only [Ctx.equal, pure, Except.pure]
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-⚠ [11/264] Replayed Manyanlib.Ref.Unbind
+⚠ [11/266] Replayed Manyanlib.Ref.Unbind
 warning: lean/Manyanlib/Ref/Unbind.lean:122:35: `if_neg` has been deprecated: Use `ite_eq_right` instead
 warning: lean/Manyanlib/Ref/Unbind.lean:122:35: `if_neg` has been deprecated: Use `ite_eq_right` instead
 warning: lean/Manyanlib/Ref/Unbind.lean:122:35: `if_neg` has been deprecated: Use `ite_eq_right` instead
@@ -61,7 +61,7 @@ warning: lean/Manyanlib/Ref/Unbind.lean:122:35: `if_neg` has been deprecated: Us
 warning: lean/Manyanlib/Ref/Unbind.lean:122:35: `if_neg` has been deprecated: Use `ite_eq_right` instead
 warning: lean/Manyanlib/Ref/Unbind.lean:122:35: `if_neg` has been deprecated: Use `ite_eq_right` instead
 warning: lean/Manyanlib/Ref/Unbind.lean:122:35: `if_neg` has been deprecated: Use `ite_eq_right` instead
-⚠ [13/264] Replayed Manyanlib.Ref.Fragment
+⚠ [13/266] Replayed Manyanlib.Ref.Fragment
 warning: lean/Manyanlib/Ref/Fragment.lean:271:19: `dif_pos` has been deprecated: Use `dite_eq_left` instead
 warning: lean/Manyanlib/Ref/Fragment.lean:2295:21: `dif_pos` has been deprecated: Use `dite_eq_left` instead
 warning: lean/Manyanlib/Ref/Fragment.lean:2518:8: `if_pos` has been deprecated: Use `ite_eq_left` instead
@@ -107,7 +107,7 @@ Hint: Omit it from the simp argument list.
   [apply] simp only [hS.isSet]
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-⚠ [14/264] Replayed Manyanlib.Ref.Fast
+⚠ [14/266] Replayed Manyanlib.Ref.Fast
 warning: lean/Manyanlib/Ref/Fast.lean:606:36: `if_true` has been deprecated: Use `ite_true` instead
 warning: lean/Manyanlib/Ref/Fast.lean:606:56: `if_neg` has been deprecated: Use `ite_eq_right` instead
 warning: lean/Manyanlib/Ref/Fast.lean:607:27: `if_neg` has been deprecated: Use `ite_eq_right` instead
@@ -156,14 +156,14 @@ Hint: Omit it from the simp argument list.
   [apply] simp only [namesOf, table_get, lookup_map _ x] at h
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-⚠ [15/264] Replayed Manyanlib.Ref.Parse
+⚠ [15/266] Replayed Manyanlib.Ref.Parse
 warning: lean/Manyanlib/Ref/Parse.lean:529:10: Variable name `n` is not explicitly referenced.
 
 Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
   [apply] _n
 
 Note: This linter can be disabled with `set_option linter.unusedVariables false`
-⚠ [18/264] Replayed Manyanlib.Ref.Const
+⚠ [18/266] Replayed Manyanlib.Ref.Const
 warning: lean/Manyanlib/Ref/Const.lean:160:53: This simp argument is unused:
   Bool.not_eq_true'
 
@@ -171,62 +171,62 @@ Hint: Omit it from the simp argument list.
   [apply] simp only [Bool.and_eq_true, beq_iff_eq] at h
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-⚠ [21/264] Replayed Manyanlib.Ref.Check
-warning: lean/Manyanlib/Ref/Check.lean:1282:5: Variable name `h` is not explicitly referenced.
+⚠ [21/266] Replayed Manyanlib.Ref.Check
+warning: lean/Manyanlib/Ref/Check.lean:1275:5: Variable name `h` is not explicitly referenced.
 
 Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
   [apply] _h
 
 Note: This linter can be disabled with `set_option linter.unusedVariables false`
-warning: lean/Manyanlib/Ref/Check.lean:2038:89: This simp argument is unused:
+warning: lean/Manyanlib/Ref/Check.lean:2031:89: This simp argument is unused:
   statesT_eq ht n g rfl
 
 Hint: Omit it from the simp argument list.
   [apply] simp only [statesT, lookupT_fn ht, argT_fn ht, targetT_eq ht n, leavesT_eq ht n, ih]
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-warning: lean/Manyanlib/Ref/Check.lean:2230:5: Variable name `h` is not explicitly referenced.
+warning: lean/Manyanlib/Ref/Check.lean:2223:5: Variable name `h` is not explicitly referenced.
 
 Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
   [apply] _h
 
 Note: This linter can be disabled with `set_option linter.unusedVariables false`
-warning: lean/Manyanlib/Ref/Check.lean:2304:13: This simp argument is unused:
+warning: lean/Manyanlib/Ref/Check.lean:2297:13: This simp argument is unused:
   bind
 
 Hint: Omit it from the simp argument list.
   [apply] simp only [Except.bind] at hy
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-warning: lean/Manyanlib/Ref/Check.lean:2304:19: This simp argument is unused:
+warning: lean/Manyanlib/Ref/Check.lean:2297:19: This simp argument is unused:
   Except.bind
 
 Hint: Omit it from the simp argument list.
   [apply] simp only [bind] at hy
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-warning: lean/Manyanlib/Ref/Check.lean:2321:13: This simp argument is unused:
+warning: lean/Manyanlib/Ref/Check.lean:2314:13: This simp argument is unused:
   bind
 
 Hint: Omit it from the simp argument list.
   [apply] simp only [Except.bind] at hy
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-warning: lean/Manyanlib/Ref/Check.lean:2321:19: This simp argument is unused:
+warning: lean/Manyanlib/Ref/Check.lean:2314:19: This simp argument is unused:
   Except.bind
 
 Hint: Omit it from the simp argument list.
   [apply] simp only [bind] at hy
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-⚠ [25/264] Replayed Manyanlib.Ref.Spec.Peano
+⚠ [25/266] Replayed Manyanlib.Ref.Spec.Peano
 warning: lean/Manyanlib/Ref/Spec/Peano.lean:64:0: automatically included section variable(s) unused in theorem `Manyanlib.Ref.Spec.Model.VN.holds_notin`:
   h
 consider restructuring your `variable` declarations so that the variables are not in scope or explicitly omit them:
   omit h in theorem ...
 
 Note: This linter can be disabled with `set_option linter.unusedSectionVars false`
-⚠ [26/264] Replayed Manyanlib.Ref.Spec.Arith
+⚠ [26/266] Replayed Manyanlib.Ref.Spec.Arith
 warning: lean/Manyanlib/Ref/Spec/Arith.lean:16:0: automatically included section variable(s) unused in theorem `Manyanlib.Ref.Spec.Model.bChoose_eq`:
   h
 consider restructuring your `variable` declarations so that the variables are not in scope or explicitly omit them:
@@ -234,7 +234,7 @@ consider restructuring your `variable` declarations so that the variables are no
 
 Note: This linter can be disabled with `set_option linter.unusedSectionVars false`
 warning: lean/Manyanlib/Ref/Spec/Arith.lean:112:18: `dif_pos` has been deprecated: Use `dite_eq_left` instead
-⚠ [31/264] Replayed Manyanlib.Ref.Spec.Eval
+⚠ [31/266] Replayed Manyanlib.Ref.Spec.Eval
 warning: lean/Manyanlib/Ref/Spec/Eval.lean:345:30: This simp argument is unused:
   List.filter_cons
 
@@ -242,10 +242,10 @@ Hint: Omit it from the simp argument list.
   [apply] simp [hqa]
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-⚠ [33/264] Replayed Manyanlib.Ref.Spec.Card
+⚠ [33/266] Replayed Manyanlib.Ref.Spec.Card
 warning: lean/Manyanlib/Ref/Spec/Card.lean:224:8: `List.take_succ` has been deprecated: Use `List.take_add_one` instead
 warning: lean/Manyanlib/Ref/Spec/Card.lean:277:84: `dif_pos` has been deprecated: Use `dite_eq_left` instead
-⚠ [34/264] Replayed Manyanlib.Ref.Spec.Lazy
+⚠ [34/266] Replayed Manyanlib.Ref.Spec.Lazy
 warning: lean/Manyanlib/Ref/Spec/Lazy.lean:1440:79: Variable name `hι` is not explicitly referenced.
 
 Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
@@ -266,7 +266,7 @@ Hint: Omit it from the simp argument list.
   [apply] simp [Ctx.all, Oracle.exec, unknown, throw, throwThe, MonadExceptOf.throw] at e
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-⚠ [36/264] Replayed Manyanlib.Ref.Spec.Recursive
+⚠ [36/266] Replayed Manyanlib.Ref.Spec.Recursive
 warning: lean/Manyanlib/Ref/Spec/Recursive.lean:37:26: `dif_pos` has been deprecated: Use `dite_eq_left` instead
 warning: lean/Manyanlib/Ref/Spec/Recursive.lean:48:88: `dif_pos` has been deprecated: Use `dite_eq_left` instead
 warning: lean/Manyanlib/Ref/Spec/Recursive.lean:83:24: `dif_pos` has been deprecated: Use `dite_eq_left` instead
@@ -285,7 +285,7 @@ Note: This linter can be disabled with `set_option linter.unusedVariables false`
 warning: lean/Manyanlib/Ref/Spec/Recursive.lean:167:23: `dif_pos` has been deprecated: Use `dite_eq_left` instead
 warning: lean/Manyanlib/Ref/Spec/Recursive.lean:237:9: `dif_pos` has been deprecated: Use `dite_eq_left` instead
 warning: lean/Manyanlib/Ref/Spec/Recursive.lean:290:23: `dif_pos` has been deprecated: Use `dite_eq_left` instead
-⚠ [37/264] Replayed Manyanlib.Ref.Spec.Fragment
+⚠ [37/266] Replayed Manyanlib.Ref.Spec.Fragment
 warning: lean/Manyanlib/Ref/Spec/Fragment.lean:226:63: This simp argument is unused:
   Model.scopeOf
 
@@ -347,7 +347,7 @@ consider restructuring your `variable` declarations so that the variables are no
   omit h hι in theorem ...
 
 Note: This linter can be disabled with `set_option linter.unusedSectionVars false`
-⚠ [41/264] Replayed Manyanlib.Ref.Spec.PartUpdate
+⚠ [41/266] Replayed Manyanlib.Ref.Spec.PartUpdate
 warning: lean/Manyanlib/Ref/Spec/PartUpdate.lean:148:37: This simp argument is unused:
   hyx
 
@@ -355,7 +355,7 @@ Hint: Omit it from the simp argument list.
   [apply] simp [List.lookup, hρ y hy]
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-⚠ [42/264] Replayed Manyanlib.Ref.Spec.PartMem
+⚠ [42/266] Replayed Manyanlib.Ref.Spec.PartMem
 warning: lean/Manyanlib/Ref/Spec/PartMem.lean:210:43: Variable name `n` is not explicitly referenced.
 
 Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
@@ -386,10 +386,10 @@ consider restructuring your `variable` declarations so that the variables are no
   omit hι in theorem ...
 
 Note: This linter can be disabled with `set_option linter.unusedSectionVars false`
-⚠ [43/264] Replayed Manyanlib.Ref.Spec.Unbound
+⚠ [43/266] Replayed Manyanlib.Ref.Spec.Unbound
 warning: lean/Manyanlib/Ref/Spec/Unbound.lean:130:52: `if_neg` has been deprecated: Use `ite_eq_right` instead
 warning: lean/Manyanlib/Ref/Spec/Unbound.lean:134:52: `if_neg` has been deprecated: Use `ite_eq_right` instead
-⚠ [44/264] Replayed Manyanlib.Ref.Spec.Correct
+⚠ [44/266] Replayed Manyanlib.Ref.Spec.Correct
 warning: lean/Manyanlib/Ref/Spec/Correct.lean:135:0: automatically included section variable(s) unused in theorem `Manyanlib.Ref.Spec.Model.fcnE_rep`:
   hv
 consider restructuring your `variable` declarations so that the variables are not in scope or explicitly omit them:
@@ -562,7 +562,7 @@ Hint: The binding can be removed (if unused) or named `_` (if used implicitly). 
   [apply] _hj
 
 Note: This linter can be disabled with `set_option linter.unusedVariables false`
-⚠ [45/264] Replayed Manyanlib.Ref.Spec.Runs
+⚠ [45/266] Replayed Manyanlib.Ref.Spec.Runs
 warning: lean/Manyanlib/Ref/Spec/Runs.lean:375:36: This simp argument is unused:
   List.lookup
 
@@ -577,7 +577,7 @@ Hint: Omit it from the simp argument list.
   [apply] simp [plainMeaning, Meaning.isOp]
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-⚠ [46/264] Replayed Manyanlib.Ref.Spec.FixRun
+⚠ [46/266] Replayed Manyanlib.Ref.Spec.FixRun
 warning: lean/Manyanlib/Ref/Spec/FixRun.lean:199:96: `dif_pos` has been deprecated: Use `dite_eq_left` instead
 warning: lean/Manyanlib/Ref/Spec/FixRun.lean:271:8: `if_pos` has been deprecated: Use `ite_eq_left` instead
 warning: lean/Manyanlib/Ref/Spec/FixRun.lean:300:8: `if_neg` has been deprecated: Use `ite_eq_right` instead
@@ -601,7 +601,7 @@ Hint: Omit it from the simp argument list.
   [apply] simp only [hq, List.getElem_cons_succ, List.getElem_take]
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-⚠ [47/264] Replayed Manyanlib.Ref.Spec.Module
+⚠ [47/266] Replayed Manyanlib.Ref.Spec.Module
 warning: lean/Manyanlib/Ref/Spec/Module.lean:59:16: This simp argument is unused:
   List.lookup
 
@@ -610,10 +610,10 @@ Hint: Omit it from the simp argument list.
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
 warning: lean/Manyanlib/Ref/Spec/Module.lean:316:23: `dif_pos` has been deprecated: Use `dite_eq_left` instead
-⚠ [48/264] Replayed Manyanlib.Ref.Tableau
+⚠ [48/266] Replayed Manyanlib.Ref.Tableau
 warning: lean/Manyanlib/Ref/Tableau.lean:575:24: `dif_pos` has been deprecated: Use `dite_eq_left` instead
 warning: lean/Manyanlib/Ref/Tableau.lean:577:24: `dif_neg` has been deprecated: Use `dite_eq_right` instead
-⚠ [50/264] Replayed Manyanlib.Ref.GenComplete
+⚠ [50/266] Replayed Manyanlib.Ref.GenComplete
 warning: lean/Manyanlib/Ref/GenComplete.lean:153:49: This simp argument is unused:
   bind
 
@@ -656,7 +656,7 @@ Hint: Omit it from the simp argument list.
   [apply] simp [hf, Ctx.strict, pure, Except.pure, predicate] at he
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-⚠ [51/264] Replayed Manyanlib.Ref.Graph
+⚠ [51/266] Replayed Manyanlib.Ref.Graph
 warning: lean/Manyanlib/Ref/Graph.lean:1290:93: This simp argument is unused:
   Option.orElse
 
@@ -678,12 +678,13 @@ Hint: Omit it from the simp argument list.
   [apply] simp only [atState, undef, unknown, throw, throwThe, MonadExceptOf.throw] at h
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-⚠ [52/264] Replayed Manyanlib.Ref.Spec.Verdict
-warning: lean/Manyanlib/Ref/Spec/Verdict.lean:232:8: `if_neg` has been deprecated: Use `ite_eq_right` instead
-warning: lean/Manyanlib/Ref/Spec/Verdict.lean:250:8: `if_pos` has been deprecated: Use `ite_eq_left` instead
-warning: lean/Manyanlib/Ref/Spec/Verdict.lean:252:8: `if_neg` has been deprecated: Use `ite_eq_right` instead
-warning: lean/Manyanlib/Ref/Spec/Verdict.lean:356:133: `if_neg` has been deprecated: Use `ite_eq_right` instead
-⚠ [53/264] Replayed Manyanlib.Ref.Spec.Instance
+⚠ [52/266] Replayed Manyanlib.Ref.Spec.Verdict
+warning: lean/Manyanlib/Ref/Spec/Verdict.lean:253:8: `if_neg` has been deprecated: Use `ite_eq_right` instead
+warning: lean/Manyanlib/Ref/Spec/Verdict.lean:254:8: `if_neg` has been deprecated: Use `ite_eq_right` instead
+warning: lean/Manyanlib/Ref/Spec/Verdict.lean:272:8: `if_pos` has been deprecated: Use `ite_eq_left` instead
+warning: lean/Manyanlib/Ref/Spec/Verdict.lean:274:8: `if_neg` has been deprecated: Use `ite_eq_right` instead
+warning: lean/Manyanlib/Ref/Spec/Verdict.lean:378:133: `if_neg` has been deprecated: Use `ite_eq_right` instead
+⚠ [53/266] Replayed Manyanlib.Ref.Spec.Instance
 warning: lean/Manyanlib/Ref/Spec/Instance.lean:325:4: This simp argument is unused:
   List.map_append
 
@@ -692,7 +693,7 @@ Hint: Omit it from the simp argument list.
     units_plain hi, List.append_assoc]
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-⚠ [54/264] Replayed Manyanlib.Ref.Spec.Rename
+⚠ [54/266] Replayed Manyanlib.Ref.Spec.Rename
 warning: lean/Manyanlib/Ref/Spec/Rename.lean:330:21: `if_true` has been deprecated: Use `ite_true` instead
 warning: lean/Manyanlib/Ref/Spec/Rename.lean:333:41: `if_false` has been deprecated: Use `ite_false` instead
 warning: lean/Manyanlib/Ref/Spec/Rename.lean:396:78: `if_false` has been deprecated: Use `ite_false` instead
@@ -725,7 +726,7 @@ Hint: Omit it from the simp argument list.
   [apply] simp only [hb, List.contains_iff_mem, decide_false, if_false]
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-⚠ [55/264] Replayed Manyanlib.Ref.Spec.Sequential
+⚠ [55/266] Replayed Manyanlib.Ref.Spec.Sequential
 warning: lean/Manyanlib/Ref/Spec/Sequential.lean:235:79: This simp argument is unused:
   List.nil_append
 
@@ -733,7 +734,7 @@ Hint: Omit it from the simp argument list.
   [apply] simp only [defined_seq (hinst i hu N hN), List.append_assoc]
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-⚠ [57/264] Replayed Manyanlib.Ref.Temporal
+⚠ [57/266] Replayed Manyanlib.Ref.Temporal
 warning: lean/Manyanlib/Ref/Temporal.lean:222:17: This simp argument is unused:
   hs
 
@@ -748,7 +749,7 @@ Hint: Omit it from the simp argument list.
   [apply] simp only
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-⚠ [60/264] Replayed Manyanlib.Ref.Spec.Laws
+⚠ [60/266] Replayed Manyanlib.Ref.Spec.Laws
 warning: lean/Manyanlib/Ref/Spec/Laws.lean:124:8: `if_pos` has been deprecated: Use `ite_eq_left` instead
 warning: lean/Manyanlib/Ref/Spec/Laws.lean:125:8: `if_neg` has been deprecated: Use `ite_eq_right` instead
 warning: lean/Manyanlib/Ref/Spec/Laws.lean:340:63: This simp argument is unused:
@@ -773,7 +774,7 @@ Hint: Omit it from the simp argument list.
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
 warning: lean/Manyanlib/Ref/Spec/Laws.lean:363:6: `if_neg` has been deprecated: Use `ite_eq_right` instead
-⚠ [67/264] Replayed Manyanlib.Ref.Spec.Liveness
+⚠ [67/266] Replayed Manyanlib.Ref.Spec.Liveness
 warning: lean/Manyanlib/Ref/Spec/Liveness.lean:312:15: This simp argument is unused:
   e
 
@@ -781,126 +782,41 @@ Hint: Omit it from the simp argument list.
   [apply] simp only [Bool.false_eq_true, ↓reduceIte, holds_bAll]
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-⚠ [70/264] Replayed Manyanlib.Ref.Validate
+⚠ [69/266] Replayed Manyanlib.Ref.Spec.VerdictQuant
+warning: lean/Manyanlib/Ref/Spec/VerdictQuant.lean:85:66: `if_pos` has been deprecated: Use `ite_eq_left` instead
+warning: lean/Manyanlib/Ref/Spec/VerdictQuant.lean:85:77: `if_pos` has been deprecated: Use `ite_eq_left` instead
+warning: lean/Manyanlib/Ref/Spec/VerdictQuant.lean:94:66: `if_neg` has been deprecated: Use `ite_eq_right` instead
+warning: lean/Manyanlib/Ref/Spec/VerdictQuant.lean:94:77: `if_neg` has been deprecated: Use `ite_eq_right` instead
+warning: lean/Manyanlib/Ref/Spec/VerdictQuant.lean:99:32: `if_pos` has been deprecated: Use `ite_eq_left` instead
+warning: lean/Manyanlib/Ref/Spec/VerdictQuant.lean:99:43: `if_pos` has been deprecated: Use `ite_eq_left` instead
+warning: lean/Manyanlib/Ref/Spec/VerdictQuant.lean:116:32: `if_neg` has been deprecated: Use `ite_eq_right` instead
+warning: lean/Manyanlib/Ref/Spec/VerdictQuant.lean:116:43: `if_neg` has been deprecated: Use `ite_eq_right` instead
+warning: lean/Manyanlib/Ref/Spec/VerdictQuant.lean:75:19: This simp argument is unused:
+  hρ
+
+Hint: Omit it from the simp argument list.
+  [apply] simp only [h2, hn]
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+warning: lean/Manyanlib/Ref/Spec/VerdictQuant.lean:75:27: This simp argument is unused:
+  hn
+
+Hint: Omit it from the simp argument list.
+  [apply] simp only [hρ, h2]
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+warning: lean/Manyanlib/Ref/Spec/VerdictQuant.lean:81:17: This simp argument is unused:
+  hρ
+
+Hint: Omit it from the simp argument list.
+  [apply] simp only [hw]
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+⚠ [71/266] Replayed Manyanlib.Ref.Validate
 warning: lean/Manyanlib/Ref/Validate.lean:115:58: `if_neg` has been deprecated: Use `ite_eq_right` instead
 warning: lean/Manyanlib/Ref/Validate.lean:116:74: `if_neg` has been deprecated: Use `ite_eq_right` instead
 warning: lean/Manyanlib/Ref/Validate.lean:122:42: `if_neg` has been deprecated: Use `ite_eq_right` instead
-⚠ [72/264] Replayed Manyanlib.Ref.Spec.Complete
-warning: lean/Manyanlib/Ref/Spec/Complete.lean:26:23: Variable name `M` is not explicitly referenced.
-
-Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
-  [apply] _M
-
-Note: This linter can be disabled with `set_option linter.unusedVariables false`
-warning: lean/Manyanlib/Ref/Spec/Complete.lean:38:91: This simp argument is unused:
-  nextAt
-
-Hint: Omit it from the simp argument list.
-  [apply] simp at h
-
-Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-warning: lean/Manyanlib/Ref/Spec/Complete.lean:267:0: automatically included section variable(s) unused in theorem `Manyanlib.Ref.Spec.Model.var_M`:
-  hE
-consider restructuring your `variable` declarations so that the variables are not in scope or explicitly omit them:
-  omit hE in theorem ...
-
-Note: This linter can be disabled with `set_option linter.unusedSectionVars false`
-warning: lean/Manyanlib/Ref/Spec/Complete.lean:701:0: automatically included section variable(s) unused in theorem `Manyanlib.Ref.Spec.Model.den_var`:
-  hE
-consider restructuring your `variable` declarations so that the variables are not in scope or explicitly omit them:
-  omit hE in theorem ...
-
-Note: This linter can be disabled with `set_option linter.unusedSectionVars false`
-warning: lean/Manyanlib/Ref/Spec/Complete.lean:2871:44: try 'simp' instead of 'simpa'
-
-Note: This linter can be disabled with `set_option linter.unnecessarySimpa false`
-warning: lean/Manyanlib/Ref/Spec/Complete.lean:2920:0: automatically included section variable(s) unused in theorem `Manyanlib.Ref.Spec.Model.step_iff`:
-  hi
-consider restructuring your `variable` declarations so that the variables are not in scope or explicitly omit them:
-  omit hi in theorem ...
-
-Note: This linter can be disabled with `set_option linter.unusedSectionVars false`
-warning: lean/Manyanlib/Ref/Spec/Complete.lean:4303:94: `if_neg` has been deprecated: Use `ite_eq_right` instead
-warning: lean/Manyanlib/Ref/Spec/Complete.lean:4425:94: `if_neg` has been deprecated: Use `ite_eq_right` instead
-⚠ [74/264] Replayed Manyanlib.Ref.Spec.Decide
-warning: lean/Manyanlib/Ref/Spec/Decide.lean:311:14: Variable name `hu` is not explicitly referenced.
-
-Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
-  [apply] _hu
-
-Note: This linter can be disabled with `set_option linter.unusedVariables false`
-warning: lean/Manyanlib/Ref/Spec/Decide.lean:324:28: Variable name `hs` is not explicitly referenced.
-
-Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
-  [apply] _hs
-
-Note: This linter can be disabled with `set_option linter.unusedVariables false`
-warning: lean/Manyanlib/Ref/Spec/Decide.lean:1089:55: This simp argument is unused:
-  List.isEmpty_iff
-
-Hint: Omit it from the simp argument list.
-  [apply] simp only [Bool.or_eq_true, Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not, List.all_eq_true,
-    List.mem_attach, true_implies, Subtype.forall] at h
-
-Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-warning: lean/Manyanlib/Ref/Spec/Decide.lean:1271:19: This simp argument is unused:
-  List.reverse_nil
-
-Hint: Omit it from the simp argument list.
-  [apply] simp only [List.nil_append, List.length_take, List.length_singleton, List.length_cons] at hlen
-
-Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-warning: lean/Manyanlib/Ref/Spec/Decide.lean:1271:37: This simp argument is unused:
-  List.nil_append
-
-Hint: Omit it from the simp argument list.
-  [apply] simp only [List.reverse_nil, List.length_take, List.length_singleton, List.length_cons] at hlen
-
-Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-warning: lean/Manyanlib/Ref/Spec/Decide.lean:1271:54: This simp argument is unused:
-  List.length_take
-
-Hint: Omit it from the simp argument list.
-  [apply] simp only [List.reverse_nil, List.nil_append, List.length_singleton, List.length_cons] at hlen
-
-Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-warning: lean/Manyanlib/Ref/Spec/Decide.lean:1271:72: This simp argument is unused:
-  List.length_singleton
-
-Hint: Omit it from the simp argument list.
-  [apply] simp only [List.reverse_nil, List.nil_append, List.length_take, List.length_cons] at hlen
-
-Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-warning: lean/Manyanlib/Ref/Spec/Decide.lean:1804:13: This simp argument is unused:
-  Option.isSome_none
-
-Hint: Omit it from the simp argument list.
-  [apply] simp only [Bool.false_eq_true, ↓reduceIte] at h
-
-Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-warning: lean/Manyanlib/Ref/Spec/Decide.lean:1804:33: This simp argument is unused:
-  Bool.false_eq_true
-
-Hint: Omit it from the simp argument list.
-  [apply] simp only [Option.isSome_none, ↓reduceIte] at h
-
-Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-warning: lean/Manyanlib/Ref/Spec/Decide.lean:1804:53: This simp argument is unused:
-  ↓reduceIte
-
-Hint: Omit it from the simp argument list.
-  [apply] simp only [Option.isSome_none, Bool.false_eq_true] at h
-
-Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-warning: lean/Manyanlib/Ref/Spec/Decide.lean:2554:5: Variable name `hspec` is not explicitly referenced.
-
-Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
-  [apply] _hspec
-
-Note: This linter can be disabled with `set_option linter.unusedVariables false`
-warning: lean/Manyanlib/Ref/Spec/Decide.lean:2986:8: `if_pos` has been deprecated: Use `ite_eq_left` instead
-warning: lean/Manyanlib/Ref/Spec/Decide.lean:2987:8: `if_neg` has been deprecated: Use `ite_eq_right` instead
-⚠ [76/264] Replayed Manyanlib.Ref.Spec.Fit
+⚠ [75/266] Replayed Manyanlib.Ref.Spec.Fit
 warning: lean/Manyanlib/Ref/Spec/Fit.lean:39:44: This simp argument is unused:
   List.lookup
 
@@ -908,7 +824,7 @@ Hint: Omit it from the simp argument list.
   [apply] simp
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-⚠ [77/264] Replayed Manyanlib.Ref.Spec.Curry
+⚠ [76/266] Replayed Manyanlib.Ref.Spec.Curry
 warning: lean/Manyanlib/Ref/Spec/Curry.lean:196:49: This simp argument is unused:
   Function.comp_def
 
@@ -932,7 +848,7 @@ Hint: Omit it from the simp argument list.
   [apply] simp only [bindParams, List.zip_nil_left, List.nil_append] at hd0
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-⚠ [78/264] Replayed Manyanlib.Ref.Spec.Flatten
+⚠ [77/266] Replayed Manyanlib.Ref.Spec.Flatten
 warning: lean/Manyanlib/Ref/Spec/Flatten.lean:395:60: This simp argument is unused:
   List.filterMap_cons
 
@@ -940,17 +856,17 @@ Hint: Omit it from the simp argument list.
   [apply] simp [unitNames, flatMap_unitNames l, Sum.getLeft?]
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-⚠ [79/264] Replayed Manyanlib.Ref.Spec.Order
+⚠ [78/266] Replayed Manyanlib.Ref.Spec.Order
 warning: lean/Manyanlib/Ref/Spec/Order.lean:25:33: `if_true` has been deprecated: Use `ite_true` instead
 warning: lean/Manyanlib/Ref/Spec/Order.lean:39:37: `if_false` has been deprecated: Use `ite_false` instead
-⚠ [80/264] Replayed Manyanlib.Ref.Spec.InstanceFlat
+⚠ [79/266] Replayed Manyanlib.Ref.Spec.InstanceFlat
 warning: lean/Manyanlib/Ref/Spec/InstanceFlat.lean:405:5: Variable name `hdn` is not explicitly referenced.
 
 Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
   [apply] _hdn
 
 Note: This linter can be disabled with `set_option linter.unusedVariables false`
-⚠ [81/264] Replayed Manyanlib.Ref.Spec.InstParams
+⚠ [80/266] Replayed Manyanlib.Ref.Spec.InstParams
 warning: lean/Manyanlib/Ref/Spec/InstParams.lean:111:35: `if_false` has been deprecated: Use `ite_false` instead
 warning: lean/Manyanlib/Ref/Spec/InstParams.lean:390:14: `if_pos` has been deprecated: Use `ite_eq_left` instead
 warning: lean/Manyanlib/Ref/Spec/InstParams.lean:393:14: `if_neg` has been deprecated: Use `ite_eq_right` instead
@@ -959,12 +875,12 @@ warning: lean/Manyanlib/Ref/Spec/InstParams.lean:405:12: `if_neg` has been depre
 warning: lean/Manyanlib/Ref/Spec/InstParams.lean:429:6: `if_neg` has been deprecated: Use `ite_eq_right` instead
 warning: lean/Manyanlib/Ref/Spec/InstParams.lean:510:14: `if_pos` has been deprecated: Use `ite_eq_left` instead
 warning: lean/Manyanlib/Ref/Spec/InstParams.lean:514:14: `if_neg` has been deprecated: Use `ite_eq_right` instead
-⚠ [82/264] Replayed Manyanlib.Ref.Spec.OpConst
+⚠ [81/266] Replayed Manyanlib.Ref.Spec.OpConst
 warning: lean/Manyanlib/Ref/Spec/OpConst.lean:119:6: `if_neg` has been deprecated: Use `ite_eq_right` instead
 warning: lean/Manyanlib/Ref/Spec/OpConst.lean:121:6: `if_neg` has been deprecated: Use `ite_eq_right` instead
 warning: lean/Manyanlib/Ref/Spec/OpConst.lean:133:6: `if_neg` has been deprecated: Use `ite_eq_right` instead
 warning: lean/Manyanlib/Ref/Spec/OpConst.lean:133:53: `if_neg` has been deprecated: Use `ite_eq_right` instead
-⚠ [83/264] Replayed Manyanlib.Ref.Spec.Hide
+⚠ [82/266] Replayed Manyanlib.Ref.Spec.Hide
 warning: lean/Manyanlib/Ref/Spec/Hide.lean:48:44: Variable name `m` is not explicitly referenced.
 
 Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
@@ -1027,7 +943,7 @@ Hint: Omit it from the simp argument list.
   [apply] simp [hideName, h3]
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-⚠ [84/264] Replayed Manyanlib.Ref.Spec.Instances
+⚠ [83/266] Replayed Manyanlib.Ref.Spec.Instances
 warning: lean/Manyanlib/Ref/Spec/Instances.lean:69:25: This simp argument is unused:
   hf
 
@@ -1065,7 +981,248 @@ Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
 warning: lean/Manyanlib/Ref/Spec/Instances.lean:386:12: `if_pos` has been deprecated: Use `ite_eq_left` instead
 warning: lean/Manyanlib/Ref/Spec/Instances.lean:912:30: `if_neg` has been deprecated: Use `ite_eq_right` instead
 warning: lean/Manyanlib/Ref/Spec/Instances.lean:913:26: `if_pos` has been deprecated: Use `ite_eq_left` instead
-⚠ [86/264] Replayed Manyanlib.Ref.Spec.FlatCheck
+⚠ [85/266] Replayed Manyanlib.Ref.Spec.Frame
+warning: lean/Manyanlib/Ref/Spec/Frame.lean:376:22: This simp argument is unused:
+  List.map_attach_eq_pmap
+
+Hint: Omit it from the simp argument list.
+  [apply] simp_all
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+warning: lean/Manyanlib/Ref/Spec/Frame.lean:538:26: This simp argument is unused:
+  List.map_attach_eq_pmap
+
+Hint: Omit it from the simp argument list.
+  [apply] simp_all
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+warning: lean/Manyanlib/Ref/Spec/Frame.lean:684:26: This simp argument is unused:
+  List.map_attach_eq_pmap
+
+Hint: Omit it from the simp argument list.
+  [apply] simp_all
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+⚠ [92/266] Replayed Manyanlib.Ref.Ints
+warning: lean/Manyanlib/Ref/Ints.lean:72:15: `if_neg` has been deprecated: Use `ite_eq_right` instead
+⚠ [100/266] Replayed Manyanlib.Ref.Spec.Monotone
+warning: lean/Manyanlib/Ref/Spec/Monotone.lean:78:18: Variable name `h` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _h
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+warning: lean/Manyanlib/Ref/Spec/Monotone.lean:231:19: `if_false` has been deprecated: Use `ite_false` instead
+warning: lean/Manyanlib/Ref/Spec/Monotone.lean:293:21: This simp argument is unused:
+  ↓reduceIte
+
+Hint: Omit it from the simp argument list.
+  [apply] simp only [hc]
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+warning: lean/Manyanlib/Ref/Spec/Monotone.lean:353:59: Variable name `hx` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _hx
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+warning: lean/Manyanlib/Ref/Spec/Monotone.lean:353:91: Variable name `hzx` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _hzx
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+⚠ [102/266] Replayed Manyanlib.Ref.Spec.Types
+warning: lean/Manyanlib/Ref/Spec/Types.lean:407:19: `List.getElem_inj` has been deprecated: Use `List.Nodup.getElem_inj` instead
+
+Note: The updated constant has a different type:
+  ∀ {α : Type u_1} {i j : _root_.Nat} {xs : List α},
+    xs.Nodup → ∀ {hi : i < xs.length} {hj : j < xs.length}, xs[i] = xs[j] ↔ i = j
+instead of
+  ∀ {α : Type u_1} {i j : _root_.Nat} {xs : List α} {h₀ : i < xs.length} {h₁ : j < xs.length},
+    xs.Nodup → (xs[i] = xs[j] ↔ i = j)
+
+Note: The updated constant is in a different namespace. Dot notation may need to be changed (e.g., from `x.getElem_inj` to `List.Nodup.getElem_inj x`).
+warning: lean/Manyanlib/Ref/Spec/Types.lean:464:13: `List.getElem_inj` has been deprecated: Use `List.Nodup.getElem_inj` instead
+
+Note: The updated constant has a different type:
+  ∀ {α : Type u_1} {i j : _root_.Nat} {xs : List α},
+    xs.Nodup → ∀ {hi : i < xs.length} {hj : j < xs.length}, xs[i] = xs[j] ↔ i = j
+instead of
+  ∀ {α : Type u_1} {i j : _root_.Nat} {xs : List α} {h₀ : i < xs.length} {h₁ : j < xs.length},
+    xs.Nodup → (xs[i] = xs[j] ↔ i = j)
+
+Note: The updated constant is in a different namespace. Dot notation may need to be changed (e.g., from `x.getElem_inj` to `List.Nodup.getElem_inj x`).
+⚠ [103/266] Replayed Manyanlib.Ref.Spec.TypeSound
+warning: lean/Manyanlib/Ref/Spec/TypeSound.lean:853:0: automatically included section variable(s) unused in theorem `Manyanlib.Ref.Spec.Model.hasTys_sound`:
+  h
+consider restructuring your `variable` declarations so that the variables are not in scope or explicitly omit them:
+  omit h in theorem ...
+
+Note: This linter can be disabled with `set_option linter.unusedSectionVars false`
+warning: lean/Manyanlib/Ref/Spec/TypeSound.lean:860:0: automatically included section variable(s) unused in theorem `Manyanlib.Ref.Spec.Model.hasFields_sound`:
+  h
+consider restructuring your `variable` declarations so that the variables are not in scope or explicitly omit them:
+  omit h in theorem ...
+
+Note: This linter can be disabled with `set_option linter.unusedSectionVars false`
+warning: lean/Manyanlib/Ref/Spec/TypeSound.lean:874:0: automatically included section variable(s) unused in theorem `Manyanlib.Ref.Spec.Model.hasArms_sound`:
+  h
+consider restructuring your `variable` declarations so that the variables are not in scope or explicitly omit them:
+  omit h in theorem ...
+
+Note: This linter can be disabled with `set_option linter.unusedSectionVars false`
+⚠ [199/266] Built Manyanlib.Ref.Spec.Complete (21s)
+warning: lean/Manyanlib/Ref/Spec/Complete.lean:27:23: Variable name `M` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _M
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+warning: lean/Manyanlib/Ref/Spec/Complete.lean:39:91: This simp argument is unused:
+  nextAt
+
+Hint: Omit it from the simp argument list.
+  [apply] simp at h
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+warning: lean/Manyanlib/Ref/Spec/Complete.lean:268:0: automatically included section variable(s) unused in theorem `Manyanlib.Ref.Spec.Model.var_M`:
+  hE
+consider restructuring your `variable` declarations so that the variables are not in scope or explicitly omit them:
+  omit hE in theorem ...
+
+Note: This linter can be disabled with `set_option linter.unusedSectionVars false`
+warning: lean/Manyanlib/Ref/Spec/Complete.lean:702:0: automatically included section variable(s) unused in theorem `Manyanlib.Ref.Spec.Model.den_var`:
+  hE
+consider restructuring your `variable` declarations so that the variables are not in scope or explicitly omit them:
+  omit hE in theorem ...
+
+Note: This linter can be disabled with `set_option linter.unusedSectionVars false`
+warning: lean/Manyanlib/Ref/Spec/Complete.lean:2872:44: try 'simp' instead of 'simpa'
+
+Note: This linter can be disabled with `set_option linter.unnecessarySimpa false`
+warning: lean/Manyanlib/Ref/Spec/Complete.lean:2921:0: automatically included section variable(s) unused in theorem `Manyanlib.Ref.Spec.Model.step_iff`:
+  hi
+consider restructuring your `variable` declarations so that the variables are not in scope or explicitly omit them:
+  omit hi in theorem ...
+
+Note: This linter can be disabled with `set_option linter.unusedSectionVars false`
+warning: lean/Manyanlib/Ref/Spec/Complete.lean:3766:18: `if_pos` has been deprecated: Use `ite_eq_left` instead
+warning: lean/Manyanlib/Ref/Spec/Complete.lean:3788:87: This simp argument is unused:
+  undef
+
+Hint: Omit it from the simp argument list.
+  [apply] simp [Ctx.binder, Ctx.all, Ctx.any, boolean, unknown, throw, throwThe, MonadExceptOf.throw, Functor.map,
+    Except.map, bind, Except.bind] at ev
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+warning: lean/Manyanlib/Ref/Spec/Complete.lean:3789:52: This simp argument is unused:
+  bind
+
+Hint: Omit it from the simp argument list.
+  [apply] simp [Ctx.binder, Ctx.all, Ctx.any, boolean, unknown, undef, throw, throwThe, MonadExceptOf.throw,
+    Functor.map, Except.map, Except.bind] at ev
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+warning: lean/Manyanlib/Ref/Spec/Complete.lean:3789:58: This simp argument is unused:
+  Except.bind
+
+Hint: Omit it from the simp argument list.
+  [apply] simp [Ctx.binder, Ctx.all, Ctx.any, boolean, unknown, undef, throw, throwThe, MonadExceptOf.throw,
+    Functor.map, Except.map, bind] at ev
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+warning: lean/Manyanlib/Ref/Spec/Complete.lean:3807:8: `if_neg` has been deprecated: Use `ite_eq_right` instead
+warning: lean/Manyanlib/Ref/Spec/Complete.lean:4432:94: `if_neg` has been deprecated: Use `ite_eq_right` instead
+warning: lean/Manyanlib/Ref/Spec/Complete.lean:4486:10: `if_neg` has been deprecated: Use `ite_eq_right` instead
+warning: lean/Manyanlib/Ref/Spec/Complete.lean:4597:94: `if_neg` has been deprecated: Use `ite_eq_right` instead
+✔ [200/266] Built Manyanlib.Ref.Spec.Count (541ms)
+✔ [201/266] Built Manyanlib.Ref.Spec.Complete:c.o (1.3s)
+⚠ [202/266] Built Manyanlib.Ref.Spec.Decide (26s)
+warning: lean/Manyanlib/Ref/Spec/Decide.lean:311:14: Variable name `hu` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _hu
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+warning: lean/Manyanlib/Ref/Spec/Decide.lean:324:28: Variable name `hs` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _hs
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+warning: lean/Manyanlib/Ref/Spec/Decide.lean:1089:55: This simp argument is unused:
+  List.isEmpty_iff
+
+Hint: Omit it from the simp argument list.
+  [apply] simp only [Bool.or_eq_true, Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not, List.all_eq_true,
+    List.mem_attach, true_implies, Subtype.forall] at h
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+warning: lean/Manyanlib/Ref/Spec/Decide.lean:1271:19: This simp argument is unused:
+  List.reverse_nil
+
+Hint: Omit it from the simp argument list.
+  [apply] simp only [List.nil_append, List.length_take, List.length_singleton, List.length_cons] at hlen
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+warning: lean/Manyanlib/Ref/Spec/Decide.lean:1271:37: This simp argument is unused:
+  List.nil_append
+
+Hint: Omit it from the simp argument list.
+  [apply] simp only [List.reverse_nil, List.length_take, List.length_singleton, List.length_cons] at hlen
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+warning: lean/Manyanlib/Ref/Spec/Decide.lean:1271:54: This simp argument is unused:
+  List.length_take
+
+Hint: Omit it from the simp argument list.
+  [apply] simp only [List.reverse_nil, List.nil_append, List.length_singleton, List.length_cons] at hlen
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+warning: lean/Manyanlib/Ref/Spec/Decide.lean:1271:72: This simp argument is unused:
+  List.length_singleton
+
+Hint: Omit it from the simp argument list.
+  [apply] simp only [List.reverse_nil, List.nil_append, List.length_take, List.length_cons] at hlen
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+warning: lean/Manyanlib/Ref/Spec/Decide.lean:1817:13: This simp argument is unused:
+  Option.isSome_none
+
+Hint: Omit it from the simp argument list.
+  [apply] simp only [Bool.false_eq_true, ↓reduceIte] at h
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+warning: lean/Manyanlib/Ref/Spec/Decide.lean:1817:33: This simp argument is unused:
+  Bool.false_eq_true
+
+Hint: Omit it from the simp argument list.
+  [apply] simp only [Option.isSome_none, ↓reduceIte] at h
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+warning: lean/Manyanlib/Ref/Spec/Decide.lean:1817:53: This simp argument is unused:
+  ↓reduceIte
+
+Hint: Omit it from the simp argument list.
+  [apply] simp only [Option.isSome_none, Bool.false_eq_true] at h
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+warning: lean/Manyanlib/Ref/Spec/Decide.lean:2567:5: Variable name `hspec` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _hspec
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+⚠ [203/266] Built Manyanlib.Ref.Spec.SetValue (1.1s)
+warning: lean/Manyanlib/Ref/Spec/SetValue.lean:224:72: Variable name `hx` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _hx
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+✔ [204/266] Built Manyanlib.Ref.Spec.MonoAssume (1.4s)
+⚠ [205/266] Built Manyanlib.Ref.Spec.FlatCheck (9.4s)
 warning: lean/Manyanlib/Ref/Spec/FlatCheck.lean:358:22: Variable name `d` is not explicitly referenced.
 
 Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
@@ -1116,7 +1273,14 @@ Hint: Omit it from the simp argument list.
     hu, ha, htw, Bool.and_self, Bool.and_true, Bool.true_or]
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-⚠ [88/264] Replayed Manyanlib.Ref.Spec.ProveFlat
+✔ [206/266] Built Manyanlib.Ref.Spec.UniqModule (1.0s)
+✔ [211/266] Built Manyanlib.Ref.Spec.Decide:c.o (13s)
+✔ [212/266] Built Manyanlib.Ref.Spec.MonoNeg (2.3s)
+✔ [213/266] Built Manyanlib.Ref.Spec.ToLtlSet (580ms)
+⚠ [214/266] Built Manyanlib.Ref.Spec.Consts (1.2s)
+warning: lean/Manyanlib/Ref/Spec/Consts.lean:123:41: `if_true` has been deprecated: Use `ite_true` instead
+✔ [215/266] Built Manyanlib.Ref.Spec.Try (3.6s)
+⚠ [219/266] Built Manyanlib.Ref.Spec.ProveFlat (3.5s)
 warning: lean/Manyanlib/Ref/Spec/ProveFlat.lean:69:15: This simp argument is unused:
   e
 
@@ -1133,26 +1297,7 @@ Hint: Omit it from the simp argument list.
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
 warning: lean/Manyanlib/Ref/Spec/ProveFlat.lean:463:39: `if_neg` has been deprecated: Use `ite_eq_right` instead
 warning: lean/Manyanlib/Ref/Spec/ProveFlat.lean:566:42: `if_neg` has been deprecated: Use `ite_eq_right` instead
-⚠ [89/264] Replayed Manyanlib.Ref.Spec.Diamond
-warning: lean/Manyanlib/Ref/Spec/Diamond.lean:269:23: `if_true` has been deprecated: Use `ite_true` instead
-warning: lean/Manyanlib/Ref/Spec/Diamond.lean:272:43: `if_false` has been deprecated: Use `ite_false` instead
-warning: lean/Manyanlib/Ref/Spec/Diamond.lean:274:23: This simp argument is unused:
-  List.append_assoc
-
-Hint: Omit it from the simp argument list.
-  [apply] simp only [List.singleton_append, List.lookup_append]
-
-Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-warning: lean/Manyanlib/Ref/Spec/Diamond.lean:274:42: This simp argument is unused:
-  List.singleton_append
-
-Hint: Omit it from the simp argument list.
-  [apply] simp only [List.append_assoc, List.lookup_append]
-
-Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-⚠ [91/264] Replayed Manyanlib.Ref.Spec.Consts
-warning: lean/Manyanlib/Ref/Spec/Consts.lean:123:41: `if_true` has been deprecated: Use `ite_true` instead
-⚠ [92/264] Replayed Manyanlib.Ref.Spec.Params
+⚠ [220/266] Built Manyanlib.Ref.Spec.Params (1.7s)
 warning: lean/Manyanlib/Ref/Spec/Params.lean:229:19: This simp argument is unused:
   Bool.or_eq_true
 
@@ -1174,129 +1319,133 @@ Hint: Omit it from the simp argument list.
   [apply] simp only [Bool.or_eq_true, beq_iff_eq, Bool.not_eq_true', List.contains_eq_any_beq] at this
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-⚠ [94/264] Replayed Manyanlib.Ref.Spec.Override
-warning: lean/Manyanlib/Ref/Spec/Override.lean:62:41: `if_neg` has been deprecated: Use `ite_eq_right` instead
-warning: lean/Manyanlib/Ref/Spec/Override.lean:69:8: `if_neg` has been deprecated: Use `ite_eq_right` instead
-warning: lean/Manyanlib/Ref/Spec/Override.lean:69:47: `if_neg` has been deprecated: Use `ite_eq_right` instead
-warning: lean/Manyanlib/Ref/Spec/Override.lean:627:8: `if_pos` has been deprecated: Use `ite_eq_left` instead
-warning: lean/Manyanlib/Ref/Spec/Override.lean:637:8: `if_neg` has been deprecated: Use `ite_eq_right` instead
-⚠ [98/264] Replayed Manyanlib.Ref.Spec.Frame
-warning: lean/Manyanlib/Ref/Spec/Frame.lean:376:22: This simp argument is unused:
-  List.map_attach_eq_pmap
+✔ [223/266] Built Manyanlib.Ref.Spec.Agree (1.9s)
+⚠ [224/266] Built Manyanlib.Ref.Spec.Diamond (1.0s)
+warning: lean/Manyanlib/Ref/Spec/Diamond.lean:269:23: `if_true` has been deprecated: Use `ite_true` instead
+warning: lean/Manyanlib/Ref/Spec/Diamond.lean:272:43: `if_false` has been deprecated: Use `ite_false` instead
+warning: lean/Manyanlib/Ref/Spec/Diamond.lean:274:23: This simp argument is unused:
+  List.append_assoc
 
 Hint: Omit it from the simp argument list.
-  [apply] simp_all
+  [apply] simp only [List.singleton_append, List.lookup_append]
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-warning: lean/Manyanlib/Ref/Spec/Frame.lean:538:26: This simp argument is unused:
-  List.map_attach_eq_pmap
+warning: lean/Manyanlib/Ref/Spec/Diamond.lean:274:42: This simp argument is unused:
+  List.singleton_append
 
 Hint: Omit it from the simp argument list.
-  [apply] simp_all
+  [apply] simp only [List.append_assoc, List.lookup_append]
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-warning: lean/Manyanlib/Ref/Spec/Frame.lean:684:26: This simp argument is unused:
-  List.map_attach_eq_pmap
-
-Hint: Omit it from the simp argument list.
-  [apply] simp_all
-
-Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-⚠ [100/264] Replayed Manyanlib.Ref.Spec.TwinMod
-warning: lean/Manyanlib/Ref/Spec/TwinMod.lean:109:19: This simp argument is unused:
-  Bool.and_eq_true
-
-Hint: Omit it from the simp argument list.
-  [apply] simp only [Bool.not_eq_true'] at this
-
-Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-⚠ [101/264] Replayed Manyanlib.Ref.Spec.Join
-warning: lean/Manyanlib/Ref/Spec/Join.lean:133:27: `if_neg` has been deprecated: Use `ite_eq_right` instead
-warning: lean/Manyanlib/Ref/Spec/Join.lean:135:18: `if_neg` has been deprecated: Use `ite_eq_right` instead
-warning: lean/Manyanlib/Ref/Spec/Join.lean:174:10: `if_neg` has been deprecated: Use `ite_eq_right` instead
-warning: lean/Manyanlib/Ref/Spec/Join.lean:179:10: `if_pos` has been deprecated: Use `ite_eq_left` instead
-warning: lean/Manyanlib/Ref/Spec/Join.lean:182:43: `if_neg` has been deprecated: Use `ite_eq_right` instead
-warning: lean/Manyanlib/Ref/Spec/Join.lean:207:66: `if_neg` has been deprecated: Use `ite_eq_right` instead
-⚠ [104/264] Replayed Manyanlib.Ref.Spec.LazyRep
+✔ [226/266] Built Manyanlib.Ref.Spec.OnePoint (5.3s)
+⚠ [228/266] Built Manyanlib.Ref.Spec.LazyRep (23s)
 warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:322:0: automatically included section variable(s) unused in theorem `Manyanlib.Ref.Spec.Model.ev_builtin`:
   hE
 consider restructuring your `variable` declarations so that the variables are not in scope or explicitly omit them:
   omit hE in theorem ...
 
 Note: This linter can be disabled with `set_option linter.unusedSectionVars false`
-warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:858:87: Variable name `N` is not explicitly referenced.
+warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:1206:87: Variable name `N` is not explicitly referenced.
 
 Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
   [apply] _N
 
 Note: This linter can be disabled with `set_option linter.unusedVariables false`
-warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:877:13: Variable name `M` is not explicitly referenced.
+warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:1225:13: Variable name `M` is not explicitly referenced.
 
 Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
   [apply] _M
 
 Note: This linter can be disabled with `set_option linter.unusedVariables false`
-warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:1057:52: This simp argument is unused:
+warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:1405:52: This simp argument is unused:
   List.lookup
 
 Hint: Omit it from the simp argument list.
   [apply] simp
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:1467:14: `if_neg` has been deprecated: Use `ite_eq_right` instead
-warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:1467:25: `if_pos` has been deprecated: Use `ite_eq_left` instead
-warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:1490:14: `if_neg` has been deprecated: Use `ite_eq_right` instead
-warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:1490:25: `if_neg` has been deprecated: Use `ite_eq_right` instead
-warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:1490:65: `if_neg` has been deprecated: Use `ite_eq_right` instead
-warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:1581:22: Variable name `h2` is not explicitly referenced.
+warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:1815:14: `if_neg` has been deprecated: Use `ite_eq_right` instead
+warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:1815:25: `if_pos` has been deprecated: Use `ite_eq_left` instead
+warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:1838:14: `if_neg` has been deprecated: Use `ite_eq_right` instead
+warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:1838:25: `if_neg` has been deprecated: Use `ite_eq_right` instead
+warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:1838:65: `if_neg` has been deprecated: Use `ite_eq_right` instead
+warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:1976:22: Variable name `h2` is not explicitly referenced.
 
 Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
   [apply] _h2
 
 Note: This linter can be disabled with `set_option linter.unusedVariables false`
-warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:1316:77: This simp argument is unused:
+warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:1664:77: This simp argument is unused:
   ↓reduceIte
 
 Hint: Omit it from the simp argument list.
   [apply] simp only [Ctx.eval, lookup_eq, List.lookup, beq_self_eq_true, Option.some_or, Functor.map, Except.map] at e'
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:1316:89: This simp argument is unused:
+warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:1664:89: This simp argument is unused:
   Option.some_or
 
 Hint: Omit it from the simp argument list.
   [apply] simp only [Ctx.eval, lookup_eq, List.lookup, beq_self_eq_true, ↓reduceIte, Functor.map, Except.map] at e'
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:1324:97: This simp argument is unused:
+warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:1672:97: This simp argument is unused:
   ↓reduceIte
 
 Hint: Omit it from the simp argument list.
   [apply] simp only [den, List.lookup, beq_self_eq_true]
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:1329:97: This simp argument is unused:
+warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:1677:97: This simp argument is unused:
   ↓reduceIte
 
 Hint: Omit it from the simp argument list.
   [apply] simp only [den, List.lookup, beq_self_eq_true]
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:1438:33: This simp argument is unused:
+warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:1786:33: This simp argument is unused:
   Bool.or_eq_true
 
 Hint: Omit it from the simp argument list.
   [apply] simp only [↓reduceIte, Bool.and_eq_true] at hl
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:1438:50: This simp argument is unused:
+warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:1786:50: This simp argument is unused:
   Bool.and_eq_true
 
 Hint: Omit it from the simp argument list.
   [apply] simp only [↓reduceIte, Bool.or_eq_true] at hl
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:1529:10: This simp argument is unused:
+warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:1912:25: This simp argument is unused:
+  pure
+
+Hint: Omit it from the simp argument list.
+  [apply] simp only [Except.pure, bind, Except.bind] at e5
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:1912:31: This simp argument is unused:
+  Except.pure
+
+Hint: Omit it from the simp argument list.
+  [apply] simp only [pure, bind, Except.bind] at e5
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:1912:44: This simp argument is unused:
+  bind
+
+Hint: Omit it from the simp argument list.
+  [apply] simp only [pure, Except.pure, Except.bind] at e5
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:1912:50: This simp argument is unused:
+  Except.bind
+
+Hint: Omit it from the simp argument list.
+  [apply] simp only [pure, Except.pure, bind] at e5
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:1924:10: This simp argument is unused:
   List.any_eq_true
 
 Hint: Omit it from the simp argument list.
@@ -1304,7 +1453,7 @@ Hint: Omit it from the simp argument list.
     List.contains_eq_any_beq, beq_iff_eq, Bool.not_eq_true] at hl
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:1529:28: This simp argument is unused:
+warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:1924:28: This simp argument is unused:
   beq_iff_eq
 
 Hint: Omit it from the simp argument list.
@@ -1312,7 +1461,7 @@ Hint: Omit it from the simp argument list.
     List.contains_eq_any_beq, List.any_eq_true, Bool.not_eq_true] at hl
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:1529:40: This simp argument is unused:
+warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:1924:40: This simp argument is unused:
   Bool.not_eq_true
 
 Hint: Omit it from the simp argument list.
@@ -1320,21 +1469,21 @@ Hint: Omit it from the simp argument list.
     List.contains_eq_any_beq, List.any_eq_true, beq_iff_eq] at hl
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:1558:77: This simp argument is unused:
+warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:1953:77: This simp argument is unused:
   Option.some_or
 
 Hint: Omit it from the simp argument list.
   [apply] simp only [Ctx.eval, lookup_eq, List.lookup, beq_self_eq_true] at ev'
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:1568:63: This simp argument is unused:
+warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:1963:63: This simp argument is unused:
   Option.none_or
 
 Hint: Omit it from the simp argument list.
   [apply] simp only [Ctx.eval, lookup_eq, List.lookup, hb] at ev'
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:1651:33: This simp argument is unused:
+warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:2046:33: This simp argument is unused:
   Bool.not_eq_true'
 
 Hint: Omit it from the simp argument list.
@@ -1342,21 +1491,17 @@ Hint: Omit it from the simp argument list.
     List.isEmpty_eq_false_iff, ne_eq] at hq
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:1685:47: This simp argument is unused:
+warning: lean/Manyanlib/Ref/Spec/LazyRep.lean:2080:47: This simp argument is unused:
   Option.some_or
 
 Hint: Omit it from the simp argument list.
   [apply] simp only [Ctx.eval, lookup_eq, hl1] at ev'
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-⚠ [106/264] Replayed Manyanlib.Ref.Spec.SetValue
-warning: lean/Manyanlib/Ref/Spec/SetValue.lean:224:72: Variable name `hx` is not explicitly referenced.
-
-Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
-  [apply] _hx
-
-Note: This linter can be disabled with `set_option linter.unusedVariables false`
-⚠ [107/264] Replayed Manyanlib.Ref.Spec.LazyFcn
+✔ [229/266] Built Manyanlib.Ref.Spec.OnePointValue (506ms)
+✔ [231/266] Built Manyanlib.Ref.Spec.LazyRep:c.o (2.2s)
+✔ [232/266] Built Manyanlib.Ref.Spec.Inline (4.5s)
+⚠ [234/266] Built Manyanlib.Ref.Spec.LazyFcn (2.9s)
 warning: lean/Manyanlib/Ref/Spec/LazyFcn.lean:34:76: This simp argument is unused:
   soft
 
@@ -1425,9 +1570,34 @@ Hint: The binding can be removed (if unused) or named `_` (if used implicitly). 
   [apply] _hen₀
 
 Note: This linter can be disabled with `set_option linter.unusedVariables false`
-⚠ [112/264] Replayed Manyanlib.Ref.Ints
-warning: lean/Manyanlib/Ref/Ints.lean:72:15: `if_neg` has been deprecated: Use `ite_eq_right` instead
-⚠ [123/264] Replayed Manyanlib.Ref.Spec.TemporalRun
+✔ [236/266] Built Manyanlib.Ref.Spec.Splice (2.4s)
+⚠ [238/266] Built Manyanlib.Ref.Spec.Override (2.1s)
+warning: lean/Manyanlib/Ref/Spec/Override.lean:62:41: `if_neg` has been deprecated: Use `ite_eq_right` instead
+warning: lean/Manyanlib/Ref/Spec/Override.lean:69:8: `if_neg` has been deprecated: Use `ite_eq_right` instead
+warning: lean/Manyanlib/Ref/Spec/Override.lean:69:47: `if_neg` has been deprecated: Use `ite_eq_right` instead
+warning: lean/Manyanlib/Ref/Spec/Override.lean:627:8: `if_pos` has been deprecated: Use `ite_eq_left` instead
+warning: lean/Manyanlib/Ref/Spec/Override.lean:637:8: `if_neg` has been deprecated: Use `ite_eq_right` instead
+✔ [240/266] Built Manyanlib.Ref.Spec.OpSubst (1.1s)
+✔ [242/266] Built Manyanlib.Ref.Spec.Prune (2.8s)
+✔ [244/266] Built Manyanlib.Ref.Spec.Written (3.4s)
+⚠ [246/266] Built Manyanlib.Ref.Spec.TwinMod (726ms)
+warning: lean/Manyanlib/Ref/Spec/TwinMod.lean:109:19: This simp argument is unused:
+  Bool.and_eq_true
+
+Hint: Omit it from the simp argument list.
+  [apply] simp only [Bool.not_eq_true'] at this
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+⚠ [248/266] Built Manyanlib.Ref.Spec.Join (1.2s)
+warning: lean/Manyanlib/Ref/Spec/Join.lean:133:27: `if_neg` has been deprecated: Use `ite_eq_right` instead
+warning: lean/Manyanlib/Ref/Spec/Join.lean:135:18: `if_neg` has been deprecated: Use `ite_eq_right` instead
+warning: lean/Manyanlib/Ref/Spec/Join.lean:174:10: `if_neg` has been deprecated: Use `ite_eq_right` instead
+warning: lean/Manyanlib/Ref/Spec/Join.lean:179:10: `if_pos` has been deprecated: Use `ite_eq_left` instead
+warning: lean/Manyanlib/Ref/Spec/Join.lean:182:43: `if_neg` has been deprecated: Use `ite_eq_right` instead
+warning: lean/Manyanlib/Ref/Spec/Join.lean:207:66: `if_neg` has been deprecated: Use `ite_eq_right` instead
+✔ [249/266] Built Manyanlib.Ref.Spec.JoinExample (3.4s)
+✔ [250/266] Built Manyanlib.Ref.Proof (13s)
+⚠ [252/266] Built Manyanlib.Ref.Spec.TemporalRun (81s)
 warning: lean/Manyanlib/Ref/Spec/TemporalRun.lean:1552:48: This simp argument is unused:
   ↓reduceIte
 
@@ -1519,34 +1689,7 @@ Hint: Omit it from the simp argument list.
   [apply] simp only [Ctx.lookup, hρx] at hl
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-⚠ [124/264] Replayed Manyanlib.Ref.Spec.Monotone
-warning: lean/Manyanlib/Ref/Spec/Monotone.lean:78:18: Variable name `h` is not explicitly referenced.
-
-Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
-  [apply] _h
-
-Note: This linter can be disabled with `set_option linter.unusedVariables false`
-warning: lean/Manyanlib/Ref/Spec/Monotone.lean:231:19: `if_false` has been deprecated: Use `ite_false` instead
-warning: lean/Manyanlib/Ref/Spec/Monotone.lean:293:21: This simp argument is unused:
-  ↓reduceIte
-
-Hint: Omit it from the simp argument list.
-  [apply] simp only [hc]
-
-Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-warning: lean/Manyanlib/Ref/Spec/Monotone.lean:353:59: Variable name `hx` is not explicitly referenced.
-
-Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
-  [apply] _hx
-
-Note: This linter can be disabled with `set_option linter.unusedVariables false`
-warning: lean/Manyanlib/Ref/Spec/Monotone.lean:353:91: Variable name `hzx` is not explicitly referenced.
-
-Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
-  [apply] _hzx
-
-Note: This linter can be disabled with `set_option linter.unusedVariables false`
-⚠ [127/264] Replayed Manyanlib.Ref.Spec.OpenRun
+⚠ [254/266] Built Manyanlib.Ref.Spec.OpenRun (2.6s)
 warning: lean/Manyanlib/Ref/Spec/OpenRun.lean:196:27: This simp argument is unused:
   Nat.add_comm
 
@@ -1554,56 +1697,13 @@ Hint: Omit it from the simp argument list.
   [apply] simp [Ltl.Sat, SaysBy]
 
 Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
-⚠ [129/264] Replayed Manyanlib.Ref.Spec.Types
-warning: lean/Manyanlib/Ref/Spec/Types.lean:407:19: `List.getElem_inj` has been deprecated: Use `List.Nodup.getElem_inj` instead
-
-Note: The updated constant has a different type:
-  ∀ {α : Type u_1} {i j : _root_.Nat} {xs : List α},
-    xs.Nodup → ∀ {hi : i < xs.length} {hj : j < xs.length}, xs[i] = xs[j] ↔ i = j
-instead of
-  ∀ {α : Type u_1} {i j : _root_.Nat} {xs : List α} {h₀ : i < xs.length} {h₁ : j < xs.length},
-    xs.Nodup → (xs[i] = xs[j] ↔ i = j)
-
-Note: The updated constant is in a different namespace. Dot notation may need to be changed (e.g., from `x.getElem_inj` to `List.Nodup.getElem_inj x`).
-warning: lean/Manyanlib/Ref/Spec/Types.lean:464:13: `List.getElem_inj` has been deprecated: Use `List.Nodup.getElem_inj` instead
-
-Note: The updated constant has a different type:
-  ∀ {α : Type u_1} {i j : _root_.Nat} {xs : List α},
-    xs.Nodup → ∀ {hi : i < xs.length} {hj : j < xs.length}, xs[i] = xs[j] ↔ i = j
-instead of
-  ∀ {α : Type u_1} {i j : _root_.Nat} {xs : List α} {h₀ : i < xs.length} {h₁ : j < xs.length},
-    xs.Nodup → (xs[i] = xs[j] ↔ i = j)
-
-Note: The updated constant is in a different namespace. Dot notation may need to be changed (e.g., from `x.getElem_inj` to `List.Nodup.getElem_inj x`).
-⚠ [130/264] Replayed Manyanlib.Ref.Spec.TypeSound
-warning: lean/Manyanlib/Ref/Spec/TypeSound.lean:853:0: automatically included section variable(s) unused in theorem `Manyanlib.Ref.Spec.Model.hasTys_sound`:
-  h
-consider restructuring your `variable` declarations so that the variables are not in scope or explicitly omit them:
-  omit h in theorem ...
-
-Note: This linter can be disabled with `set_option linter.unusedSectionVars false`
-warning: lean/Manyanlib/Ref/Spec/TypeSound.lean:860:0: automatically included section variable(s) unused in theorem `Manyanlib.Ref.Spec.Model.hasFields_sound`:
-  h
-consider restructuring your `variable` declarations so that the variables are not in scope or explicitly omit them:
-  omit h in theorem ...
-
-Note: This linter can be disabled with `set_option linter.unusedSectionVars false`
-warning: lean/Manyanlib/Ref/Spec/TypeSound.lean:874:0: automatically included section variable(s) unused in theorem `Manyanlib.Ref.Spec.Model.hasArms_sound`:
-  h
-consider restructuring your `variable` declarations so that the variables are not in scope or explicitly omit them:
-  omit h in theorem ...
-
-Note: This linter can be disabled with `set_option linter.unusedSectionVars false`
-✔ [252/264] Built Manyanlib.Ref.Spec.OnePoint (3.4s)
-✔ [253/264] Built Manyanlib.Ref.Spec.OnePointValue (477ms)
-✔ [254/264] Built Manyanlib.Ref.Spec.OnePointValue:c.o (50ms)
-✔ [255/264] Built Manyanlib.Check (714ms)
-✔ [256/264] Built Manyanlib.Ref.Spec.OnePoint:c.o (1.1s)
-✔ [257/264] Built Manyanlib.Ref.Audit (1.0s)
-✔ [258/264] Built Manyanlib.Check:c.o (1.1s)
-✔ [259/264] Built Main (1.4s)
-✔ [260/264] Built Manyanlib.Theorems (868ms)
-✔ [261/264] Built Manyanlib (724ms)
-✔ [263/264] Built Main:c.o (2.3s)
-✔ [264/264] Built «manyan-sem»:exe (886ms)
-Build completed successfully (264 jobs).
+✔ [256/266] Built Manyanlib.Ref.Audit (1.1s)
+✔ [257/266] Built Manyanlib.Ref.Spec.Report (3.4s)
+✔ [258/266] Built Manyanlib.Check (741ms)
+✔ [259/266] Built Manyanlib.Ref.Spec.Report:c.o (1.7s)
+✔ [260/266] Built Manyanlib.Theorems (1.1s)
+✔ [261/266] Built Manyanlib.Check:c.o (1.1s)
+✔ [262/266] Built Main (1.5s)
+✔ [264/266] Built Manyanlib (936ms)
+✔ [266/266] Built «manyan-sem»:exe (1.5s)
+Build completed successfully (266 jobs).

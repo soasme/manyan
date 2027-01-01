@@ -3709,6 +3709,7 @@ theorem markedBelow_core {Γ : List (_root_.String × Val)} {defs : List (_root_
       | bind _ _ _ _ _ cb => rw [markedBelow.eq_4]; simp [ih _ body hb cb]
       | select _ _ _ cb => rw [markedBelow.eq_4]; simp [ih _ body hb cb]
       | quant _ _ _ _ cb => rw [markedBelow.eq_4]; simp [ih _ body hb cb]
+      | unbound _ _ _ _ _ _ _ _ => rw [markedBelow.eq_4]; cases b <;> simp [quantOver]
       | fcnX _ _ _ cb => simp [markedBelow.eq_4, quantOver]
       | recfcn => simp [markedBelow.eq_4, quantOver]
       | recfcnSet => simp [markedBelow.eq_4, quantOver]
@@ -4105,7 +4106,8 @@ theorem propAtomM_den {Γ : List (_root_.String × Val)} {defs : List (_root_.St
     | succ m =>
       rw [tie_ev] at ev
       obtain ⟨v, ev, hv⟩ := map_ok ev
-      simp only [Ctx.eval] at ev
+      have hany : s ≠ .name "$any" := by rintro rfl; have := cs.not_any; simp at this
+      simp only [Ctx.eval, Ctx.unbind_of_ne _ ρ q x body hany] at ev
       obtain ⟨S₁, eS, ev⟩ := bind_ok ev
       obtain ⟨S₀, es, ef⟩ := bind_ok eS
       have hcS := ev_canon es
