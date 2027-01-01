@@ -1257,6 +1257,7 @@ Not proved there yet:
   recursive operator. A recursive operator's meaning depends on the depth `ENABLED`'s search runs at, which
   `EnvRep.raise` cannot give it. `ENABLED` inside a recursive function's body, or in an operator a body calls, is not
   proved either: the function is proved at a depth below the search's.
+- `PrimedEnabledRecIn` and `PrimedEnabledRecCall` stay definite `not proved` pins on row 33: `EnvRep.fcn` binds a recursive function only to the evaluation's depth, while the `ENABLED` inside it is searched deeper (`EnvRep.raise`).
 - `[x \in S |-> e]` over a set kept unevaluated, which keeps its
   environment, but applied where it is written or under `DOMAIN`
   (`Core.appMap`, `SetE.domMap`, `e` mentioning no `$self`) (over `S1 \X ... \X Sn` of the fragment it is: `Core.fcnX`,
