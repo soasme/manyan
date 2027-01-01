@@ -22510,7 +22510,7 @@ static unsigned *enc_last_resets;
 static uint32_t *enc_last_id;
 static void encode_state(Buf *b, Value **st) {
     encoding_register = 0;   /* left set where a register's value failed to encode */
-    if (simulating || dist_port) {   /* a simulation empties the store for each behavior; a worker is sent the bytes */
+    if (simulating) {   /* a simulation empties the store for each behavior */
         for (int i = 0; i < nvars; i++) encode(b, st[i]);
         return;
     }
@@ -35933,8 +35933,9 @@ enum { DIST_HELLO = 'H', DIST_SPEC = 'S', DIST_READY = 'R', DIST_BATCH = 'B', DI
        /* the partitions' links to each other: where one listens; the others' addresses; whether it linked to all;
           whether to use the links; a link's greeting; a level's end on a link */
        DIST_PORT = 'L', DIST_MESH = 'M', DIST_LINKED = 'Y', DIST_GO = 'G', DIST_GREET = 'H', DIST_MARK = 'Z' };
-#define DIST_BATCH_STATES 512   /* states a worker is sent at once */
+#define DIST_BATCH_STATES 256   /* states a worker is sent at once */
 #define GAP_CHUNK 4096   /* a partition's fingerprints sent at once, for the estimate */
+#define DIST_KEPT (1 << 20)     /* a worker's buffer, once empty, is kept only up to this many bytes */
 #define DIST_HELD 2             /* batches a worker holds at once, the next sent as it works */
 #define DIST_SILENCE 60         /* seconds a worker holding batches may say nothing: then it is taken for gone */
 
@@ -35985,25 +35986,15 @@ static void dist_keep(const char *path, const char *text, size_t n) {
     dist_bytes(&dist_files, text, n);
 }
 
-/* The end of a value as encode writes it. */
-static const char *plain_end(const char *p) {
-    switch (*p++) {
-    case 'b': return p + 1;
-    case 'i': case 's': case 'm': get_int(&p); return p;
-    case 'L': {
-        int kind = *p++;
-        int64_t n = get_int(&p);
-        if (kind == L_TIMES || kind == L_RCDSET) {
-            for (n *= 2; n-- > 0;) if (*p++) p = plain_end(p);
-        } else if (kind == L_CUP || kind == L_CAP || kind == L_DIFF || kind == L_FCNSET) p = plain_end(plain_end(p));
-        else if (kind != L_NAT && kind != L_INT && kind != L_STRING && kind != L_ANY) p = plain_end(p);
-        return p;
-    }
-    case 'B': { int64_t n = get_int(&p); for (int64_t i = 0; i < llabs(n); i++) get_int(&p); return p; }
-    case 'I': get_int(&p); get_int(&p); return p;
-    case 'S': case 'T': { int64_t n = get_int(&p); while (n-- > 0) p = plain_end(p); return p; }
-    default: { int64_t n = get_int(&p); while (n-- > 0) p = plain_end(plain_end(p)); return p; }   /* a function's keys and values */
-    }
+/* State idx as encode writes it, which a worker is sent: the store interns its values. */
+static Buf dist_plain;
+static const Buf *state_plain(StateId idx) {
+    Region *r = region_open();
+    Value **st = decode_state(idx);
+    dist_plain.n = 0;
+    for (int i = 0; i < nvars; i++) encode(&dist_plain, st[i]);
+    region_close(r);
+    return &dist_plain;
 }
 
 static uint64_t strs_hash(int n) {
@@ -36030,6 +36021,7 @@ static Peer *peers;
 static int npeers, dist_listener = -1;
 typedef struct { int peer; Buf result; } DistBatch;   /* peer: -1 unsent, -2 done */
 static DistBatch *dist_batches;
+static Buf dist_spare;                  /* a merged batch's result, its room for the next */
 static int ndist_batches, dist_serial;   /* serial: the level being merged, as the batches name it */
 static int64_t dist_counts[5];          /* the counts as the level began, which a worker reads, if [0] */
 static int dist_level_min = 256;        /* smaller levels the search expands alone */
@@ -36073,7 +36065,10 @@ static void dist_flush(Peer *w) {
         w->out_at += (size_t)k;
         w->last = time(NULL);
     }
-    if (w->out_at == w->out.n) w->out.n = w->out_at = 0;
+    if (w->out_at == w->out.n) {
+        w->out.n = w->out_at = 0;
+        if (w->out.cap > DIST_KEPT) xfree(w->out.s), w->out = (Buf){0};
+    }
 }
 
 static void dist_drop(int i, const char *why) {
@@ -36168,6 +36163,7 @@ static void dist_handle(int i, char type, const char *p, size_t n) {
         }
         w->held--;
         Buf *r = &dist_batches[b].result;
+        *r = dist_spare, dist_spare = (Buf){0};
         r->n = 0;
         buf_add(r, p, n - 2 * sizeof(uint32_t));
         dist_batches[b].peer = -2;
@@ -36233,6 +36229,7 @@ static void dist_poll(int ms) {
             at += 9 + len;
         }
         if (w->fd >= 0 && at) memmove(w->in.s, w->in.s + at, w->in.n -= at);
+        if (!w->in.n && w->in.cap > DIST_KEPT) xfree(w->in.s), w->in = (Buf){0};
         if (w->fd >= 0 && gone) dist_drop(i, w->ready ? "left" : "left before it loaded the model");
         if (w->fd >= 0) dist_flush(w);
     }
@@ -36273,9 +36270,8 @@ static void dist_send(int i, int b, int first, int end) {
     for (; w->fps < nstates; w->fps++) dist_u64(&w->out, state_fp(w->fps));
     dist_u32(&w->out, (uint32_t)(end - first));
     for (int idx = first; idx < end; idx++) {
-        const char *p = store.s + state_off(idx), *q = p;
-        for (int v = 0; v < nvars; v++) q = plain_end(q);
-        dist_bytes(&w->out, p, (size_t)(q - p));
+        const Buf *plain = state_plain(idx);
+        dist_bytes(&w->out, plain->s, plain->n);
     }
     dist_end(&w->out, at);
     w->held++;
@@ -36283,9 +36279,10 @@ static void dist_send(int i, int b, int first, int end) {
     dist_flush(w);
 }
 
-/* A worker's successor, checked: the search's fingerprint of it is the
-   worker's, or the two do not hold the same model. */
-static void dist_verify(const char *p, uint64_t fp, int depth) {
+/* A worker's successor, stored as the search's own: the search's fingerprint
+   of it is the worker's, or the two do not hold the same model. */
+static void dist_add(const char *p, uint64_t fp, StateId parent, int action, int depth) {
+    exp_vals = NULL;   /* of an expansion that ended */
     Region *r = region_open();
     Value **st = NEWN(Value *, nvars);
     for (int i = 0; i < nvars; i++) st[i] = decode(&p);
@@ -36293,6 +36290,7 @@ static void dist_verify(const char *p, uint64_t fp, int depth) {
         fputs("manyan: a worker's state is not the search's\n", stderr);
         stop(MANYAN_ERROR);
     }
+    add_state(st, fp, parent, action, depth);
     region_close(r);
     scratch_resets++;   /* a value's address may now be another's */
 }
@@ -36326,11 +36324,11 @@ static int dist_merge(int first, int end, const Buf *r) {
             const char *bytes = p;
             p += len;
             if (fp_find(fp, NULL, 0) >= 0 || (npicked_explored && picked_seen(fp))) continue;   /* an earlier batch's, or seen as PickSuccessor marked it */
-            dist_verify(bytes, fp, depth);
-            add_record(store_put(bytes, len), fp, idx, action, depth);
+            dist_add(bytes, fp, idx, action, depth);
             if (depth > max_depth) max_depth = depth;
         }
         note_expanded(idx);
+        arena_reset(&scratch_arena);   /* as expand_state: what verifying the successors made, a VIEW's definitions kept */
     }
     return 0;
 }
@@ -36375,6 +36373,7 @@ static int dist_level(StateId lo, StateId hi) {
             for (int idx = first; idx < end && !status && !exit_requested; idx++) status = expand_state(idx);
         else status = dist_merge(first, end, &dist_batches[b].result);
         dist_batches[b].peer = -2;
+        xfree(dist_spare.s), dist_spare = dist_batches[b].result, dist_batches[b].result = (Buf){0};   /* one is kept for the next: of the level's, the few in flight are held */
         if (status || exit_requested) return status;
         if (nworkers <= 1) let_go(end);
         checkpoint_due(end);   /* the batches after it are expanded again */
@@ -37276,10 +37275,9 @@ static void part_link(void) {
 /* The states the search's store gained past from, to their partitions. */
 static void part_route_new(int from) {
     for (int idx = from; idx < nstates; idx++) {
-        const char *p = store.s + state_off(idx), *q = p;
-        for (int v = 0; v < nvars; v++) q = plain_end(q);
+        const Buf *plain = state_plain(idx);
         StateId parent = state_parent(idx);
-        part_route(state_fp(idx), parent < 0 ? 0 : state_fp(parent), parent < 0 ? 0 : (uint32_t)(state_action(idx) + 2), p, (uint32_t)(q - p));
+        part_route(state_fp(idx), parent < 0 ? 0 : state_fp(parent), parent < 0 ? 0 : (uint32_t)(state_action(idx) + 2), plain->s, (uint32_t)plain->n);
     }
 }
 
@@ -38032,7 +38030,7 @@ static int checkpoint_gzip;
 static const char *recover_from;
 static struct timespec checkpoint_last;
 
-#define CHECKPOINT_BY "manyan " MANYAN_VERSION " record 3"   /* and the layout of its records */
+#define CHECKPOINT_BY "manyan " MANYAN_VERSION " record 4"   /* and the layout of its records */
 
 typedef struct {
     char version[32];
@@ -38041,7 +38039,6 @@ typedef struct {
     int64_t generated, initials, rng_aril;
     uint64_t store_n, store_gone, vals_n, interned, nislots;   /* store_gone: its first bytes, let go, not in it */
     int64_t gone_states;
-    int plain;   /* plain: its store as encode writes it, as with -coordinator */
     double growth;
     JRandom rng;
     int64_t dist_counts[5];   /* as its level began, which workers that joined read for the rest of it */
@@ -38092,7 +38089,7 @@ static void checkpoint_write(StateId next) {
     fflush(stdout);
     size_t high = nworkers > 1 ? atomic_load(&control->encoded) - store.cap : 0, vhigh = nworkers > 1 ? atomic_load(&control->vencoded) - vals.cap : 0;
     Checkpoint h = {CHECKPOINT_BY, state_count(), next - state_base, nvars, nlevels, nstrs, max_depth, live_clean, live_watched, live_checked, live_held, generated, initials,
-                    rng_aril, store.n + high, gone_low + workers_gone(), vals.n + vhigh, atomic_load(interned), nislots, gone_states > state_base ? gone_states - state_base : 0, dist_port != NULL, growth, rng};
+                    rng_aril, store.n + high, gone_low + workers_gone(), vals.n + vhigh, atomic_load(interned), nislots, gone_states > state_base ? gone_states - state_base : 0, growth, rng};
     memcpy(h.dist_counts, dist_counts, sizeof dist_counts);
 #ifdef SIGPIPE
     void (*pipe_was)(int) = signal(SIGPIPE, SIG_IGN);   /* a gzip that stopped fails a write, as a full disk */
@@ -38259,7 +38256,6 @@ static StateId recover(void) {
     if (h.nvars != nvars || h.nstrs < nstrs) checkpoint_bad(path, "it is of another model");
     if (h.nstates < 0 || h.expanded < 0 || h.expanded > h.nstates || h.nlevels < 0 || h.gone_states < 0 || h.store_gone > h.store_n)
         checkpoint_bad(path, "it is damaged");
-    if (h.plain != (dist_port != NULL)) checkpoint_bad(path, h.plain ? "it was written with -coordinator" : "it was written without -coordinator");
     for (int i = 0; i < h.nstrs; i++) {
         int len;
         checkpoint_read(f, &len, sizeof len, path);
