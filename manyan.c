@@ -2113,7 +2113,7 @@ struct Env {
         MadeIn *made_in;   /* MADE_IN: the states a lazy value in v was made in */
         uint64_t primed;   /* PRIMED: the evaluation of a prime it was read in (prime_now) */
     };
-    Value **assigned;   /* v, forced as a state was generated: the values it had assigned then */
+    Value **assigned;   /* v, forced as a state was generated: the values it had assigned then, NULL for none */
     unsigned char pure;   /* evaluating e can have no effect: 1 yes, 2 no, 0 unknown (arg_pure) */
     unsigned char unbound;   /* a LET's name in an action walked: TLC binds nothing for it (#843) */
     unsigned char temporal;   /* a definition of a LET around a temporal formula (temporal_let) */
@@ -13984,6 +13984,13 @@ static int holds(Env *b) {
 }
 
 static Value *fcndef_value(Def *d, Ctx c);
+/* The values the state being generated has assigned, NULL for none: every
+   state has what none needs. */
+static Value **assigned_in_target(void) {
+    for (int i = 0; gen_target && i < nvars; i++)
+        if (gen_target[i]) return snapshot(gen_target);
+    return NULL;
+}
 /* Whether a state being generated has the values b was forced with, or
    more, as TLC reads the cached value of a LazyValue. */
 static int forced_in_target(Env *b) {
@@ -14130,7 +14137,7 @@ static Value *force(Env *b) {
             b->v = v, b->stateful = PRIMED, b->primed = prime_now;   /* for the rest of this prime, one state */
         else if (at && !b->perm && !prime_now && !enabled_now && !shifted && moving != moving_reads)
             b->v = v, b->stateful = COUNTED;
-        if (b->v == v) b->assigned = snapshot(gen_target);
+        if (b->v == v) b->assigned = assigned_in_target();
     }
     arena = saved;
     return v;
