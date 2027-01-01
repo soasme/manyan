@@ -1244,11 +1244,18 @@ the specification satisfies that formula, its atoms meaning what
 (`enabled_iff`).
 
 Where an instance's marked `ENABLED` is inside an atom, under `~`, `<=>`, `/\`, `\/` or `=>`, or named by a definition
-(`I!E`, `E == I!E`: `nameMark` follows a chain of names to it), `atomM` reads each part as `atomIn` does and
-the marked one through the twin of its action (`markedAtom`): `PropAtomM`, `propAtomM_den` and `model_property_holds_modelM`,
+(`I!E`, `E == I!E`, `F == ~I!E`: `atomM` follows a definition's name, as many as the module has, to the body that has
+one, `markedBelow`), `atomM` reads each part as `atomIn` does and
+the marked one through the twin of its action (`markedAtom`): `PropAtomM` (`PropAtomK`, through `k` names), `propAtomK_den` and `model_property_holds_modelM`,
 `model_property_violated_modelM` say that of a property, and `InvM`, `invariantM_den` and `model_invariant_holdsM`,
 `model_invariant_violatedM` of an invariant (`InstEnabled`, `InstEnabledAtom`). Where such an atom is
-under a quantifier or an operator's argument it is not proved (`InstEnabledAtomBad`). `tsemOk?` and
+under a quantifier or an operator's argument it is not proved (`InstEnabledAtomBad`). So too a call of an instance's
+operator whose body is the marked `ENABLED` (`I!K(x)`, `I!G(x, FALSE)`: `markedCall`), its arguments of the fragment:
+`callAtom` reads the twin with the operator's parameters bound to the arguments as `den` binds them, not substituted again
+(Specifying Systems §17.8: `I!G(a, b)` is `G` with the instance's substitution, its parameters bound to `a` and `b`), so a
+prime in an argument is the argument's, and `PropAtomK.call` (`propCallOk?`, `enabled_iff_env`, `enabledAt_marked_env`)
+proves it (`BookInstance`'s `BookG`, `Arg`, `BookCall`). One with a `LAMBDA` argument whose body primes (`BookInstance`'s
+`OwnPrime`: `I!P(LAMBDA y : y' = TRUE)`) is not proved: the operator parameter is not of the fragment. `tsemOk?` and
 the proof as written do not cover it, so such a line is "proved", not "(tsem)" or "as written".
 
 `model_property_violated_model`: where `manyan-sem model` reports a property

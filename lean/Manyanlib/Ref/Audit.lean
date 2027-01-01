@@ -300,11 +300,18 @@ namespace Manyanlib.Ref
 -- Where an instance's marked `ENABLED` is in an atom, under `~`, `/\`, `\/`, `=>` and `<=>` or by the name of a
 -- definition that is one or names one (`atomM`, `PropAtomM`, `InvM`), a property ref reports, and an invariant,
 -- are as `atomM` reads them, in every model (`Manyanlib/Ref/Spec/Complete.lean`, `Decide.lean`).
-#assert_axioms Spec.Model.markedBelow_core Spec.Model.markedBelow_atomE Spec.Model.nameMark_core Spec.Model.nameMark_atomE
-#assert_axioms Spec.Model.atomM_of_clean Spec.Model.atomM_op Spec.Model.propAtomM_den Spec.Model.propAtomM_holds
+#assert_axioms Spec.Model.core_def_body Spec.Model.markedBelow_core Spec.Model.markedBelow_atomE Spec.Model.markedBelow_name_atomE
+#assert_axioms Spec.Model.atomK_of_clean Spec.Model.atomK_op Spec.Model.propAtomK_den Spec.Model.propAtomM_holds
 #assert_axioms Spec.Model.propertyM_holds_model Spec.Model.propertyM_violated_model Spec.Model.invariantM_den
 #assert_axioms Spec.Model.invariantM_holds Spec.Model.invariantM_violated
-#assert_axioms Spec.Model.propAtomMOk?_sound Spec.Model.invMOk?_sound
+#assert_axioms Spec.Model.propAtomKOk?_sound Spec.Model.propAtomMOk?_sound Spec.Model.invMOk?_sound
+-- A call of an operator whose body is an instance's marked `ENABLED`, with arguments of the fragment, is read as
+-- `callAtom` has it (§17.8: `I!G(a, b)` is `G` with the instance's substitution, its parameters bound to `a` and `b`,
+-- not substituted again): `markedCall_core` says the fragment has no such call, `enabledAt_marked_env` and
+-- `enabled_iff_env` that ref's `ENABLED` of the twin, with the parameters bound, is what `den` says of it, and
+-- `propCallOk?_sound` that the checker's answer is `PropAtomK.call`; `propAtomK_den` proves the atom.
+#assert_axioms Spec.Model.markedCall_core Spec.Model.bindParams_denArgs Spec.Model.fragment_holds_env
+#assert_axioms Spec.Model.enabled_iff_env Spec.Model.enabledAt_marked_env Spec.Model.propCallOk?_sound
 #assert_axioms Spec.Model.model_property_holds_modelM Spec.Model.model_property_violated_modelM
 #assert_axioms Spec.Model.model_invariant_holdsM Spec.Model.model_invariant_violatedM
 -- The same of a property, as `tsem` (`Manyanlib/Ref/Spec/Temporal.lean`) reads it, where `tsemOk?` covers it: the
