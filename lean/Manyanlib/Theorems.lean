@@ -33,7 +33,7 @@ values (`ι`) each only itself. -/
 theorem eval_sound {e : Expr} (hc : inFragment e = true) {v : Val} (h : eval e = .value v) :
     ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : String → V, M.Fresh ι →
       ∀ m : Moment V, m.primed = false → M.Wf ι v ∧ M.sem [] [] e m = M.ofVal ι v :=
-  Spec.Model.model_value hc (Outcome.ofM_value h)
+  Spec.Model.model_value (by decide) hc (Outcome.ofM_value h)
 
 /-- Where `equal` decides the values of two expressions of the fragment
 equal or not, so are they in every model of TLAPS's axioms. -/
@@ -41,7 +41,7 @@ theorem equal_sound {e₁ e₂ : Expr} (hc₁ : inFragment e₁ = true) (hc₂ :
     (ha : eval e₁ = .value a) (hb : eval e₂ = .value b) {r : Bool} (h : equal a b = .value r) :
     ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : String → V, M.Fresh ι →
       ∀ m : Moment V, m.primed = false → (r = true ↔ M.sem [] [] e₁ m = M.sem [] [] e₂ m) :=
-  Spec.Model.model_same hc₁ hc₂ (Outcome.ofM_value ha) (Outcome.ofM_value hb) (Outcome.ofM_value h)
+  Spec.Model.model_same (by decide) hc₁ hc₂ (Outcome.ofM_value ha) (Outcome.ofM_value hb) (Outcome.ofM_value h)
 
 #assert_axioms eval_sound equal_sound
 

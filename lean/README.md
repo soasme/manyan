@@ -1217,17 +1217,20 @@ allows, in every model.
 
 `Core.enabled`: `ENABLED A` of an action of the fragment, as a conjunct of the next-state action or
 anywhere an expression of the fragment is, `(ENABLED A)'` too (`PrimedEnabled`, `Primed`), where the
-module has no recursive operator (`Kinds.enab`, `enabOf`; recursive functions may be there, and in their bodies). `ref` answers it from a search in
+module has no recursive operator (`Kinds.enab`, `enabOf`; recursive functions may be there, and in their bodies), or no recursive
+function a claim reads (`Kinds.flat`, `flatOf`; recursive operators may be there). `ref` answers it from a search in
 another world, `w₀`, with no answer of its own, at a depth of its own (`enabledAt`), which `eval_rep`'s
 induction on depth does not reach: `eval_rep` asks the world for it (`EnabledOk`, the answer is what `den`
 has `ENABLED A` mean), and `enabledOk_blind` (a world with no universe and no answer: vacuous) and
 `enabledOk_oracle` (`w.enabled = enabledAt (tie Oracle.exec w₀ k)`, `w₀.Blind w`: `enabled_rep` of `w₀`,
 whose `EnvRep` is raised to the search's depth, `EnvRep.raiseFcn`: a recursive function in it is raised by `FcnRep.raise`,
-from the data `EnvRep.fcn` keeps, with `ev_sound` in `w₀`) give it. Each theorem about a world
-the search runs in has it (`BoxOk.enabledOk`, `mkModel_enabledOk`).
+from the data `EnvRep.fcn` keeps, with `ev_sound` in `w₀`; beside a recursive operator no `EnvRep.raise` exists, so where the
+module is `flat` and not `enab` and a world answers `ENABLED`, `EnvRep` stands for names at the evaluation's depth `N` plus
+`Kinds.depth` (`Kinds.shift`, at least the search's `k + 1000`; `ModOk.depth`), and `EnvRep.blind` gives `w₀` an environment
+deep enough for the search) give it. Each theorem about a world the search runs in has it (`BoxOk.enabledOk`,
+`mkModel_enabledOk`).
 
-`Core.cdot`: `A \cdot B` of actions of the fragment, where the module has no recursive function or operator (`Kinds.flat`,
-`flatOf`): a step from `s` to `u` through some state `t` that `A` allows from `s` and `B` allows to `u`
+`Core.cdot`: `A \cdot B` of actions of the fragment, where the module has no recursive function or operator (`Kinds.flat`, `Kinds.enab`): a step from `s` to `u` through some state `t` that `A` allows from `s` and `B` allows to `u`
 (*Specifying Systems* §16.2.3, `law_cdot`). `ref` answers it from the world's search (`cdotBy`): it enumerates the states
 `A` allows from `s` (`Gen.cdotStates`, `genStates`, every variable given a value, else `unknown`) and keeps
 those `B` allows to `u`. `cdot_rep` says that is what `den` has it mean, in every model, `cdotOk_oracle` carries
@@ -1290,10 +1293,11 @@ Not proved there yet:
   value it may have; nor is a counterexample of a specification with a
   constraint (a lasso through a state outside it), nor `ENABLED` over a
   universe, nor an instance's `ENABLED` under a quantifier or in an operator's argument.
-- `ENABLED` in the next-state action of a module with a recursive operator (`recprimed/RecActionArg`): `Core.enabled`
-  needs `Kinds.enab`, which `enabOf` sets only of a module with no recursive operator. A recursive operator's meaning
-  (`OpMeans`'s recursive branch) is fixed at the depth of evaluation, which `EnvRep.raiseFcn` cannot move to the search's
-  depth (`EnvRep.raise_unread` would, for one the action does not read).
+- `ENABLED` in the next-state action of a module with both a recursive operator and a recursive function a claim reads
+  (no test pins it): `Core.enabled` needs `Kinds.enab` (no recursive operator) or `Kinds.flat` (no recursive function
+  reached). A recursive function's body is proved at the depth it is evaluated at (`FcnRep`, by induction on it), below the
+  one `ENABLED`'s search runs at, which `Kinds.shift` does not move it to and `EnvRep.raiseFcn` cannot where an operator is
+  recursive. (A recursive operator alone is not in the way: `recprimed/RecActionArgDeadlock`, `recprimed/RecActionArgPlain`.)
 - `[x \in S |-> e]` over a set kept unevaluated, which keeps its
   environment, but applied where it is written or under `DOMAIN`
   (`Core.appMap`, `SetE.domMap`, `e` mentioning no `$self`) (over `S1 \X ... \X Sn` of the fragment it is: `Core.fcnX`,
