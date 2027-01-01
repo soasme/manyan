@@ -342,7 +342,7 @@ invariant BookC proved
 invariant BookBA proved
 invariant Weird proved
 invariant Arg proved
-invariant OwnPrime not proved: I!P(LAMBDA y : y' = TRUE) is not of the fragment
+invariant OwnPrime proved
 invariant Unprimed proved
 invariant Both proved
 invariant FromModule proved
@@ -356,7 +356,7 @@ property AlwaysBookC proved
 property AlwaysBookBA proved (tsem)
 property AlwaysWeird proved (tsem)
 property AlwaysArg proved
-property AlwaysOwnPrime not proved: I!P(LAMBDA y : y' = TRUE) is not of the fragment
+property AlwaysOwnPrime proved
 property AlwaysUnprimed proved (tsem)
 property AlwaysBoth proved (tsem)
 property AlwaysFromModule proved

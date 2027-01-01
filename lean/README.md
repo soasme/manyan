@@ -1274,12 +1274,14 @@ Under a quantifier `atomM` has each member of the set read as the value `ofVal` 
 (`quantM_rep`); an invariant that is the name of a definition whose body is such a quantifier is read as that body, as
 any definition's name is. Where the set is not enumerated, the instance has a parameter or the atom is under an
 operator's argument it is not proved (`InstEnabledQuantOpen`, `InstEnabledQuantParam`). So too a call of an instance's
-operator whose body is the marked `ENABLED` (`I!K(x)`, `I!G(x, FALSE)`: `markedCall`), its arguments of the fragment:
+operator whose body is the marked `ENABLED` (`I!K(x)`, `I!G(x, FALSE)`: `markedCall`), its arguments of the fragment, or a
+`LAMBDA` of it where the operator takes an operator:
 `callAtom` reads the twin with the operator's parameters bound to the arguments as `den` binds them, not substituted again
 (Specifying Systems §17.8: `I!G(a, b)` is `G` with the instance's substitution, its parameters bound to `a` and `b`), so a
 prime in an argument is the argument's, and `PropAtomK.call` (`propCallOk?`, `enabled_iff_env`, `enabledAt_marked_env`)
-proves it (`BookInstance`'s `BookG`, `Arg`, `BookCall`). One with a `LAMBDA` argument whose body primes (`BookInstance`'s
-`OwnPrime`: `I!P(LAMBDA y : y' = TRUE)`) is not proved: the operator parameter is not of the fragment. `tsemOk?` and
+proves it (`BookInstance`'s `BookG`, `Arg`, `BookCall`). A `LAMBDA` argument whose body primes (`BookInstance`'s
+`OwnPrime`: `I!P(LAMBDA y : y' = TRUE)`, `BookLambda`) is bound as an operator (`EnvRep.zipCall`, `argDef`) and the twin is
+read where that operator is in scope, so the prime is the argument's and not the twin's. `tsemOk?` and
 the proof as written do not cover it, so such a line is "proved", not "(tsem)" or "as written".
 
 `model_property_violated_model`: where `manyan-sem model` reports a property

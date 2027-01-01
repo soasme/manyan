@@ -2382,7 +2382,7 @@ theorem enabled_iff_env {Γ : List (_root_.String × Val)} {defs : List (_root_.
     (hE : EnabledOk M ι θ w.defs w)
     (hΓw : ∀ q ∈ Γ, M.Wf ι q.2)
     {s : State} (hs : StateOk M ι vars s) {ρ : Env} {ρ' : Scope V}
-    (hr : ∀ N, EnvRep M ι θ w.defs w N (opsOf defs S) Rs ρ ρ') {e : Expr} (ce : Core θ (opsOf defs S) Rs e)
+    {O : List _root_.String} (hr : ∀ N, EnvRep M ι θ w.defs w N O Rs ρ ρ') {e : Expr} (ce : Core θ O Rs e)
     {b : Bool} (hb : enabledBy (tie Oracle.exec w n) s ρ e = .ok b) :
     (∃ t, M.holds (M.den ρ' e { cur := (M.moment ι s s).cur, nxt := t })) ↔
       b = true := by
@@ -3562,9 +3562,9 @@ theorem enabledAt_marked_env {Γ : List (_root_.String × Val)} {defs : List (_r
     (hst : w.states = none) (hen : w.enabled = none ∧ w.cdot = none)
     (hΓw : ∀ q ∈ Γ, M.Wf ι q.2)
     {s : State} (hs : StateOk M ι vars s) {t : Option State} {μ : Moment V}
-    (hsm : StRep M ι (.mk s t false) μ) (hmc : μ.cur = (M.moment ι s s).cur) {ρ : Env} {ρ' : Scope V} (hr : ∀ (w₁ : World) (N : _root_.Nat), EnvRep M ι θ w.defs w₁ N (opsOf defs S) Rs ρ ρ')
+    (hsm : StRep M ι (.mk s t false) μ) (hmc : μ.cur = (M.moment ι s s).cur) {ρ : Env} {ρ' : Scope V} {O : List _root_.String} (hr : ∀ w₁ : World, w₁.defs = w.defs → ∀ N : _root_.Nat, EnvRep M ι θ w.defs w₁ N O Rs ρ ρ')
     {y : Expr} {xs : List (_root_.String × _root_.String)} {T : Expr} (hm : enabledMarks y = some (xs, T))
-    (cT : Core θ (opsOf defs S) Rs T)
+    (cT : Core θ O Rs T)
     (hxs : ∀ p ∈ xs, Core θ (opsOf defs S) Rs (.name p.2) ∧ p.1 ∉ vars ∧ p.1 ∉ ["BOOLEAN", "Nat", "Int", "STRING", "$any"])
     {b : Bool} (hb : enabledAt (tie Oracle.exec w n) s ρ y = .ok b) :
     (∃ t', M.holds (M.den ρ' T { cur := twinCur xs (fun z => semIn M ι (M.constScope ι Γ) defs [] (.name z) μ) μ.cur, nxt := t' })) ↔ b = true := by
@@ -3595,7 +3595,7 @@ theorem enabledAt_marked_env {Γ : List (_root_.String × Val)} {defs : List (_r
         · obtain ⟨p, hp, rfl⟩ := List.mem_map.1 h
           exact (hxs p hp).2.2 hx) }
   have hiff := enabled_iff_env mo' (w := { w with vars := w.vars ++ xs.map (·.1) }) (fun x => hwd x)
-    (by simp only [hwv]) hM hι (enabledOk_blind (w := { w with vars := w.vars ++ xs.map (·.1) }) rfl hst hen) hΓw hok (fun N => hr _ N) cT hb
+    (by simp only [hwv]) hM hι (enabledOk_blind (w := { w with vars := w.vars ++ xs.map (·.1) }) rfl hst hen) hΓw hok (fun N => hr { w with vars := w.vars ++ xs.map (·.1) } rfl N) cT hb
   refine Iff.trans (exists_congr fun t' => iff_of_eq (congrArg (fun c => M.holds
     (M.den ρ' T { cur := c, nxt := t' })) ?_)) hiff
   funext x
@@ -3625,7 +3625,7 @@ theorem enabledAt_marked {Γ : List (_root_.String × Val)} {defs : List (_root_
     {b : Bool} (hb : enabledAt (tie Oracle.exec w n) s ρ y = .ok b) :
     M.holds (atomIn M ι (M.constScope ι Γ) defs ρ (.op "ENABLED" [y]) μ) ↔ b = true := by
   have hiff := enabledAt_marked_env mo hwd hwv hM hι hst hen hΓw hs hsm hmc (ρ' := M.constScope ι (vals ρ) ++ M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs)
-    (fun _ _ => envRep_vals (.nil ((mo.defsRep hΓw).congr fun x => (hwd x).symm)) hρ) hm cT hxs hb
+    (fun _ _ _ => envRep_vals (.nil ((mo.defsRep hΓw).congr fun x => (hwd x).symm)) hρ) hm cT hxs hb
   unfold atomIn
   simp only [hm]
   rw [holds_ofProp]
@@ -3924,6 +3924,25 @@ theorem bindParams_denArgs {Δ : Env} {w : World} {N : _root_.Nat} {O R : List _
     simp only [List.map_cons, List.zip_cons_cons]
     rw [bindParams_denArgs hr ps args (by simpa using hl) (fun b hb => ca b (.tail _ hb))]
 
+/-- What a call of a marked `ENABLED`'s operator passes: an expression of the fragment, or a `LAMBDA` whose body is. -/
+def ArgOk (θ : Kinds) (O R : List _root_.String) (a : Expr) : Prop :=
+  Core θ O R a ∨ ∃ qs b, a = .lambda qs b ∧ Core θ O R b ∧ qs ≠ [] ∧ ∀ q ∈ qs, q ∉ reserved ∧ q ∉ R
+
+/-- What ref passes for an argument read with `ρ`: a `LAMBDA` as the operator it is, else the expression. -/
+def argDef (ρ : Env) : Expr → Def
+  | .lambda qs b => .op qs b ρ
+  | a => .expr a ρ
+
+/-- The argument ref passes a call is `argDef`, in every world with the module's definitions. -/
+theorem arg_argDef {O' w n N O R} {ρ : Env} {ρ' : Scope U} (hw : w.defs = Δ) (hr : EnvRep M ι θ Δ w N O R ρ ρ')
+    {a : Expr} (ha : ArgOk θ O R a) : (tie O' w n).arg ρ a = argDef ρ a := by
+  rcases ha with ca | ⟨qs, b, rfl, -⟩
+  · rw [arg_expr hw hr ca]
+    cases a with
+    | lambda qs b => exact absurd rfl (ca.not_lambda qs b)
+    | _ => rfl
+  · exact arg_lambda ρ qs b
+
 /-- A property's atom ref decides, evaluated with `ρ`, as `atomK` reads it, through `k` names of definitions: of
 `PropAtom`; or the name of a definition with no parameters that `ρ` does not bind and whose body is one (read with no
 value bound), or a call of a definition of parameters whose body is an instance's marked `ENABLED`; or `~`, `<=>`,
@@ -3938,7 +3957,10 @@ inductive PropAtomK (θ : Kinds) (O R vars : List _root_.String)
   | defName {k ρ y d} : ρ.lookup y = none → (y, [], d) ∈ defs → PropAtomK θ O R vars defs k [] d →
       PropAtomK θ O R vars defs (k + 1) ρ (.name y)
   | call {k ρ o ps args y xs t} : ρ.lookup o = none → (o, ps, .op "ENABLED" [y]) ∈ defs → enabledMarks y = some (xs, t) →
-      ps ≠ [] → ps.length = args.length → Core θ O R t → (∀ a ∈ args, Core θ O R a) →
+      ps ≠ [] → ps.length = args.length → (∀ a ∈ args, ArgOk θ O R a) →
+      (∀ j qs b, args[j]? = some (.lambda qs b) → kindAt θ o j = true) → (∀ j, j < ps.length → setAt θ o j = false) →
+      (∀ p ∈ ps, p ∉ reserved ∧ p ∉ R) → (∀ p ∈ opsIn ps (θ o), ∀ j, kindAt θ p j = false) →
+      Core θ (opsIn ps (θ o) ++ O) R t →
       (∀ p ∈ xs, Core θ O R (.name p.2) ∧ p.1 ∉ vars ∧ p.1 ∉ ["BOOLEAN", "Nat", "Int", "STRING", "$any"]) →
       PropAtomK θ O R vars defs k ρ (.op o args)
   | not {k ρ a} : PropAtomK θ O R vars defs k ρ a → PropAtomK θ O R vars defs k ρ (.op "~" [a])
@@ -3977,9 +3999,9 @@ theorem PropAtomK.congr {O R vars : List _root_.String} {defs : List (_root_.Str
   | @defName k ρ y d hρ hq _ _ =>
     intro ρ₂ hl
     exact .defName (by simpa [hρ] using (hl y).symm) hq ‹_›
-  | @call k ρ o ps args y xs t hρ hq hm hps hlen cT cargs hxs =>
+  | @call k ρ o ps args y xs t hρ hq hm hps hlen ca hk hs hp ho cT hxs =>
     intro ρ₂ hl
-    exact .call (by simpa [hρ] using (hl o).symm) hq hm hps hlen cT cargs hxs
+    exact .call (by simpa [hρ] using (hl o).symm) hq hm hps hlen ca hk hs hp ho cT hxs
   | not _ ih => intro ρ₂ hl; exact .not (ih ρ₂ hl)
   | iff _ _ iha ihb => intro ρ₂ hl; exact .iff (iha ρ₂ hl) (ihb ρ₂ hl)
   | conn ho _ _ iha ihb => intro ρ₂ hl; exact .conn ho (iha ρ₂ hl) (ihb ρ₂ hl)
@@ -4086,7 +4108,7 @@ theorem propAtomK_den {Γ : List (_root_.String × Val)} {defs : List (_root_.St
       rw [den, List.lookup_append, hn, Option.none_or, hl']
       show M.den Δ₀ d μ = _
       rw [den_agree _ ag]; rfl
-  | @call k ρ o ps args y xs T hρo hq hm hps hlen cT cargs hxs =>
+  | @call k ρ o ps args y xs T hρo hq hm hps hlen cargs hkl hsl hpr hfo cT hxs =>
     intro hρ n b ev
     obtain ⟨m, rfl, v, evop, hv⟩ := step ev
     have hlk := defs_lookup_of_mem mo.hn hq
@@ -4108,29 +4130,55 @@ theorem propAtomK_den {Γ : List (_root_.String × Val)} {defs : List (_root_.St
     -- ref's call: the body, where the parameters are the arguments as `den` binds them
     have hlkup : (tie Oracle.exec w m).lookup ρ o = some (.op ps (.op "ENABLED" [y]) []) := by
       rw [lookup_eq]; simp [hρo, hwd o, mo.world_op hq hps]
-    have hargs0 : ∀ (a : List Expr), (∀ a' ∈ a, Core θ (opsOf defs S) Rs a') → a.map ((tie Oracle.exec w m).arg ρ) = a.map fun a => Def.expr a ρ := fun l hl =>
-      List.map_congr_left fun a ha => arg_expr (O' := Oracle.exec) (n := m) hd₀.symm (hrC w m) (hl a ha)
-    have evop' : (tie Oracle.exec w m).ev (.mk s t false) (ps.zip (args.map fun a => Def.expr a ρ) ++ [])
+    -- the arguments, whichever world ref reads them in
+    have hargs : ∀ (w₁ : World), w₁.defs = w₀.defs → ∀ n', args.map ((tie Oracle.exec w₁ n').arg ρ) = args.map (argDef ρ) :=
+      fun w₁ hw1 n' => List.map_congr_left fun a ha =>
+        arg_argDef hw1 (hrC w₁ 0) (cargs a ha)
+    have evop' : (tie Oracle.exec w m).ev (.mk s t false) (ps.zip (args.map (argDef ρ)) ++ [])
         (.op "ENABLED" [y]) = .ok v := by
       unfold Ctx.op at evop
       rw [hlkup] at evop
-      rw [hargs0 args cargs] at evop; simpa [hlen] using evop
+      rw [hargs w hd₀.symm m] at evop; simpa [hlen] using evop
     have hvb : v = .bool b := (tie_ev_canon evop').symm.trans hv
     subst hvb
-    have hr1 : ∀ (w₁ : World) (N : _root_.Nat), EnvRep M ι θ w₀.defs w₁ N (opsOf defs S) Rs
-        (ps.zip (args.map fun a => Def.expr a ρ) ++ [])
+    have hksl : ∀ j, j < args.length → setAt θ o j = false := fun j hj => hsl j (by omega)
+    have hr1 : ∀ (w₁ : World), w₁.defs = w₀.defs → ∀ N : _root_.Nat, EnvRep M ι θ w₀.defs w₁ N (opsIn ps (θ o) ++ opsOf defs S) Rs
+        (ps.zip (args.map (argDef ρ)) ++ [])
         (M.bindParams ps (M.denArgs (M.constScope ι (vals ρ) ++ M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs) args) ++
-          M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs) := fun w₁ N => by
-      rw [bindParams_denArgs (hrC w₁ N) ps args hlen cargs]
-      exact EnvRep.zip (hrC w₁ N) (hr0 w₁ N) ps args (fun p hp => ((mo.hr _ hq).2 p hp).1)
-        (fun p hp => ((mo.hr _ hq).2 p hp).2) cargs
-    have hl : ((ps.zip (args.map fun a => Def.expr a ρ) ++ []).lookup "ENABLED" <|> w.defs.lookup "ENABLED") = none := by
-      have := ((hr1 w m).lookup_op (show "ENABLED" ∈ reserved by simp [reserved]) (by decide) (by decide)).1
+          M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs) := fun w₁ hw1 N => by
+      rw [← hargs w₁ hw1 0]
+      refine EnvRep.zipCall (O' := Oracle.exec) (n := 0) hw1 (hrC w₁ N) (hr0 w₁ N) ps (θ o) args (setAt θ o)
+        hlen (fun p hp => (hpr p hp).1) (fun p hp => (hpr p hp).2) hfo ?_ ?_ ?_ ?_ ?_ (fun j p _ h' => ?_) ?_
+      · intro j a hj hl _
+        rcases cargs a (List.mem_of_getElem? hj) with ca | ⟨qs, b, rfl, -⟩
+        · exact ca
+        · simp [opArgLike] at hl
+      · intro j a hj hl _
+        rcases cargs a (List.mem_of_getElem? hj) with ca | ⟨qs, b, rfl, -⟩
+        · exact .core ca
+        · simp [opArgLike] at hl
+      · intro a ha g e hl _
+        rcases cargs a ha with ca | ⟨qs, b, rfl, -⟩
+        · exact e ▸ ca
+        · cases e
+      · intro j qs b hj _
+        rcases cargs _ (List.mem_of_getElem? hj) with ca | ⟨qs', b', e, cb, -⟩
+        · exact absurd rfl (ca.not_lambda qs b)
+        · cases e; exact cb
+      · intro j qs b hj h'
+        exact absurd h' (by rw [hksl j (List.getElem?_eq_some_iff.1 hj).1]; simp)
+      · exact absurd h' (by rw [hsl j (List.getElem?_eq_some_iff.1 ‹_›).1]; simp)
+      · intro j a hj hl
+        rcases cargs a (List.mem_of_getElem? hj) with ca | ⟨qs, b, rfl, -, hq0, hqs⟩
+        · rw [ca.opArgLike_false] at hl; cases hl
+        · exact ⟨hkl j qs b hj, hq0, hqs⟩
+    have hl : ((ps.zip (args.map (argDef ρ)) ++ []).lookup "ENABLED" <|> w.defs.lookup "ENABLED") = none := by
+      have := ((hr1 w hd₀.symm m).lookup_op (show "ENABLED" ∈ reserved by simp [reserved]) (by decide) (by decide)).1
       rwa [hd₀] at this
-    have ev' : ((tie Oracle.exec w m).ev (.mk s t false) (ps.zip (args.map fun a => Def.expr a ρ) ++ [])
+    have ev' : ((tie Oracle.exec w m).ev (.mk s t false) (ps.zip (args.map (argDef ρ)) ++ [])
         (.op "ENABLED" [y]) >>= asBool) = .ok b := by
       rw [evop']; rfl
-    have hiff := enabledAt_marked_env mo hwd₀ (hv₀.trans hwv) hM hι hst₀ hen₀ hΓw hs hsm hmc hr1 hm cT hxs
+    have hiff := enabledAt_marked_env mo hwd₀ (hv₀.trans hwv) hM hι hst₀ hen₀ hΓw hs hsm hmc (hr1 · · ·) hm cT hxs
       (ev_enabled hst hen.1 hl ev')
     unfold callAtom ofProp
     split <;> rename_i hP
