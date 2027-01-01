@@ -47,7 +47,7 @@ jobs:
       - run: make manyan tla-tools
       - run: |
           mkdir -p referees/community
-          cp manyan .lake/build/bin/manyan-sem .obj/tla/tla2tools.jar .obj/CommunityModules-*/modules.jar referees
+          cp manyan .lake/build/bin/manyan-sem "$(find .obj/tla -name tla2tools.jar | head -1)" .obj/CommunityModules-*/modules.jar referees
           unzip -q -j referees/modules.jar '*.tla' -d referees/community
       # A closed issue's lines in tests/joints_known.txt no longer excuse a disagreement.
       - id: closed

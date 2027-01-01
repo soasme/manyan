@@ -82,7 +82,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: clang -O1 -g -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all -DFUZZING tests/fuzz_ir.c manyan.c manyan-std.c manyan-comp.c -lm -pthread -o fuzz-ir
-      - run: mkdir -p corpus && ulimit -s 65536 && ./fuzz-ir -max_total_time=$((MINUTES * 60)) -rss_limit_mb=4096 -timeout=60 -print_final_stats=1 corpus
+      - run: mkdir -p corpus && ulimit -s 65536 && ./fuzz-ir -max_total_time=$((MINUTES * 60)) -rss_limit_mb=4096 -timeout=60 -print_final_stats=1 corpus tests/fuzz_ir
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
@@ -117,6 +117,26 @@ jobs:
       # The workspace stays on a self-hosted runner and its disk is small: drop what this job built.
       - if: always() && runner.environment == 'self-hosted'
         run: git clean -fdxq -e .obj/tla -e '.obj/CommunityModules-*'
+
+  # the unpacking of a package's or a checker's archive (deps/unpack.h)
+  fuzz-unpack:
+    if: needs.changes.outputs.code == 'true'
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v4
+        with:
+          path: .obj/deps
+          key: deps-ubuntu-latest-${{ hashFiles('deps/build.sh', 'deps/cygwin-wincrypt.h') }}
+      - run: make fuzz-unpack-libfuzzer FUZZ_TIME=$((MINUTES * 60))
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-unpack-crash
+          path: |
+            .obj/unpack-*
 
   suite:
     if: needs.changes.outputs.code == 'true'
@@ -159,7 +179,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/tla-tools
-      - run: make sanitize fuzz RUNS=$RUNS SEED=$SEED
-      # The workspace stays on a self-hosted runner and its disk is small: drop what this job built.
+      - uses: actions/cache@v4
+        with:
+          path: .obj/deps
+          key: deps-${{ runner.environment == 'self-hosted' && 'do' || 'ubuntu-latest' }}-${{ hashFiles('deps/build.sh', 'deps/cygwin-wincrypt.h') }}
+      - run: make sanitize sanitize-net fuzz RUNS=$RUNS SEED=$SEED
+      # The workspace stays on a self-hosted runner and its disk is small: drop what this job built, but the deps cache, which the post step saves.
       - if: always() && runner.environment == 'self-hosted'
-        run: git clean -fdxq -e .obj/tla -e '.obj/CommunityModules-*'
+        run: git clean -fdxq -e .obj/tla -e '.obj/CommunityModules-*' -e .obj/deps
