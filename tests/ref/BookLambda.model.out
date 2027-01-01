@@ -1,0 +1,9 @@
+states 1
+init 1
+depth 1
+property AlwaysOwn holds
+property AlwaysClash holds
+property AlwaysSecond holds
+property AlwaysDiffers holds
+property AlwaysConn holds
+property AlwaysName holds
