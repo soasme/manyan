@@ -434,6 +434,13 @@ MUTANTS = [
      '(List.range 13).find? (fun k => core? θ O\' Rs (unfoldA x (x ++ "!1") (x ++ "!2") y ps S\' p a\' k)', '(List.range 5).find? (fun k => core? θ O\' Rs (unfoldA x (x ++ "!1") (x ++ "!2") y ps S\' p a\' k)'),
     ("an assumption that denies a claim of a recursive set proved only where ref finds it TRUE", 'Manyanlib/Ref/Spec/Report.lean',
      'a >>= asBool matches .ok false then', 'a >>= asBool matches .ok true then'),
+    ("an unbounded \\A over x = e whose body opens with /\\, not =>", 'Manyanlib/Ref/Sem.lean',
+     '| .ex, x, .op "/\\\\" [m, p] | .choose, x, .op "/\\\\" [m, p] | .all, x, .op "=>" [m, p] =>',
+     '| .ex, x, .op "/\\\\" [m, p] | .choose, x, .op "/\\\\" [m, p] | .all, x, .op "/\\\\" [m, p] =>'),
+    ("an unbounded \\E x : x = e that holds of e whatever it is: its body read as FALSE", 'Manyanlib/Ref/Sem.lean',
+     '| some (s, false) => some (s, false, .bool true)', '| some (s, false) => some (s, false, .bool false)'),
+    ("an unbounded quantifier over x \\in S read as one over {S}, and x = e as one over e", 'Manyanlib/Ref/Sem.lean',
+     '(if el then s else .op "{}" [s]) p', '(if el then .op "{}" [s] else s) p'),
     ("an instance's marked ENABLED of an atom of a property found never of the fragment (the proofs read it under a connective)", 'Manyanlib/Ref/Spec/Report.lean',
      '''              (fun a => !(valsOk? Rs a.2 && propAtomMOk? θ O' Rs m.vars defs a.2 a.1)) with
           | none =>

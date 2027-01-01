@@ -355,6 +355,9 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.model_next_follows Spec.Model.model_next_all
 -- What `ref` gives an expression read on standard input, and `same` or not of two.
 #assert_axioms Spec.Model.model_value Spec.Model.model_same
+-- An unbounded `\E`, `\A` or `CHOOSE` whose body opens with `x \in S` or `x = e` means the quantifier over `S` or `{e}`,
+-- in every model of TLAPS's axioms (`Manyanlib/Ref/Spec/Unbound.lean`).
+#assert_axioms Spec.Model.den_unbind
 -- What `ref proof` reports proved meets those premises; a verdict of a search cut short is covered too.
 #assert_axioms Spec.Model.fragmentOf?_sound Model.reports_invariant Model.reports_deadlock
 -- What a module means as written (`modSem`, `Manyanlib/Ref/Spec/Instance.lean`): `sem` of its definitions where it has

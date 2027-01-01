@@ -338,5 +338,7 @@ OnePointFormsBad
 OnePointNear
 OnePointAssume
 OnePointAssumeBad
+QuantPoint
+QuantNear
 CfgRowsSubst
 ExceptPart

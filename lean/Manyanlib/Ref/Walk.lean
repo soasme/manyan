@@ -307,6 +307,9 @@ include h
 theorem lookup_eq : c1.lookup = c2.lookup := by
   funext ρ x; unfold Ctx.lookup; rw [h.w.defs]
 
+theorem unbind_eq : c1.unbind = c2.unbind := by
+  funext ρ b x s body; unfold Ctx.unbind; rw [lookup_eq h, h.w.vars]
+
 theorem arg_eq : c1.arg = c2.arg := by
   funext ρ e; unfold Ctx.arg; rw [h.w.defs]
 
@@ -476,6 +479,7 @@ theorem op_rel {σ1 σ2} (hσ : E σ1 σ2) (ρ o args) : r.R (c1.op σ1 ρ o arg
 theorem eval_rel {σ1 σ2} (hσ : E σ1 σ2) (ρ e) : r.R (c1.eval σ1 ρ e) (c2.eval σ2 ρ e) := by
   unfold Ctx.eval
   rw [lookup_eq h]
+  simp only [unbind_eq h]
   try rw [h.w.defs]
   try rw [h.w.vars]
   cases e <;> dsimp only

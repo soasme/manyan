@@ -1263,6 +1263,18 @@ deadlock proved as written
 OnePointAssumeBad
 assumption 1 proved
 deadlock not proved: an assumption is FALSE, so manyan-sem model answers no more
+QuantPoint
+invariant InSet proved as written
+invariant AllIn proved as written
+invariant Point proved as written
+invariant Every proved as written
+invariant Exists proved as written
+invariant Pick proved as written
+invariant Sole proved as written
+deadlock proved as written
+QuantNear
+invariant Inv not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+deadlock not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
 CfgRowsSubst
 not proved: an operator the configuration defines by rows is not of the fragment
 ExceptPart

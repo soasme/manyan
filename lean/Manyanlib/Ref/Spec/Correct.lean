@@ -3,6 +3,7 @@ import Manyanlib.Ref.Spec.PartRep
 import Manyanlib.Ref.Spec.PartLazy
 import Manyanlib.Ref.Spec.PartUpdate
 import Manyanlib.Ref.Spec.PartMem
+import Manyanlib.Ref.Spec.Unbound
 
 
 /-!
@@ -46,7 +47,7 @@ variable {U : Type _} {M : Model U} {ι : _root_.String → U} {θ : Kinds} {Δ 
 include h
 
 section
-variable {w : World} (hι : M.Fresh ι) (hw : w.defs = Δ) (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars)
+variable {w : World} (hι : M.Fresh ι) (hw : w.defs = Δ) (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING", "$any"], x ∉ w.vars)
 include hι hw hv
 variable (hE : EnabledOk M ι θ Δ w)
 
@@ -970,7 +971,8 @@ theorem eval_rep {n N : _root_.Nat}
       exact rep_ofBool (connective_rep ho' (side a (by simp)) (side b (by simp)) ec)
   | bind hr1 hr2 hx hxR cs cb =>
     rename_i b x s body
-    simp only [Ctx.eval] at ev
+    have hany : s ≠ .name "$any" := by rintro rfl; have := cs.not_any; simp at this
+    simp only [Ctx.eval, Ctx.unbind_of_ne _ ρ b x body hany] at ev
     obtain ⟨S, eS, ev⟩ := bind_ok ev
     obtain ⟨S₀, es, ef⟩ := bind_ok eS
     have rS := ih σ m hs ρ ρ' s S₀ hr cs es
@@ -978,7 +980,7 @@ theorem eval_rep {n N : _root_.Nat}
     exact binder_rep h hι ih hs hr hr1 hr2 hx hxR cs.not_any cb rS ev
   | select hx hxR cs cb =>
     rename_i x s body
-    simp only [Ctx.eval] at ev
+    simp only [Ctx.eval, Ctx.unbind] at ev
     obtain ⟨S, eS, ev⟩ := bind_ok ev
     obtain ⟨S₀, es, ef⟩ := bind_ok eS
     have rS := ih σ m hs ρ ρ' s S₀ hr cs es
@@ -998,7 +1000,8 @@ theorem eval_rep {n N : _root_.Nat}
     exact select_rep h hB hl ev
   | quant hb hx hxR cs cb =>
     rename_i b x s body
-    simp only [Ctx.eval] at ev
+    have hany : s ≠ .name "$any" := by rintro rfl; have := cs.not_any; simp at this
+    simp only [Ctx.eval, Ctx.unbind_of_ne _ ρ b x body hany] at ev
     obtain ⟨S, eS, ev⟩ := bind_ok ev
     obtain ⟨S₀, es, ef⟩ := bind_ok eS
     have rS := ihS σ m hs ρ ρ' s S₀ hr cs es
@@ -1010,10 +1013,32 @@ theorem eval_rep {n N : _root_.Nat}
     · rcases hb with rfl | rfl | rfl | rfl <;> cases L <;>
         simp [Ctx.binder, Ctx.all, Ctx.any, Val.isSet, asSet, boolean, unknown, undef, throw, throwThe,
           MonadExceptOf.throw, Functor.map, Except.map, bind, Except.bind, tie_O, Oracle.exec] at ev
+  | unbound hb hx hxR hu cS cS' cP cb =>
+    rename_i b x body S P el
+    have hS : SetE θ O R (if el then S else .op "{}" [S]) := by
+      cases el
+      · exact .core (.op (by simp [coreOps]) (by simpa using cS' rfl))
+      · exact cS rfl
+    have ce' : Core θ O R (.bind b x (if el then S else .op "{}" [S]) P) :=
+      .quant (by rcases hb with rfl | rfl | rfl <;> simp) hx hxR hS cP
+    have hSne : (if el then S else .op "{}" [S]) ≠ .name "$any" := fun e => by
+      have := hS.not_any; rw [e] at this; simp at this
+    have hxn : x ∉ ["/\\", "=>", "=", "\\in", "{}"] := fun hm => hx (reserved_of_core (by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
+      rcases hm with rfl | rfl | rfl | rfl | rfl <;> simp [coreOps]))
+    have lk : ∀ o ∈ ["/\\", "=>", "=", "\\in", "{}"], ρ'.lookup o = none := fun o ho =>
+      (hr.lookup_core (by
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at ho
+        rcases ho with rfl | rfl | rfl | rfl | rfl <;> simp [coreOps])).2
+    have hany := hr.anyFree hw hv n
+    rw [den_unbind h hu hSne lk hxn]
+    rcases hb with rfl | rfl | rfl <;>
+      · simp only [Ctx.eval, Ctx.unbind, hany, ↓reduceIte, unbind?, hu, Option.map_some] at ev
+        exact ih σ m hs ρ ρ' _ v hr ce' ev
   | fcnX hx hxR cs cb =>
     rename_i x Ss body
     have cS : SetE θ O R (.op "\\X" Ss) := .product fun s hs => .core (cs s hs)
-    simp only [Ctx.eval] at ev
+    simp only [Ctx.eval, Ctx.unbind] at ev
     obtain ⟨S, eS, ev⟩ := bind_ok ev
     obtain ⟨S₀, es, ef⟩ := bind_ok eS
     have rS := ihS σ m hs ρ ρ' _ S₀ hr cS es

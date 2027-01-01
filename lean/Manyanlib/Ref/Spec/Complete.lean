@@ -258,7 +258,7 @@ theorem holds_ofProp {P : Prop} : M.holds (M.ofProp P) ↔ P := by
 
 section
 variable (h : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι) {Δ : Env} {Δ' : Scope U}
-  {w : World} (hw : w.defs = Δ) (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars)
+  {w : World} (hw : w.defs = Δ) (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING", "$any"], x ∉ w.vars)
   (hE : EnabledOk M ι θ Δ w)
 include h hι hw hv hE
 
@@ -1289,13 +1289,16 @@ theorem states_none {cr : _root_.String → U} (n : _root_.Nat) (s : Option Stat
                 exact ⟨u, hsb u hu, hpu, hsu, hou⟩
         next => exact guardF hg fun _ hu => hu
     next x S body =>
-      obtain ⟨hx, hR, cS, cb⟩ : x ∉ reserved ∧ x ∉ R ∧ SetE θ O R S ∧ Core θ O R body := by
-        cases ce with
-        | bind _ _ hx hR cS cb => exact ⟨hx, hR, .core cS, cb⟩
-        | quant _ hx hR cS cb => exact ⟨hx, hR, cS, cb⟩
       cases he : (Gen.mk (tie Oracle.exec w n) s).eval t ρ S with
       | error => rw [he] at hg; cases hg
       | ok SV =>
+        have hSne : S ≠ .name "$any" := by
+          rintro rfl; exact hr.any_not_ok hw hv n _ _ (show (tie Oracle.exec w n).ev (nextAt s t) ρ _ = .ok SV from he)
+        obtain ⟨hx, hR, cS, cb⟩ : x ∉ reserved ∧ x ∉ R ∧ SetE θ O R S ∧ Core θ O R body := by
+          cases ce with
+          | bind _ _ hx hR cS cb => exact ⟨hx, hR, .core cS, cb⟩
+          | quant _ hx hR cS cb => exact ⟨hx, hR, cS, cb⟩
+          | unbound => exact absurd rfl hSne
         rw [he] at hg
         simp only [bind, Except.bind] at hg
         cases hset : asSet SV with
@@ -1512,7 +1515,7 @@ theorem mem_sublists : ∀ {l sub : List Val}, sub ∈ sublists l → ∀ a ∈ 
 
 section
 variable (h : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι) {Δ : Env} {Δ' : Scope U}
-  {w : World} (hw : w.defs = Δ) (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars)
+  {w : World} (hw : w.defs = Δ) (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING", "$any"], x ∉ w.vars)
   (hE : EnabledOk M ι θ Δ w)
 include h hι hw hv hE
 
@@ -1789,13 +1792,16 @@ theorem states_ok {cr : _root_.String → U} (n : _root_.Nat) (s : Option State)
                   hlb u hu'
         next => exact guard hg
     next x S body =>
-      obtain ⟨hx, hR, cS, cb⟩ : x ∉ reserved ∧ x ∉ R ∧ SetE θ O R S ∧ Core θ O R body := by
-        cases ce with
-        | bind _ _ hx hR cS cb => exact ⟨hx, hR, .core cS, cb⟩
-        | quant _ hx hR cS cb => exact ⟨hx, hR, cS, cb⟩
       cases he : (Gen.mk (tie Oracle.exec w n) s).eval t ρ S with
       | error => rw [he] at hg; cases hg
       | ok SV =>
+        have hSne : S ≠ .name "$any" := by
+          rintro rfl; exact hr.any_not_ok hw hv n _ _ (show (tie Oracle.exec w n).ev (nextAt s t) ρ _ = .ok SV from he)
+        obtain ⟨hx, hR, cS, cb⟩ : x ∉ reserved ∧ x ∉ R ∧ SetE θ O R S ∧ Core θ O R body := by
+          cases ce with
+          | bind _ _ hx hR cS cb => exact ⟨hx, hR, .core cS, cb⟩
+          | quant _ hx hR cS cb => exact ⟨hx, hR, cS, cb⟩
+          | unbound => exact absurd rfl hSne
         rw [he] at hg
         simp only [bind, Except.bind] at hg
         cases hset : asSet SV with
@@ -2003,7 +2009,7 @@ names bound as `EnvRep` has them (not only to values: definitions, operators, fu
 every model: some next state, of any values, `A` allows from `s`, whatever the current values of other names (`cur`):
 those of `s` are as `s` has them. The environment's depth `N` is at least the enumeration's, `k + 1000`. -/
 theorem enabled_rep (hM : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι) {Δ : Env} {w : World} (hw : w.defs = Δ)
-    (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars) (hE : EnabledOk M ι θ Δ w) {k N : _root_.Nat}
+    (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING", "$any"], x ∉ w.vars) (hE : EnabledOk M ι θ Δ w) {k N : _root_.Nat}
     {O R : List _root_.String} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ w N O R ρ ρ') (hN : k + 1000 ≤ N)
     {e : Expr} (ce : Core θ O R e) {s : State} {cur : _root_.String → U} (hs : CurRep M ι cur s) {b : Bool}
     (hb : enabledBy (tie Oracle.exec w k) s ρ e = .ok b) :
@@ -2051,7 +2057,7 @@ theorem enabled_rep (hM : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι
 fragment, its names bound as `EnvRep` has them, it answers as TLAPS has it, in every model: some state, of any values,
 is one `A` allows from `s` and `B` allows to `u`. The environment's depth `N` is at least the enumeration's, `k + 1000`. -/
 theorem cdot_rep (hM : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι) {Δ : Env} {w : World} (hw : w.defs = Δ)
-    (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars) (hE : EnabledOk M ι θ Δ w) {k N : _root_.Nat}
+    (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING", "$any"], x ∉ w.vars) (hE : EnabledOk M ι θ Δ w) {k N : _root_.Nat}
     {O R : List _root_.String} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ w N O R ρ ρ') (hN : k + 1000 ≤ N)
     {a b : Expr} (ca : Core θ O R a) (cb : Core θ O R b) {s u : State} {cur nxt : _root_.String → U}
     (hs : CurRep M ι cur s) (hu : ∀ x v, u.lookup x = some v → Rep M ι v (nxt x)) {bb : Bool}
@@ -2115,7 +2121,7 @@ theorem cdot_rep (hM : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι) {
 its own, ref's answer is what `den` has `A \cdot B` mean, in every model, wherever the module has no recursive function
 or operator (`Kinds.flat`): the search in `w₀` at depth `k` is what `A \cdot B` asks of every model (`cdot_rep`). -/
 theorem cdotOk_oracle (hM : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι) {w w₀ : World} (hb : w₀.Blind w)
-    (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars) {k : _root_.Nat}
+    (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING", "$any"], x ∉ w.vars) {k : _root_.Nat}
     (hcd : w.cdot = some (cdotBy (tie Oracle.exec w₀ k))) :
     θ.flat = true → ∀ {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U},
     StRep M ι σ m → ∀ {ρ : Env} {ρ' : Scope U} {A B : Expr} {v : Val}, EnvRep M ι θ w.defs w N O R ρ ρ' → Core θ O R A →
@@ -2162,7 +2168,7 @@ recursive function or operator (`Kinds.flat`): ref's search in `w₀` at depth `
 (`EnvRep.blind`, at the depth `EnvRep.raise` gives it), is what `ENABLED` asks of every model (`enabled_rep`). The
 universe is none (`w.states`), as for the model-checker's search with no universe of states. -/
 theorem enabledOk_oracle (hM : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι) {w w₀ : World} (hb : w₀.Blind w)
-    (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars) (hst : w.states = none) {k : _root_.Nat}
+    (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING", "$any"], x ∉ w.vars) (hst : w.states = none) {k : _root_.Nat}
     (hen : w.enabled = some (enabledAt (tie Oracle.exec w₀ k)) ∧ w.cdot = some (cdotBy (tie Oracle.exec w₀ k))) :
     EnabledOk M ι θ w.defs w := by
   obtain ⟨hen, hcd⟩ := hen
@@ -2626,7 +2632,8 @@ theorem atomE_den {Γ : List (_root_.String × Val)} {defs : List (_root_.String
     | succ m =>
       rw [tie_ev] at ev
       obtain ⟨v, ev, hv⟩ := map_ok ev
-      simp only [Ctx.eval] at ev
+      have hany : s ≠ .name "$any" := by rintro rfl; have := cs.not_any; simp at this
+      simp only [Ctx.eval, Ctx.unbind_of_ne _ ρ q x body hany] at ev
       obtain ⟨S₁, eS, ev⟩ := bind_ok ev
       obtain ⟨S₀, es, ef⟩ := bind_ok eS
       have hcS := ev_canon es
@@ -2729,7 +2736,7 @@ structure BoxOk (θ : Kinds) (O R : List _root_.String) (md : Ref.Model) (w : Wo
 /-- The world's `ENABLED` answer is `EnabledOk`'s, in every model. -/
 theorem BoxOk.enabledOk {θ : Kinds} {O R : List _root_.String} {md : Ref.Model} {w : World} (hb : BoxOk θ O R md w)
     {V : Type _} {M : Model V} (hM : M.Axioms) {ι : _root_.String → V} (hι : M.Fresh ι)
-    (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars) : EnabledOk M ι θ w.defs w := by
+    (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING", "$any"], x ∉ w.vars) : EnabledOk M ι θ w.defs w := by
   obtain ⟨w₀, k, hen, hd₀, hv₀, hst₀, hen₀⟩ := hb.enabled
   exact enabledOk_oracle hM hι ⟨hd₀, hv₀, hst₀, hen₀.1, hen₀.2⟩ hv hb.states hen
 
@@ -3428,7 +3435,7 @@ inductive PropAtom (θ : Kinds) (O R vars : List _root_.String)
     (defs : List (_root_.String × List _root_.String × Expr)) (ρ : Env) : Expr → Prop
   | atom {e} : AtomE θ O R e → PropAtom θ O R vars defs ρ e
   | marked {y xs t} : enabledMarks y = some (xs, t) → Core θ O R t →
-      (∀ p ∈ xs, Core θ O R (.name p.2) ∧ p.1 ∉ vars ∧ p.1 ∉ ["BOOLEAN", "Nat", "Int", "STRING"]) →
+      (∀ p ∈ xs, Core θ O R (.name p.2) ∧ p.1 ∉ vars ∧ p.1 ∉ ["BOOLEAN", "Nat", "Int", "STRING", "$any"]) →
       PropAtom θ O R vars defs ρ (.op "ENABLED" [y])
   | name {y d} : ρ.lookup y = none → (y, [], d) ∈ defs → AtomE θ O R d → PropAtom θ O R vars defs ρ (.name y)
 
@@ -3513,7 +3520,7 @@ theorem enabledAt_marked {Γ : List (_root_.String × Val)} {defs : List (_root_
     (hsm : StRep M ι (.mk s t false) μ) (hmc : μ.cur = (M.moment ι s s).cur) {ρ : Env} (hρ : ValsIn M ι Rs ρ)
     {y : Expr} {xs : List (_root_.String × _root_.String)} {T : Expr} (hm : enabledMarks y = some (xs, T))
     (cT : Core θ (opsOf defs S) Rs T)
-    (hxs : ∀ p ∈ xs, Core θ (opsOf defs S) Rs (.name p.2) ∧ p.1 ∉ vars ∧ p.1 ∉ ["BOOLEAN", "Nat", "Int", "STRING"])
+    (hxs : ∀ p ∈ xs, Core θ (opsOf defs S) Rs (.name p.2) ∧ p.1 ∉ vars ∧ p.1 ∉ ["BOOLEAN", "Nat", "Int", "STRING", "$any"])
     {b : Bool} (hb : enabledAt (tie Oracle.exec w n) s ρ y = .ok b) :
     M.holds (atomIn M ι (M.constScope ι Γ) defs ρ (.op "ENABLED" [y]) μ) ↔ b = true := by
   have hE : EnabledOk M ι θ w.defs w := enabledOk_blind rfl hst hen
@@ -3740,12 +3747,12 @@ inductive PropAtomM (θ : Kinds) (O R vars : List _root_.String)
     (defs : List (_root_.String × List _root_.String × Expr)) (ρ : Env) : Expr → Prop
   | atom {e} : AtomE θ O R e → PropAtomM θ O R vars defs ρ e
   | marked {y xs t} : enabledMarks y = some (xs, t) → Core θ O R t →
-      (∀ p ∈ xs, Core θ O R (.name p.2) ∧ p.1 ∉ vars ∧ p.1 ∉ ["BOOLEAN", "Nat", "Int", "STRING"]) →
+      (∀ p ∈ xs, Core θ O R (.name p.2) ∧ p.1 ∉ vars ∧ p.1 ∉ ["BOOLEAN", "Nat", "Int", "STRING", "$any"]) →
       PropAtomM θ O R vars defs ρ (.op "ENABLED" [y])
   | name {y d} : ρ.lookup y = none → (y, [], d) ∈ defs → AtomE θ O R d → PropAtomM θ O R vars defs ρ (.name y)
   | markedName {y xs t} : ρ.lookup y = none → nameMark defs defs.length y = some (xs, t) →
       Core θ O R t →
-      (∀ p ∈ xs, Core θ O R (.name p.2) ∧ p.1 ∉ vars ∧ p.1 ∉ ["BOOLEAN", "Nat", "Int", "STRING"]) →
+      (∀ p ∈ xs, Core θ O R (.name p.2) ∧ p.1 ∉ vars ∧ p.1 ∉ ["BOOLEAN", "Nat", "Int", "STRING", "$any"]) →
       PropAtomM θ O R vars defs ρ (.name y)
   | not {a} : PropAtomM θ O R vars defs ρ a → PropAtomM θ O R vars defs ρ (.op "~" [a])
   | iff {a b} : PropAtomM θ O R vars defs ρ a → PropAtomM θ O R vars defs ρ b →
@@ -3803,7 +3810,7 @@ theorem propAtomM_den {Γ : List (_root_.String × Val)} {defs : List (_root_.St
   -- `ENABLED A` of an action an instance marks, as ref answers it at a depth, is `markedAtom`'s
   have marked : ∀ {ρ : Env} {y : Expr} {xs : List (_root_.String × _root_.String)} {T : Expr}, ValsIn M ι Rs ρ →
       enabledMarks y = some (xs, T) → Core θ (opsOf defs S) Rs T →
-      (∀ p ∈ xs, Core θ (opsOf defs S) Rs (.name p.2) ∧ p.1 ∉ vars ∧ p.1 ∉ ["BOOLEAN", "Nat", "Int", "STRING"]) →
+      (∀ p ∈ xs, Core θ (opsOf defs S) Rs (.name p.2) ∧ p.1 ∉ vars ∧ p.1 ∉ ["BOOLEAN", "Nat", "Int", "STRING", "$any"]) →
       ∀ {n b}, (tie Oracle.exec w n).ev (.mk s t false) ρ (.op "ENABLED" [y]) = .ok (.bool b) →
       markedAtom M ι (M.constScope ι Γ) defs ρ xs T μ = if b then M.TRUE else M.FALSE := by
     intro ρ y xs T hρ hm cT hxs n b ev
@@ -4319,7 +4326,7 @@ inductive InvM (θ : Kinds) (O R vars : List _root_.String)
   | atom {e} : AtomE θ O R e → InvM θ O R vars defs e
   | name {y d} : (y, [], d) ∈ defs → AtomE θ O R d → InvM θ O R vars defs (.name y)
   | markedName {y xs t} : nameMark defs defs.length y = some (xs, t) → Core θ O R t →
-      (∀ p ∈ xs, Core θ O R (.name p.2) ∧ p.1 ∉ vars ∧ p.1 ∉ ["BOOLEAN", "Nat", "Int", "STRING"]) →
+      (∀ p ∈ xs, Core θ O R (.name p.2) ∧ p.1 ∉ vars ∧ p.1 ∉ ["BOOLEAN", "Nat", "Int", "STRING", "$any"]) →
       InvM θ O R vars defs (.name y)
 
 /-- An invariant of `InvM` is an atom of `PropAtomM`, no value bound. -/

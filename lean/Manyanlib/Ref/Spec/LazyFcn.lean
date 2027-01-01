@@ -100,7 +100,7 @@ theorem LRep.eq_any (h : M.Axioms) (hι : M.Fresh ι) {K k da db : _root_.Nat} {
 /-! ## Definitions of sets, and of functions whose values are sets -/
 
 section Walk
-variable (hw : w.defs = Δ) (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars) (hE : EnabledOk M ι θ Δ w)
+variable (hw : w.defs = Δ) (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING", "$any"], x ∉ w.vars) (hE : EnabledOk M ι θ Δ w)
 include hw hv hE
 
 /-- Each expression of the fragment ref evaluates stands for its value, at every depth. -/
@@ -156,7 +156,7 @@ theorem defsLRep_of_checkF {Γ : List (_root_.String × Val)}
   obtain ⟨hl0, Δ₀, hl', ag⟩ := mo.lookup_def (M := M) hmem (M.constScope ι Γ ++ M.preludeScope)
   have hD := (mo.defsRep hw (N := K)).congr fun x => (hwd x).symm
   have hr := EnvRep.nil (w := w) hD
-  have hv' : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars := by rw [hwv]; exact mo.hv
+  have hv' : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING", "$any"], x ∉ w.vars := by rw [hwv]; exact mo.hv
   obtain ⟨j, v₀, rfl, e5, rfl⟩ := ev_eval ev
   have hlk : (tie Oracle.exec w j).lookup [] p.1 = some (.expr q3 []) := by
     rw [lookup_eq]; simp [hwd p.1, hl0]
@@ -242,7 +242,7 @@ def topF? (θ : Kinds) (O R : List _root_.String) (Ls : List (_root_.String × _
   | _ => false
 
 section Walk
-variable (hw : w.defs = Δ) (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars) (hE : EnabledOk M ι θ Δ w)
+variable (hw : w.defs = Δ) (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING", "$any"], x ∉ w.vars) (hE : EnabledOk M ι θ Δ w)
 include hw hv hE
 
 /-- The value of an operand the walk reads stands for the expression's meaning, at some depth. -/
@@ -283,7 +283,7 @@ theorem fcnName_part (h : M.Axioms) {Ls : List (_root_.String × _root_.Nat)} {j
   exact .inr (LRep.lazyPart (hD p hp j j σ m (Nat.le_refl _) hs _ ev))
 
 section Walk
-variable (hw : w.defs = Δ) (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars) (hE : EnabledOk M ι θ Δ w)
+variable (hw : w.defs = Δ) (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING", "$any"], x ∉ w.vars) (hE : EnabledOk M ι θ Δ w)
 include hw hv hE
 
 /-- `a = b` and `a # b` of what `topF?` reads: where ref answers, the model has the answer. -/
@@ -483,7 +483,7 @@ theorem setFcn_shape {Γ : List (_root_.String × Val)}
   obtain ⟨hl0, -⟩ := mo.lookup_def (M := M) hmem (M.constScope ι Γ ++ M.preludeScope)
   have hD := (mo.defsRep hw (N := n)).congr fun x => (hwd x).symm
   have hr := EnvRep.nil (w := w) hD
-  have hv' : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars := by rw [hwv]; exact mo.hv
+  have hv' : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING", "$any"], x ∉ w.vars := by rw [hwv]; exact mo.hv
   obtain ⟨j, v₀, rfl, e5, rfl⟩ := ev_eval ev
   have hlk : (tie Oracle.exec w j).lookup [] p.1 = some (.expr q3 []) := by
     rw [lookup_eq]; simp [hwd p.1, hl0]
@@ -555,7 +555,7 @@ theorem model_assume_lazyF {m : Module} {cfg : Config} (h3 : cfg.rows = [])
   have mo := modOk?_sound hok
   obtain ⟨hD, hF⟩ := defsAll (w := w) hM hι mo hΓw hwd hv (enabledOk_blind rfl (mkWorld_blind hw).1 (mkWorld_blind hw).2)
   have hr := EnvRep.nil (N := n) (w := w) ((mo.defsRep hΓw).congr fun x => (hwd x).symm)
-  have hv' : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars := by rw [hv]; exact mo.hv
+  have hv' : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING", "$any"], x ∉ w.vars := by rw [hv]; exact mo.hv
   exact holds_of_rep (topF_rep (w := w) rfl hv' (enabledOk_blind rfl (mkWorld_blind hw).1 (mkWorld_blind hw).2) hM hι (stRep_state (vars := m.vars) fun _ h => by cases h) hr hD hF
     (Nat.le_refl _) ha ev)
 
@@ -586,7 +586,7 @@ theorem invariant_den_lazyF {M : Model U} {Γ : List (_root_.String × Val)} {de
   cases asBool_ok eb
   obtain ⟨hD, hF⟩ := defsAll (w := w) hM hι mo hΓw hwd hwv hE
   have hr := EnvRep.nil (N := n) (w := w) ((mo.defsRep hΓw).congr fun x => (hwd x).symm)
-  have hv' : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars := by rw [hwv]; exact mo.hv
+  have hv' : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING", "$any"], x ∉ w.vars := by rw [hwv]; exact mo.hv
   have key : ∀ d k, k ≤ n → topF? θ (opsOf defs S) Rs (lazyDefsAll θ (opsOf defs S) Rs defs) d = true →
       (tie Oracle.exec w k).ev (.mk s none false) [] d = .ok (.bool b) →
       M.sem (M.constScope ι Γ) defs d (M.moment ι s s) = if b then M.TRUE else M.FALSE := fun d k hk hd ev' => by
