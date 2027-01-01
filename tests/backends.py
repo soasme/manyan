@@ -348,6 +348,10 @@ def entered(m):
     want = ["-config", f"{m.base}/Other.cfg", "-userFile", f"{m.base}/u.out", "-dump", "dot,colorize", f"{m.base}/d.dot", "-workers", "2", "-recover", f"{m.base}/ck", "-dumptrace", "json", f"{m.base}/t.json", "-LOADTRACE", "tla", f"{m.base}/l.tla", "-x", "rel"]
     rest = got[got.index("tlc2.TLC") + 1:]
     check(rest[:-3] == want and rest[-3] == "-metadir" and rest[-1] == "Spec.tla", f"tlc: {got}")
+    # no other option is matched in any case: TLC does not, so -Config is not a file option
+    m.run("-backend", "tlc", "-Config", "Other.cfg", "project/Spec.tla")
+    got = m.argv()[1]
+    check(got[got.index("tlc2.TLC") + 1:][:2] == ["-Config", "Other.cfg"], f"-Config was changed: {got}")
     # a spec with no directory runs where it was, as before; and a checker that is not so keeps its directory
     m.run("-backend", "stla", "Spec.tla", cwd=p)
     check(cwd_of() == str(p), "in the project")
