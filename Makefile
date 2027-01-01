@@ -439,6 +439,8 @@ test-jit: manyan
 	MANYAN_JIT_AFTER=0 python3 tests/spec_runner.py "./manyan -jit" --strict
 	MANYAN_COMP_WAIT=1 MANYAN_JIT_AFTER=0 python3 tests/spec_runner.py "./manyan -jit" --strict --memory 3000
 	python3 tests/lowered.py "./manyan -jit"
+	python3 tests/spec_runner.py "./manyan -jit-check" --strict
+	python3 tests/jit_check.py ./manyan
 	cd specs/init-enum && MANYAN_COMP_WAIT=1 MANYAN_JIT_AFTER=0 ../../manyan -jit -config InitEnum.cfg InitEnum | grep -q 'No error has been found'
 
 # -jit's suite by its old name, until -comp goes.

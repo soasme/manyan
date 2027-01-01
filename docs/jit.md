@@ -37,8 +37,39 @@ what the suite expects without it: with `MANYAN_JIT_AFTER=0`, the JIT's
 code built at once, and again with `MANYAN_COMP_WAIT=1` as well, the
 lowered code built at the first state and waited for, so that a short test
 runs it. `tests/lowered.py` fails a test that says its actions lower if
-one is given up. `MANYAN_LAYOUT=compare` with `-jit` checks each lowered action's successors against the engine's. Goal and progress:
+one is given up. Goal and progress:
 [#1645](https://github.com/soasme/manyan/issues/1645).
+
+### -jit-check
+
+`manyan -jit-check` is `-jit` that also runs the engine's own functions,
+and stops at the first difference, exit 255, naming the action, what
+differs, both results and the state:
+
+- each build is loaded at once, as `MANYAN_JIT_AFTER=0`, and the lowered
+  code is built at the first state and waited for, so that every state
+  runs it;
+- where every action lowers, as `MANYAN_LAYOUT=compare`: each action's
+  successors, in order, with their fingerprints and each constraint's and
+  invariant's result (as the words say and as the values say), and Init's
+  states, compared with the engine's, which is what the search goes on with;
+- the JIT's code replaces a node's function with one that keeps the engine's
+  beside it. A state's actions are run twice, by the engine's functions and
+  by the code, and their successors, in order, with their fingerprints, are
+  compared. A check the code took over (an invariant, a guard) outside an
+  action is run by both and its values compared. An action that one of them
+  leaves to the interpreter is not compared: the interpreter's is the answer;
+- with `-workers` the JIT's code is compared in each worker, and a difference
+  ends that worker, which the search then reports.
+
+`MANYAN_LAYOUT_STATS=1` adds what it compared at the end. `make test-jit`
+runs the suite with it, which must report what it does without, and
+`tests/jit_check.py`, which plants a difference in the C of an action, a
+guard and an invariant (`MANYAN_JIT_CC` names a compiler that edits the
+source first) and expects the error. To check a model on its own:
+
+    manyan -jit-check -config Model.cfg Model
+
 
 ## Next: the whole step as code
 

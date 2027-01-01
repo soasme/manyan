@@ -24717,6 +24717,7 @@ FRUN(fr_interp) {
 }
 
 static int jit_on;   /* -jit: the JIT, below the generator, notes each node made */
+static int jit_check;   /* -jit-check: the generated code and the engine's each run, a difference the check's end */
 static void jit_note(Fast *f);
 
 static Fast *fast_node(FastFn run, int n) {
@@ -26534,7 +26535,7 @@ static int *fg_first, *fg_last, fg_capacts;   /* each action's successors in fg_
    follows it the interpreter may never reach. Generating has no effect,
    so what is generated after a violation stops the search is only not
    used. The action after the last generated. */
-static int fast_expand(int from) {
+static int fast_expand_once(int from) {
     if (fg_capacts < nactions) fg_first = xrealloc(fg_first, sizeof(int) * (size_t)nactions), fg_last = xrealloc(fg_last, sizeof(int) * (size_t)nactions), fg_capacts = nactions;
     fg_first[from] = -1;
     if (!fast_emitting() || gen_init || shifted || slicing || simulating || coverage >= 0 || tracking) return from + 1;
@@ -26580,6 +26581,9 @@ static int fast_expand(int from) {
     if (seen_first()) for (int i = 0; i < fg_nout; i++) fp_prefetch(fg_fps[i], 1);
     return a < nactions ? a + 1 : a;
 }
+
+static int jit_check_expand(int from);
+static int fast_expand(int from) { return jit_check ? jit_check_expand(from) : fast_expand_once(from); }
 
 /* Emits the successors of action a fast_expand found; 0 if it left a to
    the interpreter. */
@@ -26657,6 +26661,164 @@ static void jit_expanding(long idx) {
     jit_compile();
     if (jit_after >= 0) jit_load(1);
     jit_last = clock();
+}
+
+/* -jit-check: where the JIT's code takes a node's place (jit_load), the
+   node keeps the engine's own function beside it, and what stands in the
+   node's place runs both. A pass is the engine's functions alone (0) or
+   the code alone (1): fast_expand runs a state's actions in each and
+   compares what they found. Outside a pass (-1), a check the code took
+   over, an invariant or a guard, runs in both and is compared. */
+static int action_name_of(int name);
+enum { TWIN_RUN, TWIN_GEN, TWIN_AFTER };
+typedef struct {
+    const void *node;
+    int kind;
+    union { FastFn run; GenFn gen; int (*after)(GNode *, Value **); } orig, code;
+} JitTwin;
+static JitTwin *jit_twins;
+static size_t jit_twin_cap, njit_twins;
+static int jit_pass = -1;
+static long jit_checked;   /* the runs of actions and checks compared */
+
+static JitTwin *jit_twin_at(const void *node, int kind) {
+    size_t i = (size_t)fmix((uint64_t)(uintptr_t)node + (uint64_t)kind) & (jit_twin_cap - 1);
+    while (jit_twins[i].node && (jit_twins[i].node != node || jit_twins[i].kind != kind)) i = (i + 1) & (jit_twin_cap - 1);
+    return &jit_twins[i];
+}
+
+static JitTwin *jit_twin_add(const void *node, int kind) {
+    if (2 * (njit_twins + 1) > jit_twin_cap) {   /* half full at most */
+        JitTwin *old = jit_twins;
+        size_t n = jit_twin_cap;
+        jit_twin_cap = n ? 2 * n : 1024;
+        jit_twins = xcalloc(jit_twin_cap, sizeof *jit_twins);
+        for (size_t i = 0; i < n; i++)
+            if (old[i].node) *jit_twin_at(old[i].node, old[i].kind) = old[i];
+        xfree(old);
+    }
+    JitTwin *t = jit_twin_at(node, kind);
+    if (!t->node) t->node = node, t->kind = kind, njit_twins++;
+    return t;
+}
+
+/* The action being expanded, by name. */
+static const char *jit_action(void) { return cur_action >= 0 && cur_action < nactions ? S(action_name_of(actions[cur_action].name)) : "(none)"; }
+
+/* The generated code and the interpreter differ, in the state st, for what
+   at names in the action: the check ends, as an error. */
+static _Noreturn void jit_differ(const char *action, Value **st, const char *at, const char *interpreter, const char *generated) {
+    fflush(stdout);
+    fprintf(stderr, "manyan: -jit-check: the generated code and the interpreter differ\naction: %s\nat: %s\ninterpreter: %s\ngenerated code: %s\nstate:\n", action, at, interpreter, generated);
+    fprint_state(stderr, st);
+    stop(MANYAN_ERROR);
+}
+
+/* Whether two values a check computed are one (=): two of a kind that
+   fast_eq cannot say are taken for one. */
+static int jit_same(Value *a, Value *b) {
+    if (a == b) return 1;
+    if (!a || !b) return 0;
+    if (a->kind != b->kind && a->kind <= V_MODEL && b->kind <= V_MODEL) return 0;
+    EvalState es = eval_save();
+    sigjmp_buf here, *was = handler;
+    int silent = silent_errors, same = 1;
+    handler = &here, silent_errors = 1;
+    if (sigsetjmp(here, 0)) eval_restore(es), error_reset();
+    else same = fast_eq(a, b);
+    handler = was, silent_errors = silent;
+    return same;
+}
+
+static Value *jit_twin_run(Fast *f, Value **s) {
+    JitTwin *t = jit_twin_at(f, TWIN_RUN);
+    if (jit_pass >= 0) return (jit_pass ? t->code.run : t->orig.run)(f, s);
+    jit_pass = 0;
+    Value *a = t->orig.run(f, s);
+    fast_stamp++;   /* what the engine kept, the code computes */
+    jit_pass = 1;
+    Value *b = t->code.run(f, s);
+    jit_pass = -1;
+    jit_checked++;
+    if (!jit_same(a, b)) {
+        Check *c = error_check;
+        char at[256];
+        snprintf(at, sizeof at, "%s", c ? S(c->name) : "a guard or a check of the action");
+        jit_differ(jit_action(), cur_state, at, a ? pretty(a) : "(no value)", b ? pretty(b) : "(no value)");
+    }
+    return b;
+}
+static int jit_twin_gen(GNode *g, Value **s, GCont *k) {
+    JitTwin *t = jit_twin_at(g, TWIN_GEN);
+    return (jit_pass ? t->code.gen : t->orig.gen)(g, s, k);
+}
+static int jit_twin_after(GNode *g, Value **s) {
+    JitTwin *t = jit_twin_at(g, TWIN_AFTER);
+    return (jit_pass ? t->code.after : t->orig.after)(g, s);
+}
+
+/* The code in place of a node's function, beside it with -jit-check. */
+static void jit_set_run(Fast *f, FastFn code) {
+    if (!jit_check) { f->run = code; return; }
+    JitTwin *t = jit_twin_add(f, TWIN_RUN);
+    t->orig.run = f->run, t->code.run = code, f->run = jit_twin_run;
+}
+static void jit_set_gen(GNode *g, GenFn code) {
+    if (!jit_check) { g->gen = code; return; }
+    JitTwin *t = jit_twin_add(g, TWIN_GEN);
+    t->orig.gen = g->gen, t->code.gen = code, g->gen = jit_twin_gen;
+}
+static void jit_set_after(FastAct *fa, int (*code)(GNode *, Value **)) {
+    if (!jit_check) { fa->after = code; return; }
+    JitTwin *t = jit_twin_add(fa->root, TWIN_AFTER);
+    t->orig.after = fa->after, t->code.after = code, fa->after = jit_twin_after;
+}
+
+/* fast_expand, the engine's functions and then the code's, the actions'
+   successors found by each compared: their number, and each in order, its
+   variables and fingerprint. */
+static int jit_check_expand(int from) {
+    if (!jit_loads) return fast_expand_once(from);
+    jit_pass = 0;
+    int ra = fast_expand_once(from), n = fg_nout;
+    Value ***out = xmalloc(sizeof *out * ((size_t)n + 1));
+    uint64_t *fps = xmalloc(sizeof *fps * ((size_t)n + 1));
+    int *first = xmalloc(sizeof *first * (size_t)nactions), *last = xmalloc(sizeof *last * (size_t)nactions);
+    memcpy(out, fg_out, sizeof *out * (size_t)n), memcpy(fps, fg_fps, sizeof *fps * (size_t)n);
+    memcpy(first, fg_first, sizeof *first * (size_t)nactions), memcpy(last, fg_last, sizeof *last * (size_t)nactions);
+    fast_stamp++;
+    jit_pass = 1;
+    int rb = fast_expand_once(from);
+    jit_pass = -1;
+    jit_checked += (ra > rb ? ra : rb) - from;
+    char at[160], a[32], b[32];
+    Buf x = {0}, y = {0};
+    for (int k = from; k < ra && k < rb; k++) {   /* a batch ends where an action fails or is left to the interpreter */
+        cur_action = k;
+        int fa = first[k] >= 0, fb = fg_first[k] >= 0, na = fa ? last[k] - first[k] : 0, nb = fb ? fg_last[k] - fg_first[k] : 0;
+        if (!fa || !fb) continue;   /* left to the interpreter, as it may be, it finds what it finds */
+        if (na != nb) {
+            snprintf(a, sizeof a, "%d successor%s", na, na == 1 ? "" : "s"), snprintf(b, sizeof b, "%d successor%s", nb, nb == 1 ? "" : "s");
+            jit_differ(jit_action(), cur_state, na && nb ? "its number of successors" : "its guard (one holds, the other does not)", a, b);
+        }
+        for (int j = 0; j < na; j++) {
+            Value **p = out[first[k] + j], **q = fg_out[fg_first[k] + j];
+            for (int v = 0; v < nvars; v++) {
+                x.n = y.n = 0;
+                encode(&x, p[v]), encode(&y, q[v]);
+                if (x.n == y.n && !memcmp(x.s, y.s, x.n)) continue;
+                snprintf(at, sizeof at, "successor %d of %d, variable %s", j + 1, na, S(vars[v]->name));
+                jit_differ(jit_action(), cur_state, at, pretty(p[v]), pretty(q[v]));
+            }
+            if (fps[first[k] + j] != fg_fps[fg_first[k] + j]) {
+                snprintf(at, sizeof at, "successor %d of %d, its fingerprint", j + 1, na);
+                snprintf(a, sizeof a, "%016llx", (unsigned long long)fps[first[k] + j]), snprintf(b, sizeof b, "%016llx", (unsigned long long)fg_fps[fg_first[k] + j]);
+                jit_differ(jit_action(), cur_state, at, a, b);
+            }
+        }
+    }
+    xfree(x.s), xfree(y.s), xfree(out), xfree(fps), xfree(first), xfree(last);
+    return rb;
 }
 
 #if FORKS
@@ -27407,7 +27569,7 @@ static int jit_load(int wait) {
         if (u[i].f) {
             snprintf(name, sizeof name, "j%d", u[i].shape);
             FastFn fn = (FastFn)manyan_comp_symbol(h, name);
-            if (fn) u[i].f->jt = (void **)u[i].loc, u[i].f->run = fn, u[i].loc = NULL;
+            if (fn) u[i].f->jt = (void **)u[i].loc, jit_set_run(u[i].f, fn), u[i].loc = NULL;
             continue;
         }
         GNode *g = u[i].g;
@@ -27422,13 +27584,13 @@ static int jit_load(int wait) {
             if (!q || q->g != g) continue;
             snprintf(name, sizeof name, "r%d_%d", u[i].shape, q->i);
             GenFn rf = (GenFn)manyan_comp_symbol(h, name);
-            if (rf) (*r)->jt = g->jt, (*r)->jg = g->jg, (*r)->gen = rf;
+            if (rf) (*r)->jt = g->jt, (*r)->jg = g->jg, jit_set_gen(*r, rf);
         }
         for (int a = 0; a < nactions; a++) {   /* fast_expand's, where the guard holds */
             FastAct *fa = actions[a].fast;
-            if (fa && fa->root == g && fa->after) fa->after = after;
+            if (fa && fa->root == g && fa->after) jit_set_after(fa, after);
         }
-        g->gen = fn;
+        jit_set_gen(g, fn);
         u[i].loc = NULL, u[i].gloc = NULL;
     }
     jit_units_free(u, n);
@@ -31228,24 +31390,55 @@ static int ly_cmp_j, ly_cmp_bad;
 static int (*ly_real_emit)(void);
 static Buf ly_cmp_a, ly_cmp_b;
 
+/* With -jit-check, a difference ends the check, naming what differs. */
+static void ly_differ(const char *at, const char *interpreter, const char *generated) {
+    if (jit_check) jit_differ(jit_action(), cur_state, at, interpreter, generated);
+}
+
+/* With -jit-check, successor j's constraints and invariants: each as its
+   words say, by the generated code, and as its values say, by the engine. */
+static void ly_compare_checks(int j) {
+    if (!ly_invariants_lower()) return;
+    for (int i = 0; i < nconstraints + ninvariants; i++) {
+        int words = ly_checks(j, i, i + 1, 0);
+        if (words < 0) continue;   /* the code cannot say */
+        Check *c = i < nconstraints ? &constraints[i] : &invariants[i - nconstraints];
+        int values = check_list(c, 1, succ) < 0;
+        if (values == words) continue;
+        char at[160];
+        snprintf(at, sizeof at, "%s %s, successor %d of %d", i < nconstraints ? "constraint" : "invariant", S(c->name), j + 1, ly_nout);
+        ly_differ(at, values ? "holds" : "is false", words ? "holds" : "is false");
+    }
+}
+
 static int ly_compare_emit(void) {
-    if (ly_cmp_j >= ly_nout) ly_cmp_bad = 1;
-    else {
+    char at[96], a[32], b[32];
+    if (ly_cmp_j >= ly_nout) {
+        ly_cmp_bad = 1;
+        snprintf(a, sizeof a, "%d or more successors", ly_cmp_j + 1), snprintf(b, sizeof b, "%d successors", ly_nout);
+        ly_differ("its number of successors, or its guard", a, b);
+    } else {
         const uint64_t *w = ly_out + (size_t)ly_cmp_j * (size_t)ly_words;
         for (int i = 0; i < nvars && !ly_cmp_bad; i++) {
-            int64_t at = 0;
+            int64_t at_bit = 0;
             ly_cmp_a.n = ly_cmp_b.n = 0;
-            ly_emit(layouts[i], w + ly_woff[i], &at, &ly_cmp_a);
+            ly_emit(layouts[i], w + ly_woff[i], &at_bit, &ly_cmp_a);
             if (succ[i]) encode(&ly_cmp_b, succ[i]);
             if (!succ[i] || ly_cmp_a.n != ly_cmp_b.n || memcmp(ly_cmp_a.s, ly_cmp_b.s, ly_cmp_a.n)) {
                 ly_cmp_bad = 1;
                 if (ly_mismatched < 5) fprintf(stderr, "layout compare: action %d, successor %d, %s differs\n", cur_action, ly_cmp_j, S(vars[i]->name));
+                snprintf(at, sizeof at, "successor %d of %d, variable %s", ly_cmp_j + 1, ly_nout, S(vars[i]->name));
+                if (jit_check) ly_differ(at, succ[i] ? pretty(succ[i]) : "(none)", pretty(ly_kept_value(&ly_search_keep, i, (const char *)(w + ly_woff[i]), (size_t)(layouts[i]->bits + 7) / 8)));
             }
         }
         if (!ly_cmp_bad && ly_fp(ly_cmp_j) != fingerprint(succ, cur_level + 1)) {
             ly_cmp_bad = 1;
             if (ly_mismatched < 5) fprintf(stderr, "layout compare: action %d, successor %d, fingerprint differs\n", cur_action, ly_cmp_j);
+            snprintf(at, sizeof at, "successor %d of %d, its fingerprint", ly_cmp_j + 1, ly_nout);
+            snprintf(a, sizeof a, "%016llx", (unsigned long long)fingerprint(succ, cur_level + 1)), snprintf(b, sizeof b, "%016llx", (unsigned long long)ly_fp(ly_cmp_j));
+            ly_differ(at, a, b);
         }
+        if (jit_check && !ly_cmp_bad) ly_compare_checks(ly_cmp_j);
     }
     ly_cmp_j++;
     return ly_real_emit();
@@ -31494,12 +31687,23 @@ static int init_compare_emit(void) {
             if (!succ[i] || init_cmp_a.n != init_cmp_b.n || memcmp(init_cmp_a.s, init_cmp_b.s, init_cmp_a.n)) {
                 init_cmp_bad = 1;
                 fprintf(stderr, "layout compare: initial state %zu, %s differs\n", init_cmp_j, S(vars[i]->name));
+                if (jit_check) {
+                    char at[96];
+                    snprintf(at, sizeof at, "initial state %zu of %zu, variable %s", init_cmp_j + 1, init_cmp_n, S(vars[i]->name));
+                    jit_differ("Init", succ, at, succ[i] ? pretty(succ[i]) : "(none)", pretty(ly_kept_value(&ly_search_keep, i, (const char *)(t->w + t->nw * id[i]), (size_t)(layouts[i]->bits + 7) / 8)));
+                }
             }
             h = fmix(h + t->h[id[i]]);
         }
         if (!init_cmp_bad && cut_fp(h) != fingerprint(succ, cur_level + 1)) {
             init_cmp_bad = 1;
             fprintf(stderr, "layout compare: initial state %zu, fingerprint differs\n", init_cmp_j);
+            if (jit_check) {
+                char at[96], a[32], b[32];
+                snprintf(at, sizeof at, "initial state %zu of %zu, its fingerprint", init_cmp_j + 1, init_cmp_n);
+                snprintf(a, sizeof a, "%016llx", (unsigned long long)fingerprint(succ, cur_level + 1)), snprintf(b, sizeof b, "%016llx", (unsigned long long)cut_fp(h));
+                jit_differ("Init", succ, at, a, b);
+            }
         }
     }
     init_cmp_j++;
@@ -31512,6 +31716,11 @@ static void init_compare_done(void) {
     if (init_cmp_j != init_cmp_n && !violation) {
         fprintf(stderr, "layout compare: %zu initial states counted, %zu generated\n", init_cmp_n, init_cmp_j);
         init_cmp_bad = 1;
+        if (jit_check) {
+            char a[32], b[32];
+            snprintf(a, sizeof a, "%zu states", init_cmp_j), snprintf(b, sizeof b, "%zu states", init_cmp_n);
+            jit_differ("Init", succ, "its number of initial states", a, b);
+        }
     }
     ly_compared++, ly_mismatched += init_cmp_bad;
     xfree(init_cmp_tabs), xfree(init_cmp_ids);
@@ -31706,6 +31915,9 @@ static int ly_expand(StateId idx, int a) {
         if (ly_cmp_j != ly_nout && !violation) {
             if (ly_mismatched < 5) fprintf(stderr, "layout compare: action %d, %d successors lowered, %d generated\n", a, ly_nout, ly_cmp_j);
             ly_cmp_bad = 1;
+            char x[32], y[32];
+            snprintf(x, sizeof x, "%d successors", ly_cmp_j), snprintf(y, sizeof y, "%d successors", ly_nout);
+            ly_differ(ly_cmp_j && ly_nout ? "its number of successors" : "its guard (one holds, the other does not)", x, y);
         }
         ly_compared++, ly_mismatched += ly_cmp_bad;
         return 1;
@@ -34517,6 +34729,7 @@ static void expanding_values(void) {
 
 static int expand_one(StateId idx) {
     limit_poll();
+    jit_pass = -1;   /* an error left by one */
     if (jit_on) jit_expanding(idx);
     expansion_printed = 0;
     expanding = idx;
@@ -58508,7 +58721,7 @@ static void reset_check(void) {
     if (dump_file) fclose(dump_file);
 #define Z(x) memset(&(x), 0, sizeof(x))
     Z(op_memo); Z(nop_memo);
-    Z(jit_nodes); Z(njit_nodes); Z(capjit_nodes); Z(jit_builds); Z(jit_last); Z(jit_looked); Z(jit_loads); Z(forked_jit); Z(perm_arena); Z(scratch_arena); Z(scratch_resets); Z(regions); Z(nregions); Z(strs); Z(nstrs);
+    Z(jit_nodes); Z(njit_nodes); Z(capjit_nodes); Z(jit_builds); Z(jit_last); Z(jit_looked); Z(jit_loads); Z(forked_jit); xfree(jit_twins); Z(jit_twins); Z(jit_twin_cap); Z(njit_twins); Z(jit_checked); jit_pass = -1; Z(perm_arena); Z(scratch_arena); Z(scratch_resets); Z(regions); Z(nregions); Z(strs); Z(nstrs);
     Z(capstrs); Z(str_table); Z(str_table_size); Z(shared_nstrs); Z(str_chars); Z(str_chars_used); Z(str_chars_size); Z(str_atoms); Z(typed_models); Z(in_worker); Z(exit_requested); Z(handler);
     Z(error_message); Z(error_expr); Z(error_status); Z(error_module); Z(error_java); Z(stackless); Z(silent_errors);
     Z(parse_probe); Z(java_frames); Z(java_fp); Z(java_applying); Z(java_depth); Z(level_nesting); Z(let_levels); Z(nlet_levels); Z(caplet_levels); Z(fp_trace); Z(fp_depth); Z(fp_stack); Z(fp_frames); Z(nframes); Z(tracking); Z(view_eval); Z(replay_too_many);
@@ -59075,9 +59288,9 @@ static int check_model(const ManyanOptions *o) {
     const char *ly = getenv("MANYAN_LAYOUT"), *ly_set = ly;
     ly_asked = ly_set != NULL;
     if (!ly && jit_on && !dist_port && !partitions && !ntemporal_props && !naction_props && !view_expr && coverage < 0 && !o->dump)
-        ly = "lower";   /* -jit: as MANYAN_LAYOUT=lower, where it may be; not with properties, temporal or of steps, whose check unpacks each state again, nor where expansion lowers nothing (a view, -coverage), nor with -dump, which writes each successor as it was made (SUBSET S as written) */
+        ly = jit_check ? ly_set = "compare" : "lower";   /* -jit: as MANYAN_LAYOUT=lower, where it may be (-jit-check: compare, as if asked for, so from the first state); not with properties, temporal or of steps, whose check unpacks each state again, nor where expansion lowers nothing (a view, -coverage), nor with -dump, which writes each successor as it was made (SUBSET S as written) */
     const char *cw = getenv("MANYAN_COMP_WAIT");
-    ly_comp_wait = cw && *cw && strcmp(cw, "0");
+    ly_comp_wait = jit_check || (cw && *cw && strcmp(cw, "0"));
     if (ly && !strcmp(ly, "print")) { layout_report(); return MANYAN_OK; }
     if (ly && !strcmp(ly, "check")) layout_infer(1), layout_checking = 1;
     if (ly && (!strcmp(ly, "store") || !strcmp(ly, "lower") || !strcmp(ly, "compare")) && nworkers == 1 && !o->simulate && !fp_more) {
@@ -59086,6 +59299,7 @@ static int check_model(const ManyanOptions *o) {
         for (int i = 0; i < nvars; i++) all &= layouts[i] != NULL && !(nsymmetry && ly_mixes(layouts[i]));
         layout_lowering = strcmp(ly, "store") && all;
         layout_comparing = layout_lowering && !strcmp(ly, "compare");
+        if (jit_check && !layout_lowering) layout_store = 0;   /* nothing lowers: the engine's search, its JIT code compared */
         /* -jit: values packed only for the code, as the check has run 0.2 s, each variable's layout given or inferred by then, so that a short check is the engine's; not inferred where a checkpoint is written or read, which would hold states packed by layouts a recovery does not know */
         int late = !checkpoint_minutes && !recover_from;
         if (!ly_set && (!layout_lowering || late)) layout_store = layout_lowering = 0, ly_inferring = late;
@@ -59107,6 +59321,7 @@ static int check_model(const ManyanOptions *o) {
         fprintf(stderr, "manyan: warning: with %s, the coordinator checks the model alone\n", o->symbolic ? "-symbolic" : "-simulate"), dist_port = NULL;
     status = o->symbolic ? symbolic() : o->simulate ? simulate(o) : search();
     if (layout_checking) layout_check_report();
+    if (jit_check && getenv("MANYAN_LAYOUT_STATS")) fprintf(stderr, "manyan: -jit-check: no difference: %ld lowered actions and %ld runs of the JIT's code compared\n", ly_compared, jit_checked);
     if (layout_lowering && getenv("MANYAN_LAYOUT_STATS")) layout_lower_report();
     handler = NULL;
     if (dump_file) dump_close();
@@ -59632,6 +59847,10 @@ void manyan_set_ir_roundtrip(void) { ir_roundtrip = 1; }
 void manyan_set_jit(long after) {
     jit_on = 1;
     if (after >= 0) jit_after = after;
+}
+void manyan_set_jit_check(void) {
+    manyan_set_jit(0);   /* each build loaded at once, as MANYAN_JIT_AFTER=0 */
+    jit_check = 1;
 }
 void manyan_set_comp(void) { manyan_set_jit(-1); }
 void manyan_set_coordinator(const char *port, int argc, char **argv) { dist_port = port, dist_argc = argc, dist_argv = argv; }
