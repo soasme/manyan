@@ -1139,7 +1139,12 @@ expansion and fixed so (`states_none`). Open: of
 fixes `R(0)`, yet TLC and `manyan-sem model` find `3 \in R(0)`, and the guide
 leaves its precise definition unpublished. A fixed point exists there (the
 least one: `Mono.exists`), so `R` means one in every model, and `manyan-sem`
-keeps TLC's answer (`tests/ref/RecursiveUnfixed`). Of a recursive operator
+keeps TLC's answer (`tests/ref/RecursiveUnfixed`). The fixed point is not unique
+(`Nat` and `{x \in Nat : x >= n}` both solve it), and an answer is proved of every one
+where a finite expansion of the claim finds it: `7 \in R(0)` holds in each, so
+`ASSUME 7 \notin R(0)` is FALSE in every model, as `manyan-sem model` answers
+(`model_assume_fails_unfold`, a lower bound `Pos.mono` gives, not the least fixed point;
+`tests/ref/RecursiveUnfixedKeptBad`, `KeptNeg`). Of a recursive operator
 that uses itself, or one that comes back to it, in a set or function formed
 from the elements of `Nat` or another set it may keep unevaluated, and is not
 such a set `{y \in S : p}` that only grows by itself (`unf?`), no fixed point

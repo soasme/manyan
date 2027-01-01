@@ -127,6 +127,95 @@ theorem model_assume_holds_unfold {m : Module} {cfg : Config} (h3 : cfg.rows = [
   rw [mf_append_none this]
   exact M.preludeScope_none (posOps_not_prelude o ho)
 
+section Fails
+universe u
+variable {U : Type u} {M : Model U}
+
+/-- The claim `a'` that `a` denies: `a` is `~ a'`, or `t \notin r` of `a'` `t \in r`. -/
+def dual? : Expr → Option Expr
+  | .op "~" [a] => some a
+  | .op "\\notin" [t, r] => some (.op "\\in" [t, r])
+  | _ => none
+
+/-- Whether `q` is a definition `x(ps) == {y \in S : p}` that the claim `a` denies uses, as `unfCand?`
+asks of a claim it makes. -/
+def unfCandF? (a : Expr) (q : _root_.String × List _root_.String × Expr) : Bool :=
+  match dual? a with
+  | some a' => unfCand? a' q
+  | none => false
+
+/-- Where an assumption denies a claim that holds in every fixed point of `x`, a recursive set that
+only grows, the assumption fails there: the claim is `a'` of `x` used only positively, and holds in
+every fixed point where its expansion holds (`mono_assume`, the lower bound `Pos.mono` gives; no
+fixed point need be the least). -/
+theorem mono_assume_fails (h : M.Axioms) {κ : Scope U} {defs : List (_root_.String × List _root_.String × Expr)}
+    (hl : ∀ pre q post, defs = pre ++ q :: post → (∀ y ∈ post.map (·.1), ¬ Mentions y q.2.2) ∧
+      (q.2.1 = [] → ¬ Mentions q.1 q.2.2))
+    (hn : (defs.map (·.1)).Nodup) (hnames : ∀ q ∈ defs, q.1 ∉ posOps) (hκ : Clean κ)
+    {x Q z y : _root_.String} {ps S p} (hq : (x, ps, Expr.bind .filter y S p) ∈ defs) (u : Unf x Q z y ps S p)
+    (hps : ps ≠ []) {a a' : Expr} (hd : dual? a = some a') (pa : Pos x [Q, z] a') (haQ : ¬ Mentions Q a')
+    (haz : ¬ Mentions z a') (n : _root_.Nat) (m : Moment U)
+    (hu : M.holds (M.den (M.scopeRec κ defs) (unfoldA x Q z y ps S p a' n) m)) :
+    ¬ M.holds (M.den (M.scopeRec κ defs) a m) := by
+  have H := mono_assume h hl hn hnames hκ hq u hps pa haQ haz n m hu
+  obtain ⟨-, -, hc, -⟩ := scopeRec_fix h hl hn hnames hκ hq u.mono hps
+  unfold dual? at hd
+  split at hd
+  · cases hd
+    rw [mf_den_conn1 (hc "~" (by simp [posOps])) _ (by decide)]
+    exact fun hh => holds_not.1 hh H
+  · cases hd
+    rw [mf_den_conn (hc "\\notin" (by simp [posOps])) _ _ (by decide)]
+    rw [mf_den_conn (hc "\\in" (by simp [posOps])) _ _ (by decide)] at H
+    exact fun hh => (holds_not (A := M.mem _ _)).1 hh H
+  · cases hd
+
+end Fails
+
+universe u in
+/-- Where `ref model` finds the expansion of the claim an assumption denies TRUE, `x` a recursive set
+`x(ps) == {y \in S : p}` that only grows (`Unf`) and the claim using it only positively, of such a module and
+configuration, the assumption fails in every model of TLAPS's axioms where the constants are as `ref`
+has them: the claim holds of every fixed point of `x`, though the fixed point is not unique
+(`R(n) == {x \in Nat : x = n \/ x \in R(n + 1)}` is solved by `Nat` and by `{x \in Nat : x >= n}`), by the lower
+bound its expansion gives (`mono_assume_fails`). -/
+theorem model_assume_fails_unfold {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+    (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
+    {w : World} (hw : mkWorld m cfg = .ok w) {order S Rs : List _root_.String}
+    (hord : (substDefs cfg.allSubsts m.defs ++ m.defs).all
+      (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.allConsts.map (·.1))) = true)
+    (hok : modOk? θ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)
+      (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars S Rs = true)
+    (hlat : laterOk? (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) = true)
+    {x y : _root_.String} {ps : List _root_.String} {S' p a a' : Expr} (hd : dual? a = some a')
+    (hmem : (x, ps, Expr.bind .filter y S' p) ∈ reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)
+    (hc : unfCand? a' (x, ps, Expr.bind .filter y S' p) = true) {k : _root_.Nat}
+    (ha : core? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs
+      (unfoldA x (x ++ "!1") (x ++ "!2") y ps S' p a' k) = true)
+    {n : _root_.Nat}
+    (ev : ((tie Oracle.exec w n).ev .empty [] (unfoldA x (x ++ "!1") (x ++ "!2") y ps S' p a' k) >>= asBool) = .ok true) :
+    ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
+      ¬ M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length))
+        (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a (M.moment ι [] [])) := by
+  intro V M hM ι hι
+  simp only [unfCand?, Bool.and_eq_true, Bool.not_eq_true'] at hc
+  obtain ⟨⟨⟨⟨⟨hps, -⟩, hu⟩, hpa⟩, hQa⟩, hza⟩ := hc
+  have H := model_assume_holds h3 hsub hw hord hok ha ev V M hM ι hι
+  have hd' := H.2 rfl
+  have mo := modOk?_sound hok
+  have hl := laterOk?_sound hlat
+  refine mono_assume_fails hM hl mo.hn (fun q hq ho => (mo.hr q hq).1 (posOps_reserved _ ho)) ?_ hmem (unf?_sound hu)
+    (by simpa using hps) hd (pos?_sound hpa) (not_mentions_of (by simp [hQa])) (not_mentions_of (by simp [hza])) k _ hd'
+  intro o ho
+  have : (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)).lookup o = none :=
+    mf_lookup_none fun hm => by
+      simp only [constScope, List.map_map] at hm
+      obtain ⟨p', hp', e⟩ := List.mem_map.1 hm
+      have e' : p'.1 = o := e
+      exact (mo.hΓ p' hp').1 (e' ▸ posOps_reserved o ho)
+  rw [mf_append_none this]
+  exact M.preludeScope_none (posOps_not_prelude o ho)
+
 /-- Whether `r` is `.ok true`. -/
 def okTrue? {ε : Type _} : Except ε Bool → Bool
   | .ok true => true

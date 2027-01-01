@@ -489,6 +489,9 @@ namespace Manyanlib.Ref
 -- as `t \notin R(a)` holds in every model where `ref` finds its expansion TRUE (`Neg.fold`, `mono_assume_neg`,
 -- `model_assume_holds_unfoldN`; `Manyanlib/Ref/Spec/MonoNeg.lean`).
 #assert_axioms Spec.Model.Pos.fold Spec.Model.Neg.fold Spec.Model.mono_assume_neg Spec.Model.model_assume_holds_unfoldN
+-- An assumption that denies a claim of a recursive set that only grows is FALSE where the claim's expansion is TRUE
+-- (`model_assume_fails_unfold`; `Manyanlib/Ref/Spec/MonoAssume.lean`).
+#assert_axioms Spec.Model.mono_assume_fails Spec.Model.model_assume_fails_unfold
 
 
 -- A module that extends one with an instance of a module of its own, as written: read with that module in its place.
