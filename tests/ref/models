@@ -321,6 +321,8 @@ FcnLazyEqBad
 FcnLazyEqOpen
 FcnLazyRcd
 FcnLazyRcdBad
+FcnLazyLet
+FcnLazyLetBad
 InstAssumeUndef
 InstAssumeUndefEmpty
 InstAssumeDef

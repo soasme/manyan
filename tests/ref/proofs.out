@@ -1236,6 +1236,13 @@ assumption 5 proved
 assumption 6 proved
 FcnLazyRcdBad
 assumption 1 proved
+FcnLazyLet
+assumption 1 proved
+assumption 2 proved
+assumption 3 proved
+assumption 4 proved
+FcnLazyLetBad
+assumption 1 proved
 InstAssumeUndef
 undefined: K!Nope, which InstAssumeUndefK does not define
 InstAssumeUndefEmpty

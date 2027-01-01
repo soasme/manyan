@@ -163,7 +163,9 @@ is (`\E x \in {e} : P`, `TRUE`, `e`, `\E x \in S : P`; `Expr.onePoint`, with `e`
 `CHOOSE x : x \in S /\ P`, which has several values, and any other quantifier over all
 values stay `unknown`, but a `\E` or `\A` over all values of another form is a Boolean whatever
 it is, so a `\/` or `/\` that another side decides is proved (`Core.unread`: `\E y : y = y + 1 /\ P`
-never has a value). A module's definitions and assumptions are read so (`Module.rewriteForms`,
+never has a value). A `LET F(p, ...) == b IN F(a, ...)` that applies its own operator to arguments
+of which one is a function over all of `Nat`, `Int` or `STRING` is read as `LET p == a IN ... b`
+(`Expr.letCall`), which the walk of functions kept unevaluated reads. A module's definitions and assumptions are read so (`Module.rewriteForms`,
 in `checked`), and a line of such a module is `proved as written`: the
 definitions as written mean what they do read so (`scopeOf_forms`), where no definition or
 parameter is named as an operator the forms are read by. An assumption written so is `proved`,

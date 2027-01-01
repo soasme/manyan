@@ -264,3 +264,6 @@ CHOOSE x : x \in {1, 2} /\ x > 1
 \E x : x \in {1, 2} /\ x > 0 /\ x < 2
 CHOOSE x : x \in {1, 2}
 \E x : x \in {1, 2}
+LET Same(f) == f = f IN Same([i \in Nat |-> i])
+LET At(f, k) == f[k] IN At([i \in Nat |-> i], 5)
+LET Differ(f, g) == f[3] # g[4] IN Differ([i \in Nat |-> i], [j \in Int |-> j + 1])
