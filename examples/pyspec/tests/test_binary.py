@@ -85,7 +85,7 @@ def test_links_the_wheels_library(tmp_path, monkeypatch):
     root, wheel = Path(__file__).resolve().parents[3], tmp_path / "manyan"
     wheel.mkdir()
     compiler = os.environ.get("CC", "cc")
-    objects = [compiled(root / "manyan-cli.c", compiler, [*FLAGS, "-Dmain=manyan_main"]), compiled(root / "manyan.c", compiler, FLAGS), compiled(root / "manyan-std.c", compiler, FLAGS)]
+    objects = [compiled(root / "manyan-cli.c", compiler, [*FLAGS, "-Dmain=manyan_main"]), compiled(root / "manyan.c", compiler, FLAGS), compiled(root / "manyan-std.c", compiler, FLAGS), compiled(root / "manyan-comp.c", compiler, FLAGS)]
     subprocess.run(["ar", "rcs", wheel / "libmanyan.a", *objects], check=True)
     for name in HEADERS:
         shutil.copy(root / name, wheel)

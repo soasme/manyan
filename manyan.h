@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MANYAN_VERSION "0.39.3"
+#define MANYAN_VERSION "0.40.0"
 
 /* Exit statuses, as TLC reports them (docs/standards/tla2.md, 11.3). */
 enum {
@@ -370,7 +370,8 @@ void manyan_set_partitions(int n);                    /* -partitions, until set 
 void manyan_set_memory_default(int on);              /* on Linux, a check without -memory takes one (#1518) */
 void manyan_set_validate_report(const char *path);   /* -validateReport's file, or NULL; not copied */
 void manyan_set_ir_roundtrip(void);                  /* -ir-roundtrip, a test */
-void manyan_set_jit(long after);                     /* -jit; after >= 0 builds after that many expansions */
+void manyan_set_jit(long after);                     /* -jit (docs/jit.md); after >= 0 builds after that many expansions */
+void manyan_set_comp(void);                          /* deprecated: manyan_set_jit(-1), -comp being -jit */
 /* -coordinator PORT with its command line, which workers of other machines
    are sent; not copied. manyan_join runs one of those, as -join, options
    reading that command line into ManyanOptions, -1 when it has. */

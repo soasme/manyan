@@ -46,9 +46,12 @@ bitset's words for a subset) has no layout.
 
 A check runs on layouts only when every variable has one, every action of
 Next and every invariant lowers to code on them, and the check needs
-nothing the packed search does not do (temporal properties, symmetry,
-VIEW, constraints, simulation and `-workers` stay with the engine at
-first). Otherwise the check runs as now. There is no mixed mode: half
+nothing the packed search does not do (temporal properties, VIEW,
+constraints, simulation, `-dump`, which writes each successor as it was
+made, and `-workers` stay with the engine at first).
+Otherwise the check runs as now. Under `SYMMETRY` a state's fingerprint is
+the least of its permutations', each hashed from the words by tables of
+the permuted values (`specs/comp-symmetry`), as the engine's of the values. There is no mixed mode: half
 packed, half boxed would pay to convert at every boundary.
 
 The search is the engine's breadth-first search with the state a
@@ -70,9 +73,11 @@ else, in any action or invariant, and the check is not packed.
 - **Exact representation.** Packing is a bijection on a type's universe:
   each value of the universe has one rank, each rank unpacks to its value.
   A value that falls outside its type's universe (a state that breaks
-  TypeOK, an integer past its range) has no rank: the packed search stops,
-  and the check starts again on the engine, which reports it as TLC does.
-  Nothing is truncated or wrapped.
+  TypeOK, an integer past its range) has no rank: it is stored as the
+  engine encodes it, and a state holding one is expanded by the engine,
+  which reports what it reports as TLC does; a lowered action that would
+  write one gives that successor to the engine. Nothing is truncated or
+  wrapped, and the fingerprint is the values', packed or not.
 - **Same order.** Ranks follow value order, and the lowered code walks
   sets and domains as the engine does, so successors come in the same
   order.
@@ -93,10 +98,10 @@ without one mostly have no conjunct `x \in S` in an invariant the
 configuration names (160: no TypeOK, PlusCal's `pc`, TypeOK written with
 `\A`); then an infinite set (20) and a set that is not a constant (16).
 
-Since a value outside its layout already stops the packed search, a
-layout need not be proved: one read off the values of the first states
-the engine expands is as safe, a wrong guess costing a restart and never
-a wrong answer. That reaches the variables TypeOK leaves out, as long as
+Since a value outside its layout is the engine's, a layout need not be
+proved: one read off the values of the first states the engine expands
+is as safe, a wrong guess costing the states it sends to the engine and
+never a wrong answer. That reaches the variables TypeOK leaves out, as long as
 their values keep a fixed shape (not a sequence that grows).
 
 ## Representations
@@ -208,6 +213,27 @@ gave it back.
 - **Filters.** `\E m \in S : P(m) /\ ...` over a subset, P reading only m,
   remembers for each element of S's universe whether P holds, and skips
   those where it does not: the engine finds P false there and goes on.
+  `{m \in S : P(m)}` over a subset is a subset of the same universe, in
+  words of its own, which a quantifier, `\in` or a read take as they take
+  a variable's.
+- **Images, CHOOSE, emptiness.** `{f(m) : m \in S}` over a subset, f an
+  atom of m alone, is a subset of f's values over S's universe, computed
+  once as it lowers: a table from each element's rank to its value's,
+  -1 where f fails (an element without the field: the engine's, to
+  report, if S holds it). `CHOOSE m \in S : P` takes the first of S in
+  its order that P holds of (none: the engine's error), and `S = {}` of
+  a subset reads its bits.
+- **\A over a body that assigns nothing.** It continues as many times as
+  its body's `\E`s hold, each time with the same successors, which the
+  states generated count as TLC's do: the lowering counts the ways, in
+  the generator's order, and continues that many times, the code the
+  rest of the action (the counting is the checker's, through `count`).
+- **The engine's parts.** What does not lower is the engine's, with what
+  it reads lowered as its inputs: a bound name, a variable read whole, a
+  LET's definition without parameters; a call whose body does not lower
+  is the engine's body over its arguments lowered, as values (PaxosCommit's
+  Maximum, a recursive function, over the image of the ballots rather
+  than over the messages), else the engine's call.
 
 ## Plan
 
@@ -243,8 +269,23 @@ Left to address, in the order they cost:
    take about 30G instructions more than the engine's, with the same edges
    and decodes; fp_encoded unpacks a packed state each time it is printed
    or hashed for TLC.
-3. **Initial states.** Each is packed variable by variable, with a jump
-   point each; MCBakery's 655200 are a quarter of its run.
+3. **Initial states.** An Init of `x \in S` for each variable and a filter
+   after them is counted through packed words under `-jit`
+   ([specs/init-enum](../specs/init-enum/InitEnum.tla)): each variable's
+   values are listed once, in the order the engine's generator gives them,
+   and the filter and the invariants run as lowered code on the words, so no
+   candidate is built as values (MCBakery's 655200 states, 27.3 G
+   instructions to 9.0 G). Once the unit's code is loaded, `init_enum`
+   counts the candidates left: it runs the filters and the invariants on
+   the tables' words, folds each passing state's fingerprint from the
+   tables' hashes, and hands back its indexes; an Init of 2^20 candidates
+   or more waits for the build before the first (cc costs less CPU than
+   the trees' count; MCBakery 1.8 s to 1.5 s with cc). Fewer than 65536
+   candidates are the engine's.
+   At a filter that cannot say, or a state that violates an invariant, none
+   is kept and the engine computes Init. Other Inits (a filter between the
+   generators, a set that is not constant, constraints, SYMMETRY) are the
+   engine's, packed variable by variable with a jump point each.
 4. **Reach.** Workers, simulation, and a check's second run in one process
    untested (layout_reset is checked by a driver, not by a test); PGO is
    trained on the engine alone, so the layout code is built cold.
@@ -284,4 +325,6 @@ Measured so far: `\A` with a generating body lowers (Decide), and a whole
 variable is read once a state: PaxosCommit 17 of 19 actions, lower 37.6G
 cycles to the engine's 42.4 (plain -O2). Phase2a's filter given to the
 engine as eval cost 60G: a filter over a subset needs its own packed form
-(a bitset of the same universe) before it pays.
+(a bitset of the same universe) before it pays. With that form all 19
+lower (2026-12-29), at the same time as 17: Phase2a's set read as an id
+for `Maximum`, and the fingerprint, are now its cost.

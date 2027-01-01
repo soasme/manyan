@@ -1,0 +1,40 @@
+Finished computing initial states: 1 distinct state generated.
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a java.lang.RuntimeException
+: In computing next states, TLC expected a boolean expression,
+but instead found 1.
+line 10, col 70 to line 10, col 70 of module forall_count_compiled
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+x = 0
+
+State 2: <Next line 9, col 12 to line 9, col 82 of module forall_count_compiled>
+x = 1
+
+State 3: <Next line 9, col 12 to line 9, col 82 of module forall_count_compiled>
+x = 2
+
+State 4: <Next line 9, col 12 to line 9, col 82 of module forall_count_compiled>
+x = 3
+
+State 5: <Next line 9, col 12 to line 9, col 82 of module forall_count_compiled>
+x = 4
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 10, column 12 to line 10, column 96 in forall_count_compiled
+1. Line 10, column 12 to line 10, column 86 in forall_count_compiled
+2. Line 10, column 12 to line 10, column 16 in forall_count_compiled
+3. Line 10, column 22 to line 10, column 85 in forall_count_compiled
+4. Line 10, column 43 to line 10, column 85 in forall_count_compiled
+5. Line 10, column 56 to line 10, column 85 in forall_count_compiled
+6. Line 10, column 77 to line 10, column 85 in forall_count_compiled
+7. Line 10, column 43 to line 10, column 85 in forall_count_compiled
+8. Line 10, column 56 to line 10, column 85 in forall_count_compiled
+9. Line 10, column 70 to line 10, column 70 in forall_count_compiled
+
+15 states generated, 5 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 5.
+exit 75

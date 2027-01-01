@@ -1,0 +1,30 @@
+Finished computing initial states: 5017 distinct states generated.
+Error: Invariant Below is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ x = 0
+/\ y = 5000
+
+State 2: <Step line 9, col 9 to line 9, col 37 of module lower_infer_deep>
+/\ x = 1
+/\ y = 5000
+
+State 3: <Step line 9, col 9 to line 9, col 37 of module lower_infer_deep>
+/\ x = 2
+/\ y = 5000
+
+State 4: <Step line 9, col 9 to line 9, col 37 of module lower_infer_deep>
+/\ x = 3
+/\ y = 5000
+
+State 5: <Step line 9, col 9 to line 9, col 37 of module lower_infer_deep>
+/\ x = 4
+/\ y = 5000
+
+State 6: <Leave line 10, col 10 to line 10, col 46 of module lower_infer_deep>
+/\ x = 5
+/\ y = 5000
+
+25022 states generated, 25006 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 6.
+exit 12

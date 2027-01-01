@@ -14,6 +14,7 @@
 #define _DARWIN_C_SOURCE
 #define __USE_MINGW_ANSI_STDIO 1
 #include "manyan.h"
+#include "manyan-comp.h"
 
 #include <ctype.h>
 #include <errno.h>
@@ -2546,7 +2547,7 @@ static inline void cov_enumerate(Value *s, int64_t taken) {
 }
 
 static Value *mk_set(int n) {
-    Value *v = NEW(Value);
+    Value *v = memset(alloc_raw(sizeof(Value)), 0, sizeof(Value));   /* alloc's, its size known */
     v->kind = V_SET;
     v->n = n;
     v->u.set.elems = alloc_raw(sizeof(Value *) * (size_t)n);
@@ -3334,10 +3335,14 @@ static void sort_printed(Value *s) {
     }
 }
 
+/* Whether a failing test of membership in s goes through its source. */
+static int framed(Value *s) {
+    return s->kind == V_LAZY && (s->lazy == L_SUBSET || s->lazy == L_FCNSET || s->lazy == L_RCDSET || s->lazy == L_TIMES);
+}
+
 static int set_member(Value *v, Value *s) {
     compared(v);   /* as TLC's sets, to seek it */
-    if (s->kind != V_LAZY || (s->lazy != L_SUBSET && s->lazy != L_FCNSET && s->lazy != L_RCDSET && s->lazy != L_TIMES))
-        return element_of(v, s);
+    if (!framed(s)) return element_of(v, s);
     fp_enter(s->u.l.expr);   /* a failing test goes through the set's source, as TLC's */
     int in = element_of(v, s);
     fp_leave(s->u.l.expr);
@@ -3628,12 +3633,19 @@ static int enumerable(Value *s) { return is_set(s) && !set_is_infinite(s); }
 
 /* The elements of s that are in t, or not: in order, as they are in s. */
 static Value *select_members(Value *s, Value *t, int in) {
-    Value *e = unsorted(s) ? s->u.l.a : enumerate(s);
+    int held = unsorted(s);
+    Value *e = held ? s->u.l.a : enumerate(s);
     Value *r = mk_set(e->n);
-    int k = 0;
-    for (int i = 0; i < e->n; i++) if (set_member(e->u.set.elems[i], t) == in) r->u.set.elems[k++] = e->u.set.elems[i], bounded(k);
+    int k = 0, plain = !framed(t), many = e->n > set_bound;
+    for (int i = 0; i < e->n; i++) {
+        Value *v = e->u.set.elems[i];
+        if (plain ? (compared(v), element_of(v, t)) == in : set_member(v, t) == in) {
+            r->u.set.elems[k++] = v;
+            if (many) bounded(k);
+        }
+    }
     r->n = k;
-    if (!unsorted(s)) return r;
+    if (!held) return r;
     List l = {r->u.set.elems, k, k};
     return enum_set(&l, NULL);
 }
@@ -3641,23 +3653,23 @@ static Value *select_members(Value *s, Value *t, int in) {
 /* As TLC: S \cap T and S \ T of an enumerated set are its elements in T,
    or not; others are kept as their definitions. An error testing them is
    one TLC finds fingerprinting the operation, naming it and the set. */
-static Value *members_of(Expr *src, Value *s, Value *t, int in) {
-    fp_enter(src);
+static inline Value *members_of(Expr *e, Value *s, Value *t, int in) {
+    int depth = fp_depth;
+    fp_enter(source(e));
     fp_enter(value_source(s));
     Value *r = select_members(s, t, in);
-    fp_leave(value_source(s));
-    fp_leave(src);
+    fp_depth = depth;
     return r;
 }
 
-static Value *set_inter(Expr *src, Value *a, Value *b) {
-    if (reducible(a)) return members_of(src, a, b, 1);
-    if (reducible(b)) return members_of(src, b, a, 1);
+static Value *set_inter(Expr *e, Value *a, Value *b) {
+    if (reducible(a)) return members_of(e, a, b, 1);
+    if (reducible(b)) return members_of(e, b, a, 1);
     return lazy_op(L_CAP, a, b);
 }
 
-static Value *set_minus(Expr *src, Value *a, Value *b) {
-    return reducible(a) ? members_of(src, a, b, 0) : lazy_op(L_DIFF, a, b);
+static Value *set_minus(Expr *e, Value *a, Value *b) {
+    return reducible(a) ? members_of(e, a, b, 0) : lazy_op(L_DIFF, a, b);
 }
 
 /* ---------------------------------------------------------------- functions */
@@ -15412,7 +15424,7 @@ static __attribute__((noinline)) Value *ev_cup(Expr *e, Ctx c) {
     if (e->kind == K_CUP && reducible(a) && a->n && reducible(b)) cov_enumerate(b, b->n + 1);
     int ka = e->kind == K_CUP && s ? held_kind(a) : -1;
     Value *r = ka == V_FCN || ka == V_SET || ka == V_TUPLE ? cup_written(e, a, b, c)
-             : e->kind == K_CUP ? set_union(a, b) : e->kind == K_CAP ? set_inter(source(e), a, b) : set_minus(source(e), a, b);
+             : e->kind == K_CUP ? set_union(a, b) : e->kind == K_CAP ? set_inter(e, a, b) : set_minus(e, a, b);
     if (r != a && r != b && r->kind == V_LAZY && r->lazy >= L_CUP) r->u.l.expr = source(e);
     return r;
 }
@@ -22139,6 +22151,13 @@ static uint64_t tlc_state_fp(Value **st, int64_t level) {
    them, as its hash says, with the odds a fingerprint has. */
 #define PERM_KEPT 4096
 static uint64_t *perm_hashes_kept;
+
+/* The row of variable i's value whose hash is same: its kept hashes, if
+   row[0] is same. */
+static uint64_t *perm_kept(uint64_t same, int i) {
+    if (!perm_hashes_kept) perm_hashes_kept = xcalloc(PERM_KEPT * (size_t)(nsymmetry + 1), sizeof(uint64_t));
+    return perm_hashes_kept + (fmix(same ^ (uint64_t)i) & (PERM_KEPT - 1)) * (size_t)(nsymmetry + 1);
+}
 static uint64_t *fp_fps, *fp_vh;
 static Value **fp_last;
 static unsigned *fp_last_resets;
@@ -22188,7 +22207,6 @@ static uint64_t own_fingerprint(Value **st, int64_t level) {
        its hashes under the permutations, h[p] the same for all if unmoved,
        are kept. */
     if (!fp_fps) {
-        perm_hashes_kept = xcalloc(PERM_KEPT * (size_t)(nsymmetry + 1), sizeof(uint64_t));
         fp_fps = xmalloc(sizeof(uint64_t) * (size_t)nsymmetry);
         fp_vh = xmalloc(sizeof(uint64_t) * (size_t)nsymmetry * (size_t)nvars);
         fp_last = xcalloc((size_t)nvars, sizeof(Value *));
@@ -22199,7 +22217,7 @@ static uint64_t own_fingerprint(Value **st, int64_t level) {
         uint64_t *h = fp_vh + (size_t)i * (size_t)nsymmetry;
         if (st[i] != fp_last[i] || fp_last_resets[i] != scratch_resets) {
             uint64_t same = elem_hash(st[i]);
-            uint64_t *kept = perm_hashes_kept + (fmix(same ^ (uint64_t)i) & (PERM_KEPT - 1)) * (size_t)(nsymmetry + 1);
+            uint64_t *kept = perm_kept(same, i);
             if (kept[0] == same && same) memcpy(h, kept + 1, sizeof(uint64_t) * (size_t)nsymmetry);
             else {
                 if (!permuted_hashes(st[i], h, 0, 0)) for (int p = 0; p < nsymmetry; p++) h[p] = same;
@@ -24436,7 +24454,7 @@ FRUN(fr_setenum) {
 FRUN(fr_setop) {
     Value *a = RUN(f->a[0]), *b = a ? RUN(f->a[1]) : NULL;
     if (!b) return NULL;
-    Value *r = f->i == K_CAP ? set_inter(source(f->e), a, b) : set_minus(source(f->e), a, b);
+    Value *r = f->i == K_CAP ? set_inter(f->e, a, b) : set_minus(f->e, a, b);
     if (r != a && r != b && r->kind == V_LAZY && r->lazy >= L_CUP) r->u.l.expr = source(f->e);
     return r;
 }
@@ -26588,7 +26606,7 @@ static int fast_emit(int a) {
 
    Part of manyan.c, which includes it after the generator. */
 
-static int jit_on;            /* -jit */
+static int jit_on;            /* -jit: the lowered actions, and the JIT's code for the rest */
 static long jit_after = -1;   /* MANYAN_JIT_AFTER, 0 in the tests: the expansions before the first build, which is then made whatever it costs */
 static int jit_builds;        /* of this check */
 static clock_t jit_last;      /* the CPU time at the last build */
@@ -26618,8 +26636,10 @@ static int jit_building(void);
    on meanwhile. A short check builds nothing. Only the search builds:
    with workers, as it hands them a level, which they then take forked
    again. */
+static int ly_inferring, layout_lowering;
+
 static void jit_expanding(long idx) {
-    if (in_worker || (jit_builds > 12 && !jit_building())) return;
+    if (in_worker || (jit_after < 0 && (ly_inferring || layout_lowering)) || (jit_builds > 12 && !jit_building())) return;   /* by time, not where the packed search runs or is yet to start */
     if (jit_after >= 0) {
         long at = jit_after;
         for (int i = 0; i < jit_builds; i++) at = at ? at * 4 : 1;
@@ -26640,8 +26660,6 @@ static void jit_expanding(long idx) {
 }
 
 #if FORKS
-#include <dlfcn.h>
-
 /* What generated code reads and calls in here. */
 typedef struct {
     Value *t, *f, ***cur, ***next;
@@ -27213,14 +27231,12 @@ static int jit_shape(Buf *shapes, int *n, Buf *code, int *new) {
 
 /* A build cc is making: what loading it changes. */
 typedef struct {
-    pid_t pid, owner;
+    ManyanCompBuild *b;
     JitUnit *units;
     int nunits;
-    char dir[4096], src[4200], lib[4200];
 } JitBuild;
 static JitBuild *jit_pending;
 static int jit_building(void) { return jit_pending != NULL; }
-static void jit_files_gone(const char *dir, const char *src, const char *lib);
 static void jit_abandon(void);
 
 /* Generates the code of the nodes noted so far and starts cc on it, which
@@ -27340,47 +27356,18 @@ static void jit_compile(void) {
     xfree(jit_gn), xfree(jit_built), xfree(jit_index);
     jit_gn = NULL, capjit_gn = 0, jit_index = NULL, jit_built = NULL;
     if (!nunits) { xfree(units), xfree(b.s); return; }
-    /* built in a directory of its own, removed once loaded */
-    const char *tmp = getenv("TMPDIR");
-    char dir[4096], src[4200], lib[4200];
-    snprintf(dir, sizeof dir, "%s/manyan-jit-XXXXXX", tmp && *tmp ? tmp : "/tmp");
-    if (mkdtemp(dir)) {
-        snprintf(src, sizeof src, "%s/jit.c", dir);
-        snprintf(lib, sizeof lib, "%s/jit.so", dir);
-        FILE *fp = fopen(src, "w");
-        int written = fp && fwrite(b.s, 1, b.n, fp) == b.n;
-        if (fp && fclose(fp)) written = 0;   /* closed even when its flush fails, as on a full disk */
-        if (written) {
-            const char *cc = getenv("MANYAN_JIT_CC");
-            pid_t pid = fork();
-            if (pid > 0) setpgid(pid, pid), catch_ends();   /* its own group, which jit_abandon stops whole */
-            if (pid == 0) {
-                setpgid(0, 0);
-#ifdef __linux__   /* no libc of its own, nor its headers: a static Manyan's glibc loads no other (#146) */
-                execlp(cc && *cc ? cc : "cc", cc && *cc ? cc : "cc", "-O1", "-fPIC", "-shared", "-nostdlib", "-ffreestanding", "-w", "-o", lib, src, (char *)NULL);
-#else
-                execlp(cc && *cc ? cc : "cc", cc && *cc ? cc : "cc", "-O1", "-fPIC", "-shared", "-w", "-o", lib, src, (char *)NULL);
-#endif
-                _exit(127);
-            }
-            if (pid > 0) {
-                xfree(b.s);
-                JitBuild *p = jit_pending = xcalloc(1, sizeof *p);
-                p->pid = pid, p->owner = getpid(), p->units = units, p->nunits = nunits;
-                memcpy(p->dir, dir, sizeof dir), memcpy(p->src, src, sizeof src), memcpy(p->lib, lib, sizeof lib);
-                static int registered;
-                if (!registered) registered = 1, atexit(jit_abandon);
-                return;
-            }
-        }
-        jit_files_gone(dir, src, lib);
+    ManyanCompBuild *cb = manyan_comp_build(b.s, b.n);
+    xfree(b.s);
+    if (cb) {
+        catch_ends();   /* which stops it with the check */
+        JitBuild *p = jit_pending = xcalloc(1, sizeof *p);
+        p->b = cb, p->units = units, p->nunits = nunits;
+        static int registered;
+        if (!registered) registered = 1, atexit(jit_abandon);
+        return;
     }
-    xfree(b.s), jit_units_free(units, nunits);
+    jit_units_free(units, nunits);
     fprintf(stderr, "manyan: -jit: the generated code was not built or loaded; checking without it\n");
-}
-
-static void jit_files_gone(const char *dir, const char *src, const char *lib) {
-    if (!getenv("MANYAN_JIT_KEEP")) { remove(src), remove(lib), rmdir(dir); }
 }
 
 /* At exit, a build still being made: stopped, its files removed, by the
@@ -27388,10 +27375,8 @@ static void jit_files_gone(const char *dir, const char *src, const char *lib) {
 static void jit_abandon(void) {
     JitBuild *p = jit_pending;
     jit_pending = NULL;
-    if (!p || p->owner != getpid()) return;   /* a worker's copy */
-    if (kill(-p->pid, SIGTERM)) kill(p->pid, SIGTERM);   /* cc's own, which remove their files */
-    waitpid(p->pid, NULL, 0);
-    jit_files_gone(p->dir, p->src, p->lib);
+    if (!p) return;
+    manyan_comp_abandon(p->b);   /* not a worker's copy */
     jit_units_free(p->units, p->nunits), xfree(p);
 }
 
@@ -27399,15 +27384,13 @@ static void jit_abandon(void) {
    place of the nodes'. Whether one was loaded. */
 static int jit_load(int wait) {
     JitBuild *p = jit_pending;
-    int status;
-    if (!p || waitpid(p->pid, &status, wait ? 0 : WNOHANG) != p->pid) return 0;
+    if (!p || !manyan_comp_done(p->b, wait)) return 0;
+    void *h = manyan_comp_load(p->b);
     jit_pending = NULL;
-    void *h = WIFEXITED(status) && !WEXITSTATUS(status) ? dlopen(p->lib, RTLD_NOW | RTLD_LOCAL) : NULL;
-    jit_files_gone(p->dir, p->src, p->lib);
     JitUnit *u = p->units;
     int n = p->nunits;
     xfree(p);
-    void (*init)(JitApi *) = h ? (void (*)(JitApi *))dlsym(h, "jit_init") : NULL;
+    void (*init)(JitApi *) = h ? (void (*)(JitApi *))manyan_comp_symbol(h, "jit_init") : NULL;
     if (!init) {
         fprintf(stderr, "manyan: -jit: the generated code was not built or loaded; checking without it\n");
         jit_units_free(u, n);
@@ -27423,22 +27406,22 @@ static int jit_load(int wait) {
     for (int i = 0; i < n; i++) {   /* each unit's code in place, its tables kept, which the code reads */
         if (u[i].f) {
             snprintf(name, sizeof name, "j%d", u[i].shape);
-            FastFn fn = (FastFn)dlsym(h, name);
+            FastFn fn = (FastFn)manyan_comp_symbol(h, name);
             if (fn) u[i].f->jt = (void **)u[i].loc, u[i].f->run = fn, u[i].loc = NULL;
             continue;
         }
         GNode *g = u[i].g;
         snprintf(name, sizeof name, "g%d", u[i].shape);
-        GenFn fn = (GenFn)dlsym(h, name);
+        GenFn fn = (GenFn)manyan_comp_symbol(h, name);
         snprintf(name, sizeof name, "a%d", u[i].shape);
-        int (*after)(GNode *, Value **) = (int (*)(GNode *, Value **))dlsym(h, name);
+        int (*after)(GNode *, Value **) = (int (*)(GNode *, Value **))manyan_comp_symbol(h, name);
         if (!fn || !after) continue;
         g->jt = (void **)u[i].loc, g->jg = (void **)u[i].gloc;
         for (GNode **r = u[i].gloc; r < u[i].gloc + u[i].ngloc; r++) {   /* its conjuncts' rests first: its code goes on to them */
             JitRest *q = (*r)->gen == jit_rest_gen ? (JitRest *)(*r)->f : NULL;
             if (!q || q->g != g) continue;
             snprintf(name, sizeof name, "r%d_%d", u[i].shape, q->i);
-            GenFn rf = (GenFn)dlsym(h, name);
+            GenFn rf = (GenFn)manyan_comp_symbol(h, name);
             if (rf) (*r)->jt = g->jt, (*r)->jg = g->jg, (*r)->gen = rf;
         }
         for (int a = 0; a < nactions; a++) {   /* fast_expand's, where the guard holds */
@@ -27470,15 +27453,16 @@ static void jit_abandon(void) {}
 static Value *constant_value(Expr *e), *evaluated_constant(Expr *e);
 static Value *kept_for_good(Value *v);
 
-enum { LY_ATOM, LY_FCN, LY_REC, LY_SUBSET };
+enum { LY_ATOM, LY_FCN, LY_REC, LY_SUBSET, LY_SEQ };
 #define LY_ATOM_MAX 65536   /* elements of an atom's universe */
 #define LY_SLOTS_MAX 4096   /* keys of a function, elements of a subset's universe */
+#define LY_SEQ_CAP 16       /* cells of a sequence: a longer one is the engine's (specs/seq-layout) */
 
 typedef struct Layout {
     int kind, n;           /* n: the universe's elements, keys, fields, or bits */
     Value *univ;           /* LY_ATOM: its elements, sorted; LY_FCN: its keys */
     Value **names;         /* LY_REC: its fields' names */
-    struct Layout **sub;   /* LY_FCN, LY_SUBSET: one; LY_REC: one per field */
+    struct Layout **sub;   /* LY_FCN, LY_SUBSET, LY_SEQ: one; LY_REC: one per field */
     int64_t bits;          /* a value's, packed */
     /* A value's representation is part of it, as encode writes it: a
        function's tag (a tuple, a function of an interval, another, a
@@ -27498,11 +27482,15 @@ typedef struct Layout {
        word pair_hash mixes as a function's value), or of each key. */
     uint64_t *eh, *xh;     /* LY_ATOM */
     uint64_t *kh;          /* LY_FCN, LY_REC: each slot's key's, in packed order */
-    uint64_t *ph;          /* LY_FCN of an atom: what slot j of rank r adds to its sum, at j * atoms + r */
+    uint64_t *ph;          /* every slot an atom: what slot j of rank r adds to its sum, at poff[j] + r */
+    int *poff;
+    char noph;             /* a slot not an atom, or too many: no ph */
     struct LyIds *ids;     /* LY_ATOM: its ranks' ids and its ids' ranks, once lowered code runs */
     int *kslot, nkslot;    /* LY_FCN: the slot of each id class + 1, -1 none, 0 not yet known */
     int irange;            /* LY_ATOM: 1 if its universe is the integers ilo.., 2 not, 0 not known */
     struct LyWords *wc;    /* a value of a word or less: its packed word, by id */
+    uint64_t *wh;          /* a value of LY_SMALL bits or less: its hash by its bits, where whas */
+    char *whas;
     size_t nwc, capwc;
     int64_t ilo;
 } Layout;
@@ -27531,7 +27519,15 @@ static Layout *ly_atom(Value *s, const char **why) {
     return l;
 }
 
+/* A filter {y \in S : P}: S, laid out by its shape, P never evaluated (specs/layout-infer). */
+static int ly_widened;   /* a filter's layout taken from its base: a value packed may not be in the set */
+static Value *ly_base(Value *s) {
+    while (s->kind == V_LAZY && s->lazy == L_FILTER) s = s->u.l.a, ly_widened = 1;
+    return s;
+}
+
 static Layout *ly_of(Value *s, const char **why) {
+    s = ly_base(s);
     if (s->kind == V_LAZY && s->lazy == L_FCNSET) {
         int64_t n = set_size(s->u.l.a);
         if (n < 0 || n > LY_SLOTS_MAX) { *why = "a function domain too large"; return NULL; }
@@ -27556,7 +27552,7 @@ static Layout *ly_of(Value *s, const char **why) {
         return l;
     }
     if (s->kind == V_LAZY && s->lazy == L_SUBSET) {
-        Layout *e = ly_atom(s->u.l.a, why);
+        Layout *e = ly_atom(ly_base(s->u.l.a), why);
         if (!e) return NULL;
         if (e->n > LY_SLOTS_MAX) { *why = "a subset of a universe too large"; return NULL; }
         Layout *l = ly_new(LY_SUBSET, e->n);
@@ -27565,15 +27561,29 @@ static Layout *ly_of(Value *s, const char **why) {
         l->bits = 1 + e->n;
         return l;
     }
+    if (s->kind == V_LAZY && s->lazy == L_SEQ) {   /* a length, then n cells: a tuple of n or fewer packs */
+        Layout *e = ly_of(s->u.l.a, why);
+        if (!e) return NULL;
+        Layout *l = ly_new(LY_SEQ, LY_SEQ_CAP);
+        l->sub = xcalloc(1, sizeof *l->sub);
+        l->sub[0] = e;
+        l->bits = ly_width(LY_SEQ_CAP + 1) + LY_SEQ_CAP * e->bits;
+        return l;
+    }
     if (set_is_infinite(s)) { *why = "an infinite set"; return NULL; }
     return ly_atom(s, why);
 }
 
 /* x \in S or x \subseteq S, x a variable: S's layout for x. */
+static int ly_probing;   /* only whether each variable has a conjunct whose set is a constant */
 static void ly_conjunct(Expr *e, int subset) {
     Expr *x = e->args[0];
     if (x->kind != K_DECL || x->def->kind != D_VAR || x->def->var_index < 0 || layouts[x->def->var_index]) return;
     int i = x->def->var_index;
+    if (ly_probing) {
+        if (!expr_level(e->args[1]) && !level_bound(e->args[1])) layout_from[i] = e;
+        return;
+    }
     Value *s = constant_value(e->args[1]);
     if (!s || !is_set(s)) { layout_why[i] = "a set that is not a constant"; return; }
     EvalState es = eval_save();
@@ -27581,10 +27591,11 @@ static void ly_conjunct(Expr *e, int subset) {
     handler = &here;
     if (sigsetjmp(here, 0)) { eval_restore(es); error_reset(); handler = was; layout_why[i] = "a set Manyan cannot enumerate"; return; }
     const char *why = NULL;
+    ly_widened = 0;
     Layout *l = subset ? ly_of(&(Value){.kind = V_LAZY, .lazy = L_SUBSET, .u.l.a = s}, &why) : ly_of(s, &why);
     handler = was;
     eval_restore(es);
-    if (l) layouts[i] = l, layout_why[i] = NULL, layout_from[i] = e;
+    if (l) layouts[i] = l, layout_why[i] = NULL, layout_from[i] = ly_widened ? NULL : e;   /* widened: the conjunct still checked */
     else layout_why[i] = why;
 }
 
@@ -27600,6 +27611,7 @@ static void ly_print(Layout *l, Buf *b) {
     switch (l->kind) {
     case LY_ATOM: buf_printf(b, "atom(%d)", l->n); return;
     case LY_SUBSET: buf_printf(b, "subset(%d)", l->n); return;
+    case LY_SEQ: buf_printf(b, "seq(%d, ", l->n); ly_print(l->sub[0], b); buf_printf(b, ")"); return;
     case LY_FCN: buf_printf(b, "[%d -> ", l->n); ly_print(l->sub[0], b); buf_printf(b, "]"); return;
     case LY_REC:
         buf_printf(b, "[");
@@ -27609,17 +27621,153 @@ static void ly_print(Layout *l, Buf *b) {
     }
 }
 
-static void layout_infer(void) {
+static void layout_infer(int all) {
     layouts = xcalloc((size_t)nvars + 1, sizeof *layouts);
     layout_why = xcalloc((size_t)nvars + 1, sizeof *layout_why);
     layout_from = xcalloc((size_t)nvars + 1, sizeof *layout_from);
     for (int i = 0; i < nvars; i++) layout_why[i] = "no conjunct x \\in S of an invariant";
+    if (!all) {   /* a set is enumerated only if each variable may have one */
+        ly_probing = 1;
+        for (int i = 0; i < ninvariants; i++) ly_walk(invariants[i].expr, 0);
+        ly_probing = 0;
+        int each = 1;
+        for (int i = 0; i < nvars; i++) each &= !!layout_from[i], layout_from[i] = NULL;
+        if (!each) return;
+    }
     for (int i = 0; i < ninvariants; i++) ly_walk(invariants[i].expr, 0);
+}
+
+/* -comp: the layout of a variable no invariant gives one, from the values
+   the search has reached (specs/layout-infer). A value outside the set
+   inferred does not pack, and the engine stores and expands its state. */
+typedef struct LyShape {
+    int seen, kind;        /* LY_ATOM, LY_FCN, LY_REC, LY_SUBSET, LY_SEQ; -1: of kinds no layout holds */
+    List v;                /* LY_ATOM: the values seen */
+    Value *first;          /* LY_FCN, LY_REC: the first, whose keys each one has */
+    int n, same;           /* LY_SEQ: the longest, and 1 + the length while each has it */
+    struct LyShape *sub;   /* LY_FCN, LY_SUBSET, LY_SEQ: its values' or elements'; LY_REC: one per field */
+} LyShape;
+
+static void ly_see(LyShape *s, Value *v) {
+    int kind = v->kind <= V_MODEL ? LY_ATOM : v->kind == V_SET || v->kind == V_INTERVAL ? LY_SUBSET
+             : v->kind == V_TUPLE ? LY_SEQ : v->kind != V_FCN ? -1 : s->seen ? s->kind : v->made == MADE_RECORD ? LY_REC : LY_FCN;
+    if (s->kind < 0) return;
+    if (!s->seen) {
+        s->seen = 1, s->kind = kind;
+        if (kind == LY_FCN || kind == LY_REC) s->first = v, s->sub = xcalloc(kind == LY_REC ? (size_t)v->n + 1 : 1, sizeof *s->sub);
+        if (kind == LY_SUBSET || kind == LY_SEQ) s->sub = xcalloc(1, sizeof *s->sub), s->same = v->kind == V_TUPLE ? v->n + 1 : 0;
+    }
+    if (kind != s->kind) { s->kind = -1; return; }
+    switch (kind) {
+    case LY_ATOM:
+        list_add(&s->v, v);
+        if (s->v.n == 4 * LY_ATOM_MAX) {   /* only the distinct kept */
+            Value *r = mk_set(s->v.n);
+            memcpy(r->u.set.elems, s->v.v, sizeof(Value *) * (size_t)s->v.n);
+            s->v.n = set_normalize(r)->n;
+            memcpy(s->v.v, r->u.set.elems, sizeof(Value *) * (size_t)s->v.n);
+            if (s->v.n > LY_ATOM_MAX) s->kind = -1;
+        }
+        return;
+    case LY_SUBSET: {
+        Value *e = enumerate(v);
+        for (int i = 0; i < e->n; i++) ly_see(s->sub, e->u.set.elems[i]);
+        return;
+    }
+    case LY_SEQ:
+        if (v->n > s->n) s->n = v->n;
+        if (s->same != v->n + 1) s->same = 0;
+        for (int i = 0; i < v->n; i++) ly_see(s->sub, v->u.fcn.vals[i]);
+        return;
+    default:
+        if (v->n != s->first->n) { s->kind = -1; return; }
+        for (int i = 0; i < v->n; i++) {
+            if (!veq(v->u.fcn.keys[i], s->first->u.fcn.keys[i])) { s->kind = -1; return; }
+            ly_see(&s->sub[kind == LY_REC ? i : 0], v->u.fcn.vals[i]);
+        }
+    }
+}
+
+/* The set a shape's values are of, or NULL. */
+static Value *ly_shape_set(LyShape *s, const char **why) {
+    if (s->kind < 0) { *why = "values of kinds no layout holds"; return NULL; }
+    Value *r = NULL, *e;
+    if (!s->seen) return mk_set(0);
+    switch (s->kind) {
+    case LY_ATOM:
+        r = mk_set(s->v.n);
+        memcpy(r->u.set.elems, s->v.v, sizeof(Value *) * (size_t)s->v.n);
+        return set_normalize(r);
+    case LY_SUBSET:
+        if (!(e = ly_shape_set(s->sub, why))) return NULL;
+        r = mk_lazy(L_SUBSET), r->u.l.a = e;
+        return r;
+    case LY_SEQ:
+        if (!(e = ly_shape_set(s->sub, why))) return NULL;
+        if (s->same) r = mk_lazy(L_FCNSET), r->u.l.a = mk_interval(1, s->n), r->u.l.b = e;
+        else if (s->n > LY_SEQ_CAP) { *why = "a sequence too long"; return NULL; }
+        else r = mk_lazy(L_SEQ), r->u.l.a = e;
+        return r;
+    case LY_FCN:
+        if (!(e = ly_shape_set(s->sub, why))) return NULL;
+        r = mk_lazy(L_FCNSET), r->u.l.a = mk_set(s->first->n), r->u.l.b = e;
+        memcpy(r->u.l.a->u.set.elems, s->first->u.fcn.keys, sizeof(Value *) * (size_t)s->first->n);
+        return r;
+    default:
+        r = mk_lazy(L_RCDSET), r->n = s->first->n, r->u.l.names = NEWN(Value *, 2 * r->n);
+        for (int i = 0; i < r->n; i++) {
+            r->u.l.names[i] = s->first->u.fcn.keys[i];
+            if (!(r->u.l.names[r->n + i] = ly_shape_set(&s->sub[i], why))) return NULL;
+        }
+        return r;
+    }
+}
+
+static void ly_shape_free(LyShape *s) {
+    int n = s->kind == LY_REC ? s->first->n : 1;
+    for (int i = 0; s->sub && i < n; i++) ly_shape_free(&s->sub[i]);
+    xfree(s->sub);
+}
+
+/* Each variable without a layout given one from up to 4096 of the states
+   found, in the permanent arena; 1 if each then has one. */
+#define LY_SAMPLES 4096
+static int layout_infer_late(void) {
+    LyShape *sh = xcalloc((size_t)nvars + 1, sizeof *sh);
+    StateId from = gone_states, step = (nstates - from) / LY_SAMPLES + 1;
+    for (StateId idx = from; idx < nstates; idx += step) {
+        Value **st = decode_state(idx);
+        for (int i = 0; i < nvars; i++) if (!layouts[i]) ly_see(&sh[i], st[i]);
+    }
+    int each = 1;
+    for (int i = 0; i < nvars; i++) {
+        if (layouts[i]) continue;
+        const char *why = NULL;
+        Arena *was = arena;
+        EvalState es = eval_save();
+        sigjmp_buf here, *wh = handler;
+        handler = &here;
+        Value *u, *k;
+        if (sigsetjmp(here, 0)) { eval_restore(es); error_reset(); why = "a set Manyan cannot enumerate"; }
+        else if ((u = ly_shape_set(&sh[i], &why)) && (arena = &perm_arena, k = kept_for_good(u)) != u) layouts[i] = ly_of(k, &why);
+        arena = was, handler = wh;
+        layout_why[i] = layouts[i] ? NULL : why;
+        each &= layouts[i] != NULL;
+    }
+    for (int i = 0; i < nvars; i++) ly_shape_free(&sh[i]);
+    xfree(sh);
+    if (each) {   /* the last state packed, which gives each function and record the keys a value's are matched with */
+        Value **st = decode_state(nstates - 1);
+        Buf b = {0};
+        for (int i = 0; i < nvars; i++) ly_store(&b, i, st[i]);
+        xfree(b.s);
+    }
+    return each;
 }
 
 /* MANYAN_LAYOUT=print: each variable's layout, and how many have one. */
 static void layout_report(void) {
-    layout_infer();
+    layout_infer(1);
     int have = 0;
     int64_t bits = 0;
     for (int i = 0; i < nvars; i++) {
@@ -27710,6 +27858,14 @@ static int ly_pack(Layout *l, Value *v, uint64_t *w, int64_t *at) {
         *at += l->n;
         return 1;
     }
+    case LY_SEQ: {   /* the cells past its length left as they are */
+        if ((v->kind != V_TUPLE && (v->kind != V_FCN || v->n)) || v->n > l->n) return 0;
+        int64_t end = *at + ly_width(l->n + 1) + l->n * l->sub[0]->bits;
+        ly_put(w, at, ly_width(l->n + 1), (uint64_t)v->n);
+        for (int j = 0; j < v->n; j++) if (!ly_pack(l->sub[0], v->u.fcn.vals[j], w, at)) return 0;
+        *at = end;
+        return 1;
+    }
     default: {
         if ((v->kind != V_FCN && v->kind != V_TUPLE) || v->n != l->n) return 0;
         int tag = v->kind == V_TUPLE || v->n == 0 ? 0 : v->range && v->made != MADE_RECORD ? 1 : v->made == MADE_RECORD ? 3 : 2;   /* of "TNFR" */
@@ -27775,6 +27931,13 @@ static void ly_emit(Layout *l, const uint64_t *w, int64_t *at, Buf *b) {
         *at += l->n;
         return;
     }
+    case LY_SEQ: {
+        int64_t len = (int64_t)ly_get(w, at, ly_width(l->n + 1)), end = *at + l->n * l->sub[0]->bits;
+        put_tagged(b, 'T', len);
+        for (int64_t j = 0; j < len; j++) ly_emit(l->sub[0], w, at, b);
+        *at = end;
+        return;
+    }
     default: {
         char tag = "TNFR"[ly_get(w, at, 2)];
         put_tagged(b, tag, l->n);
@@ -27821,6 +27984,37 @@ static uint64_t ly_bits_sum(Layout *l, const uint64_t *w, const uint64_t *minus,
     return sum;
 }
 
+static uint64_t ly_hash(Layout *l, const uint64_t *w, int64_t *at, uint64_t *x);
+static Layout *ly_slot(Layout *l, int j) { return l->kind == LY_REC ? l->sub[l->perm[j]] : l->sub[0]; }
+
+/* What the first n slots of function, record or sequence l add to its
+   hash, its keys' hashes made: by a table of each slot's pairs if each is
+   an atom (a rank packed is of the universe), else slot by slot. */
+static uint64_t ly_slots_sum(Layout *l, const uint64_t *w, int64_t *at, int64_t n) {
+    uint64_t sum = 0;
+    if (!l->ph && !l->noph) {
+        int64_t total = 0;
+        for (int j = 0; j < l->n && !l->noph; j++) l->noph = ly_slot(l, j)->kind != LY_ATOM || (total += ly_slot(l, j)->n) > 1 << 16;
+        if (!l->noph) {
+            l->poff = xmalloc(sizeof(int) * (size_t)(l->n + 1)), l->ph = xmalloc(sizeof(uint64_t) * (size_t)(total + 1));
+            for (int j = 0, off = 0; j < l->n; off += ly_slot(l, j)->n, j++) {
+                Layout *e = ly_slot(l, j);
+                ly_atom_hashes(e);
+                l->poff[j] = off;
+                for (int r = 0; r < e->n; r++) l->ph[off + r] = wymix(l->kh[j] ^ 0x8ebc6af09c88c6e3ULL, e->xh[r] ^ 0x589965cc75374cc3ULL);
+            }
+        }
+    }
+    for (int j = 0; j < n; j++) {
+        Layout *e = ly_slot(l, j);
+        if (l->ph) { sum += l->ph[l->poff[j] + ly_get(w, at, e->bits)]; continue; }
+        uint64_t y;
+        ly_hash(e, w, at, &y);
+        sum += wymix(l->kh[j] ^ 0x8ebc6af09c88c6e3ULL, y ^ 0x589965cc75374cc3ULL);
+    }
+    return sum;
+}
+
 static uint64_t ly_hash(Layout *l, const uint64_t *w, int64_t *at, uint64_t *x) {
     uint64_t sum = 0, h;
     switch (l->kind) {
@@ -27836,29 +28030,23 @@ static uint64_t ly_hash(Layout *l, const uint64_t *w, int64_t *at, uint64_t *x) 
         *at += 1 + l->n;
         return *x = fmix(sum ^ (0x05 | n << 8));
     }
+    case LY_SEQ: {   /* a function of 1..len: its first len cells */
+        int64_t len = (int64_t)ly_get(w, at, ly_width(l->n + 1)), end = *at + l->n * l->sub[0]->bits;
+        if (!l->kh) {
+            l->kh = xmalloc(sizeof(uint64_t) * (size_t)(l->n + 1));
+            for (int j = 0; j < l->n; j++) l->kh[j] = elem_hash(mk_int(j + 1));
+        }
+        sum = ly_slots_sum(l, w, at, len);
+        *at = end;
+        return *x = fmix(sum ^ (0x06 | (uint64_t)len << 8));
+    }
     default: {
         *at += 2;   /* a tuple or a function: they hash alike */
         if (!l->kh) {
             l->kh = xmalloc(sizeof(uint64_t) * (size_t)(l->n + 1));
             for (int j = 0; j < l->n; j++) l->kh[j] = elem_hash(l->kind == LY_FCN ? l->univ->u.set.elems[j] : l->names[l->perm[j]]);
         }
-        Layout *e = l->sub[0];
-        if (l->kind == LY_FCN && e->kind == LY_ATOM && (int64_t)l->n * e->n <= 1 << 16) {   /* by a table of each slot's pairs */
-            if (!l->ph) {
-                ly_atom_hashes(e);
-                l->ph = xmalloc(sizeof(uint64_t) * (size_t)l->n * (size_t)e->n + 1);
-                for (int j = 0; j < l->n; j++)
-                    for (int r = 0; r < e->n; r++) l->ph[(size_t)j * (size_t)e->n + (size_t)r] = wymix(l->kh[j] ^ 0x8ebc6af09c88c6e3ULL, e->xh[r] ^ 0x589965cc75374cc3ULL);
-            }
-            for (int j = 0; j < l->n; j++) {
-                sum += l->ph[(size_t)j * (size_t)e->n + ly_get(w, at, e->bits)];   /* a rank packed is of the universe */
-            }
-        } else
-            for (int j = 0; j < l->n; j++) {
-                uint64_t y;
-                ly_hash(l->kind == LY_FCN ? l->sub[0] : l->sub[l->perm[j]], w, at, &y);
-                sum += wymix(l->kh[j] ^ 0x8ebc6af09c88c6e3ULL, y ^ 0x589965cc75374cc3ULL);
-            }
+        sum = ly_slots_sum(l, w, at, l->n);
         h = fmix(sum ^ (0x06 | (uint64_t)l->n << 8));
         return *x = h;
     }
@@ -27919,6 +28107,19 @@ static int *ly_woff;   /* each variable's first word in a state's */
 static uint64_t *ly_storing;   /* the words ly_store packs in */
 static size_t ly_capstore;
 
+/* v's words in w, cleared: 0 if it does not pack, whatever error that raises. */
+static int ly_pack_quiet(Layout *l, Value *v, uint64_t *w) {
+    int64_t at = 0;
+    EvalState es = eval_save();
+    sigjmp_buf here, *was = handler;
+    int silent = silent_errors, ok;
+    handler = &here, silent_errors = 1;
+    if (sigsetjmp(here, 0)) { eval_restore(es); error_reset(); ok = 0; }
+    else ok = ly_pack(l, v, w, &at);
+    handler = was, silent_errors = silent;
+    return ok;
+}
+
 static int ly_store(Buf *b, int i, Value *v) {
     Layout *l = layouts[i];
     if (!l) return 0;
@@ -27932,14 +28133,7 @@ static int ly_store(Buf *b, int i, Value *v) {
     if (ly_capstore < nw) ly_capstore = nw, ly_storing = xrealloc(ly_storing, nw * sizeof *ly_storing);
     uint64_t *w = ly_storing;
     memset(w, 0, nw * sizeof *w);
-    int64_t at = 0;
-    EvalState es = eval_save();
-    sigjmp_buf here, *was = handler;
-    int silent = silent_errors, ok;
-    handler = &here, silent_errors = 1;
-    if (sigsetjmp(here, 0)) { eval_restore(es); error_reset(); ok = 0; }
-    else ok = ly_pack(l, v, w, &at);
-    handler = was, silent_errors = silent;
+    int ok = ly_pack_quiet(l, v, w);
     if (ok) {
         put_tagged(b, 'P', i);
         buf_add(b, (const char *)w, bytes);
@@ -27949,9 +28143,18 @@ static int ly_store(Buf *b, int i, Value *v) {
 
 static Buf ly_unpacking;
 
+/* The layout of variable var that a state stored packed has: one a
+   recovered checkpoint may name, written by a check that inferred it, and
+   a recovery, which infers none, does not have. */
+static Layout *ly_stored(int64_t var) {
+    if (layouts && layouts[var]) return layouts[var];
+    fprintf(stderr, "manyan: the checkpoint holds states packed by layouts -jit inferred, which a recovery does not know; check it again from the start\n");
+    stop(MANYAN_ERROR);
+}
+
 static const char *ly_unpacked(const char **p) {
     (*p)++;
-    Layout *l = layouts[get_int(p)];
+    Layout *l = ly_stored(get_int(p));
     size_t bytes = (size_t)(l->bits + 7) / 8;
     uint64_t *w = xcalloc((bytes + 7) / 8 + 1, sizeof *w);
     memcpy(w, *p, bytes);
@@ -28033,7 +28236,7 @@ static Value *ly_kept_value(LyKeep *k, int var, const char *bytes, size_t n) {
 static Value *ly_unpacked_kept(const char **p) {
     (*p)++;
     int var = (int)get_int(p);
-    size_t bytes = (size_t)(layouts[var]->bits + 7) / 8;
+    size_t bytes = (size_t)(ly_stored(var)->bits + 7) / 8;
     Value *v = ly_kept_value(decoding_ids ? &ly_decoded_keep : &ly_search_keep, var, *p, bytes);
     *p += bytes;
     return v;
@@ -28044,6 +28247,9 @@ static Value *ly_unpacked_kept(const char **p) {
 /* MANYAN_LAYOUT=lower: an action whose every part lowers runs on the
    state's packed words and writes its successors' (docs/layout.md). */
 static int layout_lowering;
+static int ly_inferring;   /* -jit: the layouts to be inferred and the actions lowered, once the search has run a while */
+static clock_t ly_infer_from;
+static unsigned ly_infer_tick;
 
 /* Ids: the values lowered code handles, interned once and for good, each
    as it is written (an encoding), with the class of the value it is: two
@@ -28163,40 +28369,18 @@ static int lid_guarded(Value *v) {
 typedef struct LyIds { int *rid, *rank, *ok; int n; } LyIds;
 static LyIds *ly_ids_of(Layout *l);
 
-/* The lowered tree. A node is of a type: a Boolean, an integer, an id, or
+/* The lowered tree (its node types, LT_*, and kinds, LN_* and SN_*, are
+   manyan-comp.h's). A node is of a type: a Boolean, an integer, an id, or
    a place, a part of a state's packed words (a layout and where it
-   starts), of the state or of its successor. */
-enum { LT_B, LT_I, LT_ID, LT_P };
-enum {
-    LN_CONST, LN_SLOT, LN_VAR, LN_APPLY, LN_FIELD, LN_READ, LN_DOT, LN_TOINT,
-    LN_NOT, LN_AND, LN_OR, LN_IMPLIES, LN_EQ, LN_NEQ, LN_INT, LN_IN, LN_INSET,
-    LN_EXISTS, LN_FORALL, LN_IF, LN_EVAL,
-    /* what SN_ASSIGN gives its variable, other than a place of its layout
-       or an id: an EXCEPT of a place (the place, then each clause's path in
-       the successor, from LN_TARGET, and its value), a subset with ids added */
-    LN_EXCEPT, LN_WITH, LN_TARGET,
-    LN_TOBOOL,   /* an id's Boolean */
-    LN_KEPT,     /* a[0], a definition without parameters that checks share: its value for the state, kept */
-    LN_RANK,     /* a[1], an LN_EQ or LN_INSET of a[0], an atom read, and a constant: by a[0]'s rank, kept in tab */
-    LN_ELEMS,    /* the elements of the set a[0], an id, as a domain */
-    LN_SAME,     /* variables dom[0..ndom) have equal values in the state and the successor */
-    LN_EQUIV
-};
-/* An action lowered: the generator's ways (gen_untracked) over statements,
-   in its order. A statement is an Ln of these. */
-enum { SN_AND = 64, SN_OR, SN_EXISTS, SN_FORALL, SN_IF, SN_IMPLIES, SN_GUARD, SN_ASSIGN, SN_UNCHANGED };
+   starts), of the state or of its successor. An action lowered is the
+   generator's ways (gen_untracked) over statements, in its order. */
 
 typedef struct Ln Ln;
-struct Ln {
-    short op, t;
-    char intop, next;    /* LN_INT: the operator; LN_VAR: of the successor */
-    int n;
-    Ln **a;
-    int64_t k;           /* LN_CONST: the value; LN_SLOT: its slot; LN_VAR: the variable; LN_FIELD, LN_DOT: the field's name */
-    Layout *l;           /* a place's layout */
+/* What a node's walk reads is in the node, of a cache line or less, its
+   operands just after it; the rest, which few kinds have, is apart. */
+typedef struct LnCold {
     int *dom, ndom;      /* LN_EXISTS, LN_FORALL over a constant set, LN_INSET: its ids' classes (LN_INSET: a bitmap by class) */
-    int slot;            /* LN_EXISTS, LN_FORALL: the bound slot */
-    int *tab, ntab;      /* LN_DOT: id -> id + 1, 0 unknown, -1 none */
+    uint64_t *words;     /* LN_FILTER, LN_IMAGE: the subset it makes */
     Expr *e;             /* LN_EVAL: the expression, in c, its inputs a[i] bound to defs[i] */
     Ctx c;
     Def **defs;
@@ -28209,9 +28393,28 @@ struct Ln {
     uint64_t *fyes, *fno;
     int **lists;         /* LN_ELEMS: each set's elements' ids, by its id, where tab holds their number + 1 */
     unsigned stamp;      /* LN_KEPT: the state its value k2 is of */
+    struct Ln *folded;   /* what ly_fold_consts made of it */
     int k2;
     int64_t *ival;       /* LN_TOINT of an atom read: each rank's integer, where tab is 1 */
+    /* LN_FILTER, LN_IMAGE: the bound slots it reads (ndeps -1: it reads the
+       successor, so nothing is kept; 0, not yet known, deps NULL), and
+       their ids when words were made, of the state ly_cgen named then */
+    int ndeps, *deps;
+    int64_t *depv;
+    unsigned made_gen;
+} LnCold;
+struct Ln {
+    short op, t;
+    char intop, next;    /* LN_INT: the operator; LN_VAR: of the successor */
+    int n;
+    Ln **a;
+    int64_t k;           /* LN_CONST: the value; LN_SLOT: its slot; LN_VAR: the variable; LN_FIELD, LN_DOT: the field's name */
+    Layout *l;           /* a place's layout */
+    int *tab, ntab;      /* LN_DOT: id -> id + 1, 0 unknown, -1 none; LN_IMAGE: a[0]'s rank -> its value's */
+    int slot;            /* LN_EXISTS, LN_FORALL, LN_FILTER: the bound slot */
+    LnCold *z;
 };
+_Static_assert(sizeof(Ln) <= 64, "a node is a cache line or less");
 
 /* A failure lowering, or running lowered code: the action is not
    lowered, or the state's action is left to the engine. */
@@ -28220,8 +28423,19 @@ static _Noreturn void ly_fail_at(int line) { ly_fail_line = line; siglongjmp(*ly
 #define ly_fail() ly_fail_at(__LINE__)
 
 /* A name lowered code binds: a bound slot's, or a parameter's, with its
-   argument (e in c and env), which may be an action. */
-typedef struct LyEnv { Def *d; Ln *n; struct LyEnv *next; Expr *e; Ctx c; struct LyEnv *env; int let; } LyEnv;
+   argument (e in c and env), which may be an action; many if the body
+   names the parameter more than once. */
+typedef struct LyEnv { Def *d; Ln *n; struct LyEnv *next; Expr *e; Ctx c; struct LyEnv *env; int let, many; } LyEnv;
+
+/* How often e names p, counted in ly_uses. */
+static int ly_uses;
+static int ly_count_uses(Expr *e, Def *p) {
+    if (!e) return 0;
+    if (e->def == p) ly_uses++;
+    leibniz_any(e, p, ly_count_uses);
+    return 0;
+}
+static int ly_many(Expr *body, Def *p) { ly_uses = 0; ly_count_uses(body, p); return ly_uses > 1; }
 
 /* LET e's definitions bound, as let_env binds them, each seeing them all. */
 static LyEnv *ly_let(Expr *e, Ctx c, LyEnv *env) {
@@ -28237,16 +28451,21 @@ static LyEnv *ly_let(Expr *e, Ctx c, LyEnv *env) {
 
 /* A call of a LET's definition d with args: its body, its parameters bound
    to them lowered, in the LET's scope; lowered by how. */
+static int ly_unrolled;   /* how deep lowering is in bodies of definitions it unrolls */
+#define LY_UNROLLS 4096
+static int ly_unrolls;    /* the calls unrolled in an action or check: past LY_UNROLLS, a call is the engine's */
+static Ln *ly_if(Ln *g, Ln *a, Ln *b);
+static Ln *ly_fcndef_at(Expr *e, Ctx c, LyEnv *env);
 static Ln *ly_lower(Expr *e, Ctx c, LyEnv *env);
 static Ln *ly_let_call(Def *d, Expr *e, Ctx c, LyEnv *env, Ln *(*how)(Expr *, Ctx, LyEnv *)) {
     LyEnv *p = env;
     while (p && !(p->let && p->d == d)) p = p->next;
-    if (!p || d->recursive || d->nparams != e->n || !d->body) ly_fail();
+    if (!p || d->recursive || d->nparams != e->n || !d->body || ly_unrolls++ >= LY_UNROLLS) ly_fail();   /* lowered at each call: nested LETs that name the one inside twice are the engine's */
     LyEnv *inner = p->env;
     for (int i = 0; i < e->n; i++) {
         if (d->params[i]->arity) ly_fail();
         LyEnv *q = xcalloc(1, sizeof *q);
-        *q = (LyEnv){d->params[i], ly_lower(e->args[i], c, env), inner, e->args[i], c, env, 0};
+        *q = (LyEnv){d->params[i], ly_lower(e->args[i], c, env), inner, e->args[i], c, env, 0, ly_many(d->body, d->params[i])};
         inner = q;
     }
     return how(d->body, p->c, inner);
@@ -28255,10 +28474,25 @@ static int ly_nslots;
 static int ly_priming;   /* lowering within a prime: the state's variables are the successor's */
 static Ln *ly_at;   /* what @ is, in the value of the EXCEPT clause lowered */
 
+/* A node and its operands, side by side, after the last made: lowered code
+   walks them in the order they are made, so they share cache lines. */
+static char *ln_chunk, *ln_cold;
+static size_t ln_left, ln_cold_left;
+
+/* size bytes, zeroed, from *chunk, a new one of 64 KB once it has too few. */
+static void *ln_take(char **chunk, size_t *left, size_t size) {
+    if (size > 1 << 14) return xcalloc(1, size);   /* a large one, on its own */
+    if (size > *left) *chunk = xcalloc(1, 1 << 16), *left = 1 << 16;
+    void *p = *chunk;
+    *chunk += size, *left -= size;
+    return p;
+}
+
 static Ln *ln_new(int op, int t, int n) {
-    Ln *x = xcalloc(1, sizeof *x);
+    Ln *x = ln_take(&ln_chunk, &ln_left, (sizeof(Ln) + sizeof(Ln *) * (size_t)n + 15) & ~(size_t)15);
+    x->z = ln_take(&ln_cold, &ln_cold_left, sizeof(LnCold));
     x->op = (short)op, x->t = (short)t, x->n = n;
-    if (n) x->a = xcalloc((size_t)n, sizeof *x->a);
+    if (n) x->a = (Ln **)(x + 1);
     return x;
 }
 
@@ -28281,9 +28515,35 @@ static void ly_filter(Ln *q, Ln **conj, int n, int stmt);
 static Ln *ly_val(Ln *x);
 static int ly_free_vars;   /* ly_free takes a state variable for an input, read whole */
 
+static Ln *ly_let_call(Def *d, Expr *e, Ctx c, LyEnv *env, Ln *(*how)(Expr *, Ctx, LyEnv *));
+
+/* e, a call of a LET's definition without parameters: one of in, lowered
+   in its scope, if it lowers; the engine binds it as let_env would. */
+static int ly_free_let(Expr *e, Ctx c, LyEnv *env, LyEnv **in) {
+    Def *d = e->def;
+    if (d->kind != D_OP || d->nparams || ly_priming) return 0;
+    for (LyEnv *q = *in; q; q = q->next) if (q->d == d) return 1;
+    LyEnv *p = env;
+    while (p && !(p->let && p->d == d)) p = p->next;
+    if (!p) return 0;
+    sigjmp_buf here, *was = ly_fail_to;
+    int vars = ly_free_vars;
+    ly_fail_to = &here, ly_free_vars = 0;
+    if (sigsetjmp(here, 0)) { ly_fail_to = was, ly_free_vars = vars; return 0; }
+    Ln *x = ly_val(ly_let_call(d, e, c, env, ly_lower));
+    ly_fail_to = was, ly_free_vars = vars;
+    LyEnv *q = xcalloc(1, sizeof *q);
+    *q = (LyEnv){.d = d, .n = x, .next = *in};
+    *in = q;
+    return 1;
+}
+
+static Def *ly_free_at[66];   /* ly_free's: at each depth, the function definition it is in */
+
 static int ly_free(Expr *e, Ctx c, LyEnv *env, LyEnv **in, int depth) {
     if (!e) return 1;
     if (depth > 64) return 0;
+    ly_free_at[depth] = NULL;
     switch (e->kind) {
     case K_DECL:
         if (ly_free_vars && e->def->kind == D_VAR && e->def->var_index >= 0 && layouts[e->def->var_index] && !ly_priming && !c.inst) {   /* the state's: an input */
@@ -28313,15 +28573,33 @@ static int ly_free(Expr *e, Ctx c, LyEnv *env, LyEnv **in, int depth) {
     }
     case K_CALL: {
         Def *d = e->def;
+        if (d->local == 2 && !d->replacement) {
+            for (LyEnv *p = env; p; p = p->next) if (p->let && p->d == d) return ly_free_let(e, c, env, in);
+            if (env_find(c.env, d)) return 0;
+            break;   /* a LET's within e: the engine binds it */
+        }
         Ctx at = c;
         LyEnv *within = env;
         if (d->replacement) d = d->replacement, at = (Ctx){NULL, NULL}, within = NULL;   /* the configuration's, of the root module */
+        if (d->kind == D_FCN && !d->replacement && !d->local && !e->n && d->nb == 1 && d->body) {   /* a function definition: its body's, and its domain's */
+            for (int i = 0; i < depth; i++) if (ly_free_at[i] == d) return 0;   /* a recursive one: the engine's */
+            ly_free_at[depth] = d;
+            if (!ly_free(d->bounds[0].set, at, within, in, depth + 1) || !ly_free(d->body, at, within, in, depth + 1)) return 0;
+            break;
+        }
         if (d->replacement || d->kind != D_OP || d->local || (d->native && impure_native(d))) return 0;
         if (!d->native && (d->recursive || !d->body || !ly_free(d->body, at, within, in, depth + 1))) return 0;
         break;
     }
     case X_NUM: case X_STR: case X_BOOL: case X_SETENUM: case X_TUPLE: case X_RECORD: case X_RCDSET: case X_FCNSET:
     case X_FCN: case X_APPLY: case X_DOT: case X_EXCEPT: case X_FILTER: case X_MAP: case X_FORALL: case X_EXISTS:
+    case X_LET:
+        for (int i = 0; i < e->ndefs; i++) {
+            Def *d = e->defs[i];
+            if (!ly_free(d->body, c, env, in, depth + 1)) return 0;
+            for (int j = 0; j < d->nb; j++) if (!ly_free(d->bounds[j].set, c, env, in, depth + 1)) return 0;
+        }
+        break;
     case X_CHOOSE: case X_IF: case X_CASE: case K_BOOLEAN: case K_STRINGSET: case K_AND: case K_OR: case K_NOT:
     case K_IMPLIES: case K_EQUIV: case K_EQ: case K_NEQ: case K_IN: case K_NOTIN: case K_CUP: case K_CAP:
     case K_SETMINUS: case K_SUBSETEQ: case K_SUBSET: case K_UNION: case K_DOMAIN: case K_TIMES:
@@ -28370,7 +28648,7 @@ static Ln *ly_shallow(Expr *e, Ctx c, LyEnv *env) {
     *s = *e;
     s->fixed = 0, s->pure = 0, s->apure = 0, s->noisy = 0, s->nanames = 0, s->anames = NULL, s->value = NULL, s->fast = NULL, s->fast_fcn = NULL;
     s->args = xcalloc((size_t)e->n + 1, sizeof *s->args);
-    x->defs = xcalloc((size_t)e->n + 1, sizeof *x->defs);
+    x->z->defs = xcalloc((size_t)e->n + 1, sizeof *x->z->defs);
     for (int i = 0; i < e->n; i++) {
         x->a[i] = ly_val(ly_lower(e->args[i], c, env));
         if (x->a[i]->t == LT_P) ly_fail();
@@ -28380,10 +28658,42 @@ static Ln *ly_shallow(Expr *e, Ctx c, LyEnv *env) {
         *b = *e->args[i];
         b->kind = K_BOUND, b->def = d, b->n = 0, b->args = NULL, b->nb = 0, b->bounds = NULL;
         b->fixed = 0, b->pure = 0, b->apure = 0, b->nanames = 0, b->anames = NULL, b->value = NULL, b->fast = NULL, b->fast_fcn = NULL;
-        s->args[i] = b, x->defs[i] = d;
+        s->args[i] = b, x->z->defs[i] = d;
     }
-    x->e = s, x->c = c;
+    x->z->e = s, x->z->c = c;
     return x;
+}
+
+static int64_t ly_eval_keyed(Ln *x, const int64_t *key);
+
+/* x, an LN_EVAL of constants, computed once; an error left to x as it
+   runs, where the engine would raise it. */
+static Ln *ly_fold(Ln *x) {
+    if (x->n > 15) return x;
+    int64_t key[16];
+    for (int i = 0; i < x->n; i++) key[i] = x->a[i]->k;
+    sigjmp_buf here, *was = ly_fail_to;
+    ly_fail_to = &here;
+    if (sigsetjmp(here, 0)) { ly_fail_to = was; return x; }
+    int64_t v = ly_eval_keyed(x, key);
+    ly_fail_to = was;
+    return ln_const(x->t, v);
+}
+
+static Ln *ly_generic(Expr *e, Ctx c, LyEnv *env);
+
+/* e's value, if it is computed from constants alone and without error; else NULL. */
+static Ln *ly_known(Expr *e, Ctx c, LyEnv *env) {
+    LyEnv *in = NULL;
+    if (expr_scan(e) & (SCAN_IMPURE | SCAN_PRINTS) || !ly_free(e, c, env, &in, 0)) return NULL;
+    for (LyEnv *q = in; q; q = q->next) if (q->n->op != LN_CONST || q->d->kind == D_VAR) return NULL;
+    sigjmp_buf here, *was = ly_fail_to;
+    volatile int unrolled = ly_unrolled;
+    ly_fail_to = &here;
+    if (sigsetjmp(here, 0)) { ly_fail_to = was, ly_unrolled = unrolled; return NULL; }   /* an error: lowered as it was */
+    Ln *x = ly_generic(e, c, env);
+    ly_fail_to = was;
+    return x->op == LN_CONST ? x : NULL;
 }
 
 /* e, which reads no state, computed by the engine from its inputs. */
@@ -28409,14 +28719,14 @@ static Ln *ly_generic(Expr *e, Ctx c, LyEnv *env) {
         eval_restore(es);
         return x;
     }
-    int n = 0;
-    for (LyEnv *q = in; q; q = q->next) n++;
+    int n = 0, known = 1;
+    for (LyEnv *q = in; q; q = q->next) n++, known &= q->n->op == LN_CONST && q->d->kind != D_VAR;
     Ln *x = ln_new(LN_EVAL, ly_boolean_kind(e) ? LT_B : LT_ID, n);
-    x->e = e, x->c = c;
-    x->defs = xcalloc((size_t)n, sizeof *x->defs);
+    x->z->e = e, x->z->c = c;
+    x->z->defs = xcalloc((size_t)n, sizeof *x->z->defs);
     int i = 0;
-    for (LyEnv *q = in; q; q = q->next, i++) x->defs[i] = q->d, x->a[i] = q->n;
-    return x;
+    for (LyEnv *q = in; q; q = q->next, i++) x->z->defs[i] = q->d, x->a[i] = ly_val(q->n);   /* a parameter may be a place: its value */
+    return known ? ly_fold(x) : x;
 }
 
 static Ln *ly_val(Ln *x) {   /* a value: a place read */
@@ -28431,6 +28741,7 @@ static Ln *ly_int(Ln *x) {
     if (x->t == LT_I) return x;
     if (x->t != LT_ID) ly_fail();
     if (x->op == LN_CONST && lid_v[x->k]->kind == V_INT) return ln_const(LT_I, lid_v[x->k]->u.i);   /* a constant's integer, once */
+    if (x->op == LN_IF) return ly_if(x->a[0], ly_int(x->a[1]), ly_int(x->a[2]));   /* each arm's integer: a CASE of constants is of integers, which the C writes */
     Ln *r = ln_new(LN_TOINT, LT_I, 1);
     r->a[0] = x;
     return r;
@@ -28441,7 +28752,12 @@ static Ln *ly_bool(Ln *x) {
     if (x->t == LT_ID) {   /* a Boolean, as it runs, or the engine's */
         Ln *b = ln_new(LN_TOBOOL, LT_B, 1);
         b->a[0] = x;
-        return b;
+        if (x->op != LN_READ || x->l->kind != LY_ATOM) return b;
+        Ln *r = ln_new(LN_RANK, LT_B, 2);   /* an atom read: by its rank, each answer kept, as ly_by_rank's */
+        r->a[0] = x, r->a[1] = b, r->l = x->l;
+        r->ntab = x->l->n;
+        r->tab = xcalloc((size_t)r->ntab + 1, sizeof(int));
+        return r;
     }
     if (x->t != LT_B) ly_fail();
     return x;
@@ -28471,8 +28787,10 @@ static Ln **ly_shared;
 static int ly_nshared, ly_sharing;
 static unsigned ly_stamp;   /* the successor the checks run on */
 
+static Def *ly_fcndef(Expr *f, Ctx *c, LyEnv **env);
+static int ly_unrollable(Expr **args, int n, Ctx c, LyEnv *env);
 static Ln *ly_call(Def *d, Expr **args, int n, Ctx c, LyEnv *env, Expr *e) {
-    if (d->kind != D_OP || d->native || d->recursive || d->nparams != n || !d->body) return ly_generic(e, c, env);
+    if (d->kind != D_OP || d->native || d->nparams != n || !d->body || (d->recursive && !ly_unrollable(args, n, c, env))) return ly_generic(e, c, env);
     if (ly_sharing && !ly_priming && !n && !c.inst && d->local != 2) {
         for (int i = 0; i < ly_nshared; i++) if (ly_shared_defs[i] == d) return ly_shared[i];
         Ln *x = ly_lower(d->body, c, env);
@@ -28490,10 +28808,53 @@ static Ln *ly_call(Def *d, Expr **args, int n, Ctx c, LyEnv *env, Expr *e) {
     LyEnv *inner = env;
     for (int i = 0; i < n; i++) {
         LyEnv *p = xcalloc(1, sizeof *p);
-        *p = (LyEnv){d->params[i], ly_lower(args[i], c, env), inner, args[i], c, env, 0};
+        Ln *k = d->recursive ? ly_known(args[i], c, env) : NULL;   /* a known argument: its value, which each level's tests fold */
+        *p = (LyEnv){d->params[i], k ? k : ly_lower(args[i], c, env), inner, args[i], c, env, 0};
         inner = p;
     }
-    return ly_lower(d->body, c, inner);
+    if (!d->recursive) return ly_lower(d->body, c, inner);
+    ly_unrolled++, ly_unrolls++;   /* its arguments known: each level's tests fold (specs/rec-unfold) */
+    Ln *x = ly_lower(d->body, c, inner);
+    ly_unrolled--;
+    return x;
+}
+
+/* A recursive call's arguments, which it is unrolled at: each known, or
+   the name of a definition (its function's applications are unrolled). */
+static int ly_unrollable(Expr **args, int n, Ctx c, LyEnv *env) {
+    if (ly_unrolled > 64 || ly_unrolls >= LY_UNROLLS) return 0;
+    for (int i = 0; i < n; i++) {
+        Ctx at = c;
+        LyEnv *in = env;
+        if (!ly_fcndef(args[i], &at, &in) && !ly_known(args[i], c, env)) return 0;
+    }
+    return 1;
+}
+
+/* e, a call of d: its body lowered; if that fails, the engine's body over
+   the arguments lowered, as values; else the engine's call. */
+static Ln *ly_call_or_engine(Def *d, Expr *e, Ctx c, LyEnv *env) {
+    sigjmp_buf here, *was = ly_fail_to;
+    Ln *at = ly_at;
+    volatile int body = 0, priming = ly_priming, unrolled = ly_unrolled;
+    ly_fail_to = &here;
+    if (sigsetjmp(here, 0)) {
+        ly_at = at, ly_priming = priming, ly_unrolled = unrolled;
+        if (body++ || d->kind != D_OP || d->native || d->recursive || d->nparams != e->n || !d->body || !e->n) { ly_fail_to = was; return ly_generic(e, c, env); }
+        LyEnv *inner = env;
+        for (int i = 0; i < e->n; i++) {
+            if (d->params[i]->arity) ly_fail();
+            LyEnv *p = xcalloc(1, sizeof *p);
+            *p = (LyEnv){d->params[i], ly_val(ly_lower(e->args[i], c, env)), inner, e->args[i], c, env, 0};
+            inner = p;
+        }
+        Ln *x = ly_generic(d->body, c, inner);
+        ly_fail_to = was;
+        return x;
+    }
+    Ln *x = ly_call(d, e->args, e->n, c, env, e);
+    ly_fail_to = was;
+    return x;
 }
 
 /* v enumerated, if it is a set small enough to bind over; else NULL. */
@@ -28525,9 +28886,9 @@ static Ln *ly_domain_of(Ln *s) {
     if (!v) ly_fail();
     Ln *d = ln_new(LN_CONST, LT_ID, 0);
     d->k = s->k;
-    d->ndom = v->n;
-    d->dom = xcalloc((size_t)v->n + 1, sizeof(int));
-    for (int i = 0; i < v->n; i++) d->dom[i] = lid(v->u.set.elems[i]);
+    d->z->ndom = v->n;
+    d->z->dom = xcalloc((size_t)v->n + 1, sizeof(int));
+    for (int i = 0; i < v->n; i++) d->z->dom[i] = lid(v->u.set.elems[i]);
     return d;
 }
 
@@ -28548,6 +28909,82 @@ static int ly_bounds(Expr *e, Def ***defs, Expr ***sets) {
     for (int i = 0, j = 0; i < e->nb; i++)
         for (int m = 0; m < e->bounds[i].n; m++, j++) (*defs)[j] = e->bounds[i].defs[m], (*sets)[j] = e->bounds[i].set;
     return total;
+}
+
+/* {m \in S : P}, e, S a subset: a place of S's layout. */
+static Ln *ly_set_filter(Expr *e, Ctx c, LyEnv *env) {
+    if (e->nb != 1 || e->bounds[0].tuple || e->bounds[0].n != 1 || !e->bounds[0].set) return ly_generic(e, c, env);
+    Ln *s = ly_lower(e->bounds[0].set, c, env);
+    if (s->t != LT_P || s->l->kind != LY_SUBSET) return ly_generic(e, c, env);
+    Ln *x = ln_new(LN_FILTER, LT_P, 2);
+    x->a[0] = s, x->l = s->l, x->slot = ly_nslots++;
+    Ln *m = ln_new(LN_SLOT, LT_ID, 0);
+    m->k = x->slot;
+    LyEnv *p = xcalloc(1, sizeof *p);
+    *p = (LyEnv){.d = e->bounds[0].defs[0], .n = m, .next = env};
+    x->a[1] = ly_bool(ly_lower(e->args[0], c, p));
+    return x;
+}
+
+static int ly_concrete(Value *v, int depth);
+
+/* {f : m \in S}, e, S a subset and f a function of m alone, of atoms: a subset of
+   f's values over S's universe, each element's taken once, as lowering:
+   a place of its own layout, in words of its own, made by tab, from the
+   rank of an element of S to that of its value; -1 where f fails, the
+   engine's to report if S holds it. */
+static Ln *ly_set_image(Expr *e, Ctx c, LyEnv *env) {
+    if (e->nb != 1 || e->bounds[0].tuple || e->bounds[0].n != 1 || !e->bounds[0].set) return ly_generic(e, c, env);
+    Ln *s = ly_lower(e->bounds[0].set, c, env);
+    if (s->t != LT_P || s->l->kind != LY_SUBSET) return ly_generic(e, c, env);
+    Def *m = e->bounds[0].defs[0];
+    LyEnv one = {.d = m, .n = ln_new(LN_SLOT, LT_ID, 0)}, *in = NULL;
+    int vars = ly_free_vars;
+    ly_free_vars = 0;
+    int free = ly_free(e->args[0], c, &one, &in, 0);
+    ly_free_vars = vars;
+    if (!free || (in && (in->d != m || in->next)) || expr_scan(e->args[0]) & (SCAN_IMPURE | SCAN_PRINTS)) return ly_generic(e, c, env);
+    Layout *from = s->l->sub[0];
+    Value **of = xcalloc((size_t)from->n + 1, sizeof *of);
+    List vals = {0};
+    Arena *saved = arena;
+    sigjmp_buf here, *was = handler;
+    int silent = silent_errors;
+    handler = &here, silent_errors = 1, arena = &perm_arena;
+    for (volatile int r = 0; r < from->n; r++) {
+        EvalState es = eval_save();
+        if (sigsetjmp(here, 0)) { eval_restore(es); error_reset(); of[r] = NULL; continue; }
+        Value *v = eval(e->args[0], (Ctx){mk_binding(m, from->univ->u.set.elems[r], c.env), c.inst});
+        eval_restore(es);
+        of[r] = v->kind <= V_MODEL ? v : NULL;   /* an atom, of one encoding */
+        if (of[r]) PUSH(vals.v, vals.n, of[r]);
+    }
+    Value *u = list_set(&vals);
+    const char *why = NULL;
+    Layout *to = ly_atom(u, &why);
+    handler = was, silent_errors = silent, arena = saved;
+    if (!to || to->n > LY_SLOTS_MAX) { xfree(of); return ly_generic(e, c, env); }
+    to->canon = xcalloc((size_t)to->n + 1, sizeof *to->canon);
+    for (int r = 0; r < to->n; r++) to->canon[r] = ly_enc(to->univ->u.set.elems[r]);
+    Ln *x = ln_new(LN_IMAGE, LT_P, 1);
+    x->a[0] = s;
+    x->l = ly_new(LY_SUBSET, to->n);
+    x->l->sub = xcalloc(1, sizeof *x->l->sub);
+    x->l->sub[0] = to;
+    x->l->bits = 1 + to->n;
+    x->tab = xmalloc(sizeof(int) * (size_t)(from->n + 1)), x->ntab = from->n;
+    for (int r = 0; r < from->n; r++) {
+        int lo = 0, hi = to->n - 1;
+        if (!of[r]) { x->tab[r] = -1; continue; }
+        while (lo < hi) {   /* of[r] is one of them */
+            int mid = (lo + hi) / 2;
+            if (vcmp(to->univ->u.set.elems[mid], of[r]) < 0) lo = mid + 1;
+            else hi = mid;
+        }
+        x->tab[r] = lo;
+    }
+    xfree(of);
+    return x;
 }
 
 /* A quantifier op of e over its names to the i-th, around what body lowers
@@ -28603,11 +29040,11 @@ static void ly_filter(Ln *q, Ln **conj, int n, int stmt) {
     int k = 0;
     while (k < n && (stmt ? conj[k]->op == SN_GUARD && ly_only_slot(conj[k]->a[0], q->slot) : ly_only_slot(conj[k], q->slot))) k++;
     if (!k) return;
-    q->nfilt = k;
-    q->filt = xcalloc((size_t)k, sizeof *q->filt);
-    for (int i = 0; i < k; i++) q->filt[i] = stmt ? conj[i]->a[0] : conj[i];
+    q->z->nfilt = k;
+    q->z->filt = xcalloc((size_t)k, sizeof *q->z->filt);
+    for (int i = 0; i < k; i++) q->z->filt[i] = stmt ? conj[i]->a[0] : conj[i];
     size_t words = (size_t)(q->a[0]->l->n + 63) / 64;
-    q->fyes = xcalloc(words, sizeof(uint64_t)), q->fno = xcalloc(words, sizeof(uint64_t));
+    q->z->fyes = xcalloc(words, sizeof(uint64_t)), q->z->fno = xcalloc(words, sizeof(uint64_t));
 }
 
 /* The variables v is made of, a variable or a tuple of them (veq takes a
@@ -28616,8 +29053,8 @@ static void ly_filter(Ln *q, Ln **conj, int n, int stmt) {
 static void ly_vars_of(Expr *v, Ctx c, Ln *same, int depth) {
     if (depth > 64) ly_fail();
     if (v->kind == K_DECL && v->def->kind == D_VAR && v->def->var_index >= 0 && layouts[v->def->var_index] && !c.inst) {
-        if (same->ndom == nvars) ly_fail();
-        same->dom[same->ndom++] = v->def->var_index;
+        if (same->z->ndom == nvars) ly_fail();
+        same->z->dom[same->z->ndom++] = v->def->var_index;
     } else if (v->kind == X_TUPLE)
         for (int i = 0; i < v->n; i++) ly_vars_of(v->args[i], c, same, depth + 1);
     else if (v->kind == K_CALL && !v->n && v->def->kind == D_OP && !v->def->native && !v->def->replacement && !v->def->recursive && v->def->local != 2 && v->def->body)
@@ -28672,15 +29109,15 @@ static Ln *ly_lower(Expr *e, Ctx c, LyEnv *env) {
         int sq = e->kind == X_SQACT;
         a = ly_lower_b(e->args[0], c, env);
         b = ln_new(LN_SAME, LT_B, 0);
-        b->dom = xcalloc((size_t)nvars + 1, sizeof(int));
+        b->z->dom = xcalloc((size_t)nvars + 1, sizeof(int));
         ly_vars_of(e->args[1], c, b, 0);
-        b->a = xcalloc((size_t)(2 * b->ndom) + 1, sizeof(Ln *));   /* each one's value, in the state and the successor */
-        for (int i = 0; i < 2 * b->ndom; i++) {
+        b->a = xcalloc((size_t)(2 * b->z->ndom) + 1, sizeof(Ln *));   /* each one's value, in the state and the successor */
+        for (int i = 0; i < 2 * b->z->ndom; i++) {
             Ln *v = ln_new(LN_VAR, LT_P, 0);
-            v->k = b->dom[i / 2], v->l = layouts[v->k], v->next = i & 1;
+            v->k = b->z->dom[i / 2], v->l = layouts[v->k], v->next = i & 1;
             b->a[i] = ly_val(v);
         }
-        b->n = 2 * b->ndom;
+        b->n = 2 * b->z->ndom;
         if (!sq) {
             Ln *not = ln_new(LN_NOT, LT_B, 1);
             not->a[0] = b, b = not;
@@ -28710,12 +29147,19 @@ static Ln *ly_lower(Expr *e, Ctx c, LyEnv *env) {
         return x;
     case X_APPLY:
         if (e->n != 2) return ly_generic(e, c, env);
+        if ((x = ly_fcndef_at(e, c, env))) return x;
         a = ly_lower(e->args[0], c, env);
         if (a->t != LT_P) return ly_generic(e, c, env);
+        if (a->l->kind == LY_SEQ) {
+            x = ln_new(LN_SEQAT, LT_P, 2);
+            x->a[0] = a, x->a[1] = ly_int(ly_lower(e->args[1], c, env)), x->l = a->l->sub[0];
+            return x;
+        }
         if (a->l->kind != LY_FCN) ly_fail();
         return ly_apply(a, ly_val(ly_lower(e->args[1], c, env)));
     case X_DOT:
         a = ly_lower(e->args[0], c, env);
+        if (a->t == LT_P && a->l->kind == LY_ATOM) a = ly_val(a);   /* a record of an atom's universe: its value's field */
         if (a->t == LT_P) {
             if (a->l->kind != LY_REC || !a->l->perm) ly_fail();
             int64_t off = 2;
@@ -28753,8 +29197,24 @@ static Ln *ly_lower(Expr *e, Ctx c, LyEnv *env) {
         x->a[0] = ly_lower_b(e->args[0], c, env), x->a[1] = ly_lower_b(e->args[1], c, env);
         return x;
     case K_EQ: case K_NEQ:
+        a = ly_lower(e->args[0], c, env), b = ly_lower(e->args[1], c, env);
+        if (b->t == LT_P && b->l->kind == LY_SUBSET) x = a, a = b, b = x;
+        if (a->t == LT_P && a->l->kind == LY_SUBSET && b->op == LN_CONST && b->t == LT_ID && is_set(lid_v[b->k]) && set_size(lid_v[b->k]) == 0) {
+            x = ln_new(LN_EMPTY, LT_B, 1);   /* S = {}: no element's bit */
+            x->a[0] = a;
+            if (e->kind == K_EQ) return x;
+            Ln *not = ln_new(LN_NOT, LT_B, 1);
+            not->a[0] = x;
+            return not;
+        }
+        if (b->t == LT_P && b->l->kind == LY_SEQ) x = a, a = b, b = x;
+        if (a->t == LT_P && a->l->kind == LY_SEQ && b->op == LN_CONST && b->t == LT_ID
+            && (lid_v[b->k]->kind == V_TUPLE || lid_v[b->k]->kind == V_FCN) && !lid_v[b->k]->n) {
+            x = ln_new(LN_SEQLEN, LT_I, 1);   /* q = <<>>: Len(q) = 0, its value never made */
+            x->a[0] = a, a = x, b = ln_const(LT_I, 0);
+        }
         x = ln_new(e->kind == K_EQ ? LN_EQ : LN_NEQ, LT_B, 2);
-        x->a[0] = ly_val(ly_lower(e->args[0], c, env)), x->a[1] = ly_val(ly_lower(e->args[1], c, env));
+        x->a[0] = ly_val(a), x->a[1] = ly_val(b);
         if (x->a[0]->t == LT_P || x->a[1]->t == LT_P) ly_fail();
         if ((x->a[0]->t == LT_I) != (x->a[1]->t == LT_I)) x->a[0] = ly_int(x->a[0]), x->a[1] = ly_int(x->a[1]);
         if ((x->a[0]->t == LT_B) != (x->a[1]->t == LT_B)) ly_fail();
@@ -28782,19 +29242,42 @@ static Ln *ly_lower(Expr *e, Ctx c, LyEnv *env) {
     }
     case X_EXISTS: return ly_quantifier(LN_EXISTS, e, c, env, ly_lower_b);
     case X_FORALL: return ly_quantifier(LN_FORALL, e, c, env, ly_lower_b);
-    case X_IF:
-        x = ln_new(LN_IF, LT_B, 3);
-        x->a[0] = ly_lower_b(e->args[0], c, env);
-        x->a[1] = ly_val(ly_lower(e->args[1], c, env)), x->a[2] = ly_val(ly_lower(e->args[2], c, env));
-        if (x->a[1]->t != x->a[2]->t) x->a[1] = ly_int(x->a[1]), x->a[2] = ly_int(x->a[2]);
-        x->t = x->a[1]->t;
+    case X_FILTER: return ly_set_filter(e, c, env);
+    case X_MAP: return ly_set_image(e, c, env);
+    case X_CHOOSE: {   /* CHOOSE m \in S : P: the first of S, in its order, that P holds of */
+        if ((x = ly_known(e, c, env))) return x;
+        if (e->nb != 1 || e->bounds[0].tuple || e->bounds[0].n != 1 || !e->bounds[0].set) return ly_generic(e, c, env);
+        x = ln_new(LN_CHOOSE, LT_ID, 2);
+        x->a[0] = ly_domain(e->bounds[0].set, c, env);
+        x->slot = ly_nslots++;
+        Ln *m = ln_new(LN_SLOT, LT_ID, 0);
+        m->k = x->slot;
+        LyEnv *p = xcalloc(1, sizeof *p);
+        *p = (LyEnv){.d = e->bounds[0].defs[0], .n = m, .next = env};
+        x->a[1] = ly_lower_b(e->args[0], c, p);
         return x;
+    }
+    case X_IF:
+        if ((a = ly_known(e->args[0], c, env)) && a->t == LT_B) return ly_lower(e->args[a->k ? 1 : 2], c, env);   /* the other never runs */
+        return ly_if(ly_lower_b(e->args[0], c, env), ly_val(ly_lower(e->args[1], c, env)), ly_val(ly_lower(e->args[2], c, env)));
+    case X_CASE:   /* the first arm whose guard is true, as gen's: IF g1 THEN e1 ELSE IF ... ELSE OTHER's */
+        x = e->args[e->n - 2] ? NULL : ly_val(ly_lower(e->args[e->n - 1], c, env));
+        for (int i = e->n - (x ? 4 : 2); i >= 0; i -= 2) {
+            if ((a = ly_known(e->args[i], c, env)) && a->t == LT_B) {
+                if (a->k) x = ly_val(ly_lower(e->args[i + 1], c, env));
+                continue;
+            }
+            if (!x) return ly_generic(e, c, env);   /* no arm true: the engine's error */
+            x = ly_if(ly_lower_b(e->args[i], c, env), ly_val(ly_lower(e->args[i + 1], c, env)), x);
+        }
+        return x ? x : ly_generic(e, c, env);
     case X_LET:
         return ly_lower(e->args[0], c, ly_let(e, c, env));
     case K_CALL: {
         Def *d = e->def->replacement ? e->def->replacement : e->def;
         if (d->kind == D_VAR) ly_fail();
-        if (d->local == 2) return ly_let_call(d, e, c, env, ly_lower);   /* a LET's definition: in its scope */
+        if (d->local == 2 && d->kind == D_OP) return ly_let_call(d, e, c, env, ly_lower);   /* a LET's definition: in its scope */
+        if (d->local == 2) return ly_generic(e, c, env);
         char op = d->intop ? d->intop : d->native == n_mod ? '%' : d->native == n_div ? '/' : 0;
         if (op && e->n == 2 && !e->def->replacement) {
             x = ln_new(LN_INT, strchr("<l>g", op) ? LT_B : LT_I, 2);
@@ -28803,11 +29286,71 @@ static Ln *ly_lower(Expr *e, Ctx c, LyEnv *env) {
             return x;
         }
         if (e->n == 0 && d->kind == D_OP && !d->native && constant_def(d)) return ly_generic(e, c, env);
-        return ly_call(d, e->args, e->n, c, env, e);
+        if (e->n == 1 && !e->def->replacement && (d->native == n_len || d->native == n_head)) {   /* of a sequence's words */
+            a = ly_lower(e->args[0], c, env);
+            if (a->t == LT_P && a->l->kind == LY_SEQ) {
+                x = ln_new(d->native == n_len ? LN_SEQLEN : LN_SEQAT, d->native == n_len ? LT_I : LT_P, 1);
+                x->a[0] = a, x->l = d->native == n_len ? NULL : a->l->sub[0];
+                return x;
+            }
+        }
+        return ly_call_or_engine(d, e, c, env);
     }
     default:
         return ly_generic(e, c, env);
     }
+}
+
+static Ln *ly_if(Ln *g, Ln *a, Ln *b) {
+    Ln *x = ln_new(LN_IF, LT_B, 3);
+    x->a[0] = g, x->a[1] = a, x->a[2] = b;
+    if (a->t != b->t) x->a[1] = ly_int(a), x->a[2] = ly_int(b);
+    x->t = x->a[1]->t;
+    return x;
+}
+
+/* The function definition f names, f its name or a parameter bound to
+   it (in *c and *env then); NULL where it names none. */
+static Def *ly_fcndef(Expr *f, Ctx *c, LyEnv **env) {
+    while (f->kind == K_BOUND) {
+        LyEnv *p = *env;
+        while (p && p->d != f->def) p = p->next;
+        if (!p || !p->e) return NULL;
+        f = p->e, *c = p->c, *env = p->env;
+    }
+    return f->kind == K_CALL && !f->n && !f->def->replacement && f->def->kind == D_FCN ? f->def : NULL;
+}
+
+/* f[k], f a function definition (or a parameter bound to one) and k known:
+   f's body, its bound names k's, where k is in f's domain; NULL otherwise. */
+static Ln *ly_fcndef_at(Expr *e, Ctx c, LyEnv *env) {
+    Ctx fc = c;
+    LyEnv *fenv = env;   /* where f was written: its body's scope */
+    Def *d = ly_fcndef(e->args[0], &fc, &fenv);
+    if (!d || d->nb != 1 || !d->body || ly_unrolled > 64 || ly_unrolls >= LY_UNROLLS) return NULL;
+    Ln *k = ly_known(e->args[1], c, env), *dom = ly_known(d->bounds[0].set, fc, fenv);
+    if (!k || !dom || dom->t != LT_ID) return NULL;
+    Value *v = k->t == LT_ID ? lid_v[k->k] : k->t == LT_B ? BOOLV(k->k) : mk_int(k->k);
+    EvalState es = eval_save();
+    sigjmp_buf here, *was = handler;
+    int silent = silent_errors;
+    volatile int in = 0;
+    handler = &here, silent_errors = 1;
+    if (sigsetjmp(here, 0)) eval_restore(es), error_reset();
+    else in = set_member(v, lid_v[dom->k]);
+    handler = was, silent_errors = silent;
+    Bound *b = &d->bounds[0];
+    if (!in || (b->tuple && (v->kind != V_TUPLE || v->n != b->n))) return NULL;   /* not in its domain, or an error: the engine's */
+    LyEnv *inner = fenv;
+    for (int i = 0; i < b->n; i++) {
+        LyEnv *q = xcalloc(1, sizeof *q);
+        *q = (LyEnv){.d = b->defs[i], .n = ln_value(b->tuple ? v->u.fcn.vals[i] : v), .next = inner};
+        inner = q;
+    }
+    ly_unrolled++, ly_unrolls++;
+    Ln *x = ly_lower(d->body, fc, inner);
+    ly_unrolled--;
+    return x;
 }
 
 /* ---- running lowered code */
@@ -28850,7 +29393,43 @@ static int ly_rid(Layout *l, int r) {
 }
 
 /* The rank of the value of id in atom l, -1 if it has none. */
+static int ly_rank_find(Layout *l, int id);
 static int ly_rank_id(Layout *l, int id) {
+    LyIds *t = l->ids;
+    return t && id < t->n && t->rank[lid_cls[id]] != -2 ? t->rank[lid_cls[id]] : ly_rank_find(l, id);   /* lid_cls[id] <= id */
+}
+
+/* Whether v is a member of no subset of atom l's universe, as the engine
+   finds, without error: TLC compares it with each of a set's elements. */
+static int ly_in_none(Layout *l, Value *v) {
+    EvalState es = eval_save();
+    sigjmp_buf here, *was = handler;
+    int silent = silent_errors;
+    volatile int none = 0;
+    handler = &here, silent_errors = 1;
+    if (sigsetjmp(here, 0)) error_reset();
+    else {
+        Value *one = mk_set(1);
+        int i = 0;
+        while (i < l->n && (one->u.set.elems[0] = l->univ->u.set.elems[i], !element_of(v, one))) i++;
+        none = i == l->n;
+    }
+    eval_restore(es);
+    handler = was, silent_errors = silent;
+    return none;
+}
+
+/* id's rank in atom l for x \in S, S of l's subsets: -3 if it is in none
+   of them, as the engine finds (FALSE); else, if it has none, below 0 (the
+   engine's), -4 once asked. */
+static int ly_rank_in(Layout *l, int id) {
+    int r = ly_rank_id(l, id);
+    if (r != -1) return r;
+    int cls = lid_cls[id];
+    return l->ids->rank[cls] = ly_in_none(l, lid_v[cls]) ? -3 : -4;
+}
+
+static __attribute__((noinline)) int ly_rank_find(Layout *l, int id) {
     LyIds *t = ly_ids_of(l);
     int cls = lid_cls[id];
     if (t->rank[cls] == -2) {
@@ -28874,7 +29453,14 @@ static int ly_rank_id(Layout *l, int id) {
 
 /* The rank of id in atom l to pack it at: -1 if it has none, or if it is
    written otherwise than the rank's value is packed. */
+static int ly_rank_check(Layout *l, int id);
 static int ly_rank_put(Layout *l, int id) {
+    LyIds *t = l->ids;
+    if (t && id < t->n && t->ok[id] != -2) return t->ok[id] ? t->rank[lid_cls[id]] : -1;   /* ok is set only once the rank is */
+    return ly_rank_check(l, id);
+}
+
+static __attribute__((noinline)) int ly_rank_check(Layout *l, int id) {
     int r = ly_rank_id(l, id);
     if (r < 0) return -1;
     LyIds *t = ly_ids_of(l);
@@ -28902,17 +29488,17 @@ static int ly_next_passing(Ln *q, LyPlace p, int r) {
     for (int base = (r + 1) & ~63; base < n; base += 64) {
         int64_t at = p.at + 1 + base;
         int m = n - base < 64 ? n - base : 64;
-        uint64_t word = ly_get(p.w, &at, m) & ~q->fno[base >> 6];
+        uint64_t word = ly_get(p.w, &at, m) & ~q->z->fno[base >> 6];
         if (r + 1 > base) word &= ~(uint64_t)0 << (r + 1 - base);
         while (word) {
             int b = __builtin_ctzll(word), rank = base + b;
             word &= word - 1;
             uint64_t bit = (uint64_t)1 << b;
-            if (!(q->fyes[base >> 6] & bit)) {
+            if (!(q->z->fyes[base >> 6] & bit)) {
                 ly_frame[q->slot] = ly_rid(e, rank);
                 int pass = 1;
-                for (int i = 0; i < q->nfilt && pass; i++) pass = ly_b(q->filt[i]);
-                q->fyes[base >> 6] |= pass ? bit : 0, q->fno[base >> 6] |= pass ? 0 : bit;
+                for (int i = 0; i < q->z->nfilt && pass; i++) pass = ly_b(q->z->filt[i]);
+                q->z->fyes[base >> 6] |= pass ? bit : 0, q->z->fno[base >> 6] |= pass ? 0 : bit;
                 if (!pass) continue;
             }
             return rank;
@@ -28981,6 +29567,61 @@ static inline LyPlace ly_spot(Ln *x) {
     return ly_slot_place(x, &p) ? p : ly_place(x);
 }
 
+static unsigned ly_cgen;
+
+/* The slots x reads and those bound within it, at most cap each; 0 if it
+   reads the successor, or more than cap. */
+static int ly_reads(Ln *x, int *r, int *nr, int *b, int *nb, int cap, int depth) {
+    if (!x || depth > 256) return !x;
+    if ((x->op == LN_VAR && x->next) || x->op == LN_TARGET) return 0;
+    if (x->op == LN_SLOT) {
+        for (int i = 0; i < *nr; i++) if (r[i] == x->k) return 1;
+        if (*nr == cap) return 0;
+        r[(*nr)++] = (int)x->k;
+        return 1;
+    }
+    if (x->op == LN_EXISTS || x->op == LN_FORALL || x->op == LN_FILTER || x->op == LN_CHOOSE) {
+        if (*nb == cap) return 0;
+        b[(*nb)++] = x->slot;
+    }
+    for (int i = 0; i < x->n; i++) if (!ly_reads(x->a[i], r, nr, b, nb, cap, depth + 1)) return 0;
+    return 1;
+}
+
+/* Whether x's words, made before, are of the state and the slots it reads
+   now; else noted as being made. */
+static int ly_made(Ln *x) {
+    if (!x->z->ndeps) {
+        int r[64], b[64], nr = 0, nb = 0;
+        x->z->ndeps = -1;
+        if (ly_reads(x, r, &nr, b, &nb, 64, 0)) {
+            x->z->deps = xmalloc(sizeof(int) * (size_t)(nr + 1)), x->z->depv = xmalloc(sizeof(int64_t) * (size_t)(nr + 1)), x->z->ndeps = 0;
+            for (int i = 0; i < nr; i++) {
+                int bound = 0;
+                for (int j = 0; j < nb; j++) bound |= b[j] == r[i];
+                if (!bound) x->z->deps[x->z->ndeps++] = r[i];
+            }
+            x->z->ndeps++;   /* + 1: known */
+        }
+        x->z->made_gen = ly_cgen - 1;
+    }
+    if (x->z->ndeps < 0 || !x->z->words) return 0;
+    int same = x->z->made_gen == ly_cgen;
+    for (int i = 0; same && i < x->z->ndeps - 1; i++) same = x->z->depv[i] == ly_frame[x->z->deps[i]];
+    if (!same) x->z->made_gen = ly_cgen - 1;   /* not made, until made whole again */
+    return same;
+}
+
+/* x's words made, whole, for this state and its inputs: not before, so that
+   a failure midway leaves them not made. */
+static LyPlace ly_made_now(Ln *x) {
+    if (x->z->ndeps > 0) {
+        x->z->made_gen = ly_cgen;
+        for (int i = 0; i < x->z->ndeps - 1; i++) x->z->depv[i] = ly_frame[x->z->deps[i]];
+    }
+    return (LyPlace){x->z->words, 0};
+}
+
 static LyPlace ly_place(Ln *x) {
     LyPlace p;
     switch (x->op) {
@@ -29002,6 +29643,41 @@ static LyPlace ly_place(Ln *x) {
         return p;
     case LN_TARGET:
         return (LyPlace){ly_next[x->k], 0};
+    case LN_SEQAT: {   /* out of 1..Len: the engine's error */
+        p = ly_place(x->a[0]);
+        int lb = ly_width(x->a[0]->l->n + 1);
+        int64_t at = p.at, len = (int64_t)ly_get(p.w, &at, lb), i = x->n > 1 ? ly_id(x->a[1]) : 1;
+        if (i < 1 || i > len) ly_fail();
+        p.at += lb + (i - 1) * x->l->bits;
+        return p;
+    }
+    case LN_FILTER: {   /* a[0]'s bits whose element passes a[1] */
+        if (ly_made(x)) return (LyPlace){x->z->words, 0};
+        LyPlace s = ly_spot(x->a[0]);
+        Layout *l = x->l;
+        size_t words = (size_t)(l->bits + 63) / 64;
+        if (!x->z->words) x->z->words = xmalloc(words * sizeof(uint64_t));
+        memset(x->z->words, 0, words * sizeof(uint64_t));
+        for (int r = ly_next_rank(s, l->n, -1); r >= 0; r = ly_next_rank(s, l->n, r)) {
+            ly_frame[x->slot] = ly_rid(l->sub[0], r);
+            if (ly_b(x->a[1])) x->z->words[(1 + r) >> 6] |= (uint64_t)1 << ((1 + r) & 63);
+        }
+        return ly_made_now(x);
+    }
+    case LN_IMAGE: {   /* the bits, by tab, of a[0]'s */
+        if (ly_made(x)) return (LyPlace){x->z->words, 0};
+        LyPlace s = ly_spot(x->a[0]);
+        size_t words = (size_t)(x->l->bits + 63) / 64;
+        if (s.w[s.at >> 6] >> (s.at & 63) & 1) ly_fail();   /* an interval: the engine's */
+        if (!x->z->words) x->z->words = xmalloc(words * sizeof(uint64_t));
+        memset(x->z->words, 0, words * sizeof(uint64_t));
+        for (int r = ly_next_rank(s, x->ntab, -1); r >= 0; r = ly_next_rank(s, x->ntab, r)) {
+            if (x->tab[r] < 0) ly_fail();
+            int b = 1 + x->tab[r];
+            x->z->words[b >> 6] |= (uint64_t)1 << (b & 63);
+        }
+        return ly_made_now(x);
+    }
     }
     ly_fail();
 }
@@ -29022,16 +29698,25 @@ static int ly_concrete(Value *v, int depth) {
 
 static Value **ly_own;   /* the state ly_eval_generic computes in: its inputs' variables */
 
-static int64_t ly_eval_generic(Ln *x) {
+static int64_t ly_eval_keyed(Ln *x, const int64_t *key);
+
+static __attribute__((noinline)) int64_t ly_eval_generic(Ln *x) {   /* out of ly_id, whose frames its keys would widen */
     int64_t key[16];
     if (x->n > 15) ly_fail();
     for (int i = 0; i < x->n; i++) {
         if (x->a[i]->t == LT_P) ly_fail();
         key[i] = ly_id(x->a[i]);   /* an id, or a Boolean's or an integer's value */
     }
-    LyMemo *m = x->memo;
+    return ly_eval_keyed(x, key);
+}
+
+/* x's value, its inputs' ids (or Booleans' or integers' values) key: kept
+   by them, else the engine's. */
+static int64_t ly_eval_keyed(Ln *x, const int64_t *key) {
+    if (x->n > 15) ly_fail();
+    LyMemo *m = x->z->memo;
     if (!m) {
-        m = x->memo = xcalloc(1, sizeof *m);
+        m = x->z->memo = xcalloc(1, sizeof *m);
         m->width = x->n;
         m->size = 64;
         m->keys = xcalloc(m->size * (size_t)(m->width + 1), sizeof(int64_t));
@@ -29047,18 +29732,18 @@ static int64_t ly_eval_generic(Ln *x) {
     /* computed by the engine, its inputs bound: a state variable's as a
        state of its own, which the engine's caches of the state (memo_epoch,
        fast_stamp) take for another, before and after */
-    Env *volatile env = x->c.env;   /* built before the jump point */
+    Env *volatile env = x->z->c.env;   /* built before the jump point */
     Value **own = ly_own;
     EvalState es = eval_save();   /* the state, as it was, put back by eval_restore */
     int vars = 0;
     for (int i = 0; i < x->n; i++) {
         Ln *in = x->a[i];
         Value *v = in->t == LT_B ? BOOLV(key[i]) : in->t == LT_I ? mk_int(key[i]) : lid_v[key[i]];
-        if (x->defs[i]->kind == D_VAR) {
+        if (x->z->defs[i]->kind == D_VAR) {
             if (!own) own = ly_own = xcalloc((size_t)nvars + 1, sizeof *own);
             if (!vars++) memset(own, 0, sizeof *own * (size_t)nvars);
-            own[x->defs[i]->var_index] = v;
-        } else env = mk_binding(x->defs[i], v, env);
+            own[x->z->defs[i]->var_index] = v;
+        } else env = mk_binding(x->z->defs[i], v, env);
     }
     if (vars) cur_state = own, next_state = NULL, gen_target = NULL, memo_epoch++, fast_stamp++;
     sigjmp_buf here, *was = handler;
@@ -29069,7 +29754,7 @@ static int64_t ly_eval_generic(Ln *x) {
         if (vars) memo_epoch++, fast_stamp++;
         ly_fail();
     }
-    Value *v = eval(x->e, (Ctx){env, x->c.inst});
+    Value *v = eval(x->z->e, (Ctx){env, x->z->c.inst});
     handler = was, silent_errors = silent;
     if (vars) {
         cur_state = es.cur_state, next_state = es.next_state, gen_target = es.gen_target, memo_epoch++, fast_stamp++;
@@ -29181,10 +29866,66 @@ static int64_t ly_read(Ln *x, LyPlace p) {
     return lid_encoded(ly_read_buf.s, ly_read_buf.n);
 }
 
+/* x.f of the record id, kept in x's table by id. */
+static int64_t ly_dot(Ln *x, int id) {
+    if (x->ntab <= id) {
+        int n = lid_n * 2;
+        x->tab = xrealloc(x->tab, sizeof(int) * (size_t)n);
+        memset(x->tab + x->ntab, 0, sizeof(int) * (size_t)(n - x->ntab));
+        x->ntab = n;
+    }
+    if (!x->tab[id]) {
+        Value *r = lid_v[id];
+        int found = -1;
+        if (r->kind == V_FCN && r->made == MADE_RECORD)
+            for (int i = 0; i < r->n; i++) if (r->u.fcn.keys[i]->kind == V_STR && r->u.fcn.keys[i]->u.i == x->k) found = lid(r->u.fcn.vals[i]);
+        if (found < 0) ly_fail();
+        if (x->ntab <= id) ly_fail();
+        x->tab[id] = found + 1;
+    }
+    return x->tab[id] - 1;
+}
+
+/* x, LN_TOINT of an atom read, at rank k: its integer, kept in x's tables. */
+static int64_t ly_toint_rank(Ln *x, int k) {
+    Ln *r = x->a[0];
+    if (!x->z->ival) x->z->ival = xcalloc((size_t)r->l->n + 1, sizeof *x->z->ival), x->tab = xcalloc((size_t)r->l->n + 1, sizeof(int)), x->ntab = r->l->n;
+    if (k < x->ntab && x->tab[k]) return x->z->ival[k];
+    int id = ly_rid(r->l, k);   /* first: it may intern, moving lid_v */
+    Value *v = lid_v[id];
+    if (v->kind != V_INT || k >= x->ntab) ly_fail();
+    x->tab[k] = 1, x->z->ival[k] = v->u.i;
+    return v->u.i;
+}
+
+static int ly_dom_list(Ln *d, int **ids);
 static int64_t ly_id(Ln *x) {
     switch (x->op) {
     case LN_CONST: return x->k;
     case LN_SLOT: return ly_frame[x->k];
+    case LN_SEQLEN: {
+        LyPlace p = ly_place(x->a[0]);
+        return (int64_t)ly_get(p.w, &p.at, ly_width(x->a[0]->l->n + 1));
+    }
+    case LN_CHOOSE: {   /* none: the engine's error */
+        Ln *d = x->a[0];
+        if (d->t == LT_P) {
+            LyPlace p = ly_place(d);
+            Layout *e = d->l->sub[0];
+            if (p.w[p.at >> 6] >> (p.at & 63) & 1) ly_fail();   /* an interval: the engine's */
+            for (int r = ly_next_rank(p, d->l->n, -1); r >= 0; r = ly_next_rank(p, d->l->n, r)) {
+                ly_frame[x->slot] = ly_rid(e, r);
+                if (ly_b(x->a[1])) return ly_frame[x->slot];
+            }
+            ly_fail();
+        }
+        int *dom, ndom = ly_dom_list(d, &dom);
+        for (int i = 0; i < ndom; i++) {
+            ly_frame[x->slot] = dom[i];
+            if (ly_b(x->a[1])) return dom[i];
+        }
+        ly_fail();
+    }
     case LN_READ: {
         Ln *v = x->a[0];
         LyPlace p = ly_spot(v);
@@ -29193,37 +29934,14 @@ static int64_t ly_id(Ln *x) {
         if (ly_cidgen[v->k] != ly_cgen) ly_cid[v->k] = ly_read(x, p), ly_cidgen[v->k] = ly_cgen;
         return ly_cid[v->k];
     }
-    case LN_DOT: {
-        int id = (int)ly_id(x->a[0]);
-        if (x->ntab <= id) {
-            int n = lid_n * 2;
-            x->tab = xrealloc(x->tab, sizeof(int) * (size_t)n);
-            memset(x->tab + x->ntab, 0, sizeof(int) * (size_t)(n - x->ntab));
-            x->ntab = n;
-        }
-        if (!x->tab[id]) {
-            Value *r = lid_v[id];
-            int found = -1;
-            if (r->kind == V_FCN && r->made == MADE_RECORD)
-                for (int i = 0; i < r->n; i++) if (r->u.fcn.keys[i]->kind == V_STR && r->u.fcn.keys[i]->u.i == x->k) found = lid(r->u.fcn.vals[i]);
-            if (found < 0) ly_fail();
-            if (x->ntab <= id) ly_fail();
-            x->tab[id] = found + 1;
-        }
-        return x->tab[id] - 1;
-    }
+    case LN_DOT: return ly_dot(x, (int)ly_id(x->a[0]));
     case LN_TOINT: {
         Ln *r = x->a[0];
         if (r->op == LN_READ && r->l->kind == LY_ATOM) {   /* each rank's integer, kept once found */
             LyPlace p = ly_spot(r->a[0]);
             int k = (int)ly_get(p.w, &p.at, r->l->bits);
-            if (!x->ival) x->ival = xcalloc((size_t)r->l->n + 1, sizeof *x->ival), x->tab = xcalloc((size_t)r->l->n + 1, sizeof(int)), x->ntab = r->l->n;
-            if (k < x->ntab && x->tab[k]) return x->ival[k];
-            int id = ly_rid(r->l, k);   /* first: it may intern, moving lid_v */
-            Value *v = lid_v[id];
-            if (v->kind != V_INT || k >= x->ntab) ly_fail();
-            x->tab[k] = 1, x->ival[k] = v->u.i;
-            return v->u.i;
+            if (x->z->ival && k < x->ntab && x->tab[k]) return x->z->ival[k];
+            return ly_toint_rank(x, k);
         }
         int64_t id = ly_id(x->a[0]);   /* first: it may intern, moving lid_v */
         Value *v = lid_v[id];
@@ -29261,11 +29979,11 @@ static int64_t ly_id(Ln *x) {
 
 /* The ids of a constant or computed domain's elements, in enumerate's order. */
 static int ly_dom_list(Ln *d, int **ids) {
-    if (d->op == LN_CONST) { *ids = d->dom; return d->ndom; }
+    if (d->op == LN_CONST) { *ids = d->z->dom; return d->z->ndom; }
     int id = (int)ly_id(d->a[0]);
     if (d->ntab <= id) {
         int n = lid_n * 2;
-        d->tab = xrealloc(d->tab, sizeof(int) * (size_t)n), d->lists = xrealloc(d->lists, sizeof(int *) * (size_t)n);
+        d->tab = xrealloc(d->tab, sizeof(int) * (size_t)n), d->z->lists = xrealloc(d->z->lists, sizeof(int *) * (size_t)n);
         memset(d->tab + d->ntab, 0, sizeof(int) * (size_t)(n - d->ntab));
         d->ntab = n;
     }
@@ -29274,9 +29992,9 @@ static int ly_dom_list(Ln *d, int **ids) {
         if (!v) ly_fail();
         int *l = xcalloc((size_t)v->n + 1, sizeof(int));
         for (int i = 0; i < v->n; i++) l[i] = lid(v->u.set.elems[i]);
-        d->lists[id] = l, d->tab[id] = v->n + 1;
+        d->z->lists[id] = l, d->tab[id] = v->n + 1;
     }
-    *ids = d->lists[id];
+    *ids = d->z->lists[id];
     return d->tab[id] - 1;
 }
 
@@ -29296,8 +30014,9 @@ static int ly_b(Ln *x) {
     case LN_IN: {
         int id = ly_value_id(x->a[0]);
         Layout *s = x->a[1]->l;
-        int r = ly_rank_id(s->sub[0], id);
-        if (r < 0) ly_fail();   /* not of the universe: the engine says what it is */
+        int r = ly_rank_in(s->sub[0], id);
+        if (r == -3) return 0;
+        if (r < 0) ly_fail();   /* not of the universe, an error in the engine's: it says what it is */
         LyPlace p = ly_place(x->a[1]);
         p.at += 1 + r;
         return (int)(p.w[p.at >> 6] >> (p.at & 63) & 1);
@@ -29306,10 +30025,10 @@ static int ly_b(Ln *x) {
         int64_t id = ly_value_id(x->a[0]);
         int cls = lid_cls[id];
         Ln *d = x->a[1];
-        for (int i = 0; i < d->ndom; i++) if (lid_cls[d->dom[i]] == cls) return 1;
+        for (int i = 0; i < d->z->ndom; i++) if (lid_cls[d->z->dom[i]] == cls) return 1;
         /* not in it: as TLC, only if each element compares with it */
         if (!ly_scalar(cls)) ly_fail();
-        for (int i = 0; i < d->ndom; i++) if (!ly_scalar(d->dom[i]) || lid_v[d->dom[i]]->kind != lid_v[cls]->kind) ly_fail();
+        for (int i = 0; i < d->z->ndom; i++) if (!ly_scalar(d->z->dom[i]) || lid_v[d->z->dom[i]]->kind != lid_v[cls]->kind) ly_fail();
         return 0;
     }
     case LN_EXISTS: case LN_FORALL: {
@@ -29319,8 +30038,8 @@ static int ly_b(Ln *x) {
             LyPlace p = ly_place(d);
             Layout *e = d->l->sub[0];
             if (p.w[p.at >> 6] >> (p.at & 63) & 1) ly_fail();   /* an interval: the engine's */
-            for (int r = x->nfilt ? ly_next_passing(x, p, -1) : ly_next_rank(p, d->l->n, -1); r >= 0;
-                 r = x->nfilt ? ly_next_passing(x, p, r) : ly_next_rank(p, d->l->n, r)) {
+            for (int r = x->z->nfilt ? ly_next_passing(x, p, -1) : ly_next_rank(p, d->l->n, -1); r >= 0;
+                 r = x->z->nfilt ? ly_next_passing(x, p, r) : ly_next_rank(p, d->l->n, r)) {
                 ly_frame[x->slot] = ly_rid(e, r);
                 if (ly_b(x->a[1]) == any) return any;
             }
@@ -29334,6 +30053,10 @@ static int ly_b(Ln *x) {
         return !any;
     }
     case LN_IF: return ly_b(x->a[0]) ? ly_b(x->a[1]) : ly_b(x->a[2]);
+    case LN_EMPTY: {
+        LyPlace p = ly_place(x->a[0]);
+        return ly_next_rank(p, x->a[0]->l->n, -1) < 0;
+    }
     case LN_EVAL: return (int)ly_eval_generic(x);
     case LN_INT: return (int)ly_id(x);
     case LN_TOBOOL: {
@@ -29342,8 +30065,8 @@ static int ly_b(Ln *x) {
         return (int)lid_v[id]->u.i;
     }
     case LN_SAME:   /* the same words are the same value; others, as veq says */
-        for (int i = 0; i < x->ndom; i++) {
-            int v = x->dom[i];
+        for (int i = 0; i < x->z->ndom; i++) {
+            int v = x->z->dom[i];
             if (!ly_assigned[v]) ly_fail();
             size_t n = (size_t)(layouts[v]->bits + 63) / 64, same = 0;
             while (same < n && ly_cur[v][same] == ly_next[v][same]) same++;
@@ -29351,8 +30074,8 @@ static int ly_b(Ln *x) {
         }
         return 1;
     case LN_KEPT:
-        if (x->stamp != ly_stamp) x->k2 = ly_b(x->a[0]), x->stamp = ly_stamp;
-        return x->k2;
+        if (x->z->stamp != ly_stamp) x->z->k2 = ly_b(x->a[0]), x->z->stamp = ly_stamp;
+        return x->z->k2;
     case LN_RANK: {   /* each rank's answer kept once found: one the engine gives is not */
         LyPlace p = ly_spot(x->a[0]->a[0]);
         int r = (int)ly_get(p.w, &p.at, x->l->bits);
@@ -29378,8 +30101,8 @@ static Ln *ly_unchanged(Expr *e, Ctx c, Ln *u) {
     if (e->kind == K_CALL && e->n == 0 && e->def->kind == D_OP && !e->def->native && !e->def->replacement && e->def->local != 2)
         return ly_unchanged(e->def->body, (Ctx){NULL, c.inst}, u);
     if (e->kind != K_DECL || e->def->kind != D_VAR || e->def->var_index < 0 || !layouts[e->def->var_index]) ly_fail();
-    u->dom = xrealloc(u->dom, sizeof(int) * (size_t)(u->ndom + 1));
-    u->dom[u->ndom++] = e->def->var_index;
+    u->z->dom = xrealloc(u->z->dom, sizeof(int) * (size_t)(u->z->ndom + 1));
+    u->z->dom[u->z->ndom++] = e->def->var_index;
     return u;
 }
 
@@ -29410,8 +30133,46 @@ static Ln *ly_path(Path *p, Layout *l, Ctx c, LyEnv *env, int var) {
 }
 
 /* What var' = e gives var. */
+/* x' = [p \in D |-> e], D x's domain, in its order: each slot written, p
+   its key; NULL where it is not, or its slots do not lower. */
+static Ln *ly_fcn_slots(Expr *e, Ctx c, LyEnv *env, int var) {
+    Layout *l = layouts[var];
+    if (e->nb != 1 || e->bounds[0].n != 1 || e->bounds[0].tuple || l->n > 256 || !l->n) return NULL;
+    Ln *dom = ly_known(e->bounds[0].set, c, env);
+    Value *d = dom && dom->t == LT_ID && is_set(lid_v[dom->k]) ? enumerate(lid_v[dom->k]) : NULL;
+    if (!d || d->n != l->n) return NULL;
+    for (int j = 0; j < l->n; j++) if (!veq(d->u.set.elems[j], l->univ->u.set.elems[j])) return NULL;
+    sigjmp_buf here, *was = ly_fail_to;
+    volatile int unrolled = ly_unrolled;
+    ly_fail_to = &here;
+    if (sigsetjmp(here, 0)) { ly_fail_to = was, ly_unrolled = unrolled; return NULL; }
+    Ln *x = ln_new(LN_EXCEPT, LT_P, 1 + 2 * l->n), *base = ln_new(LN_VAR, LT_P, 0);
+    base->k = var, base->l = l;
+    x->a[0] = base, x->l = l;
+    x->k = 1 + (interval_domain(lid_v[dom->k], e->bounds, 1) ? 1 : 2);   /* its tag, as fcn_in_full's ("TNFR"), plus 1 */
+    for (int j = 0; j < l->n; j++) {
+        Ln *t = ln_new(LN_TARGET, LT_P, 0);
+        t->k = var, t->l = l;
+        LyEnv *b = xcalloc(1, sizeof *b);
+        *b = (LyEnv){.d = e->bounds[0].defs[0], .n = ln_value(d->u.set.elems[j]), .next = env};
+        x->a[1 + 2 * j] = ly_apply(t, b->n);
+        if ((x->a[2 + 2 * j] = ly_val(ly_lower(e->args[0], c, b)))->t == LT_P) ly_fail();
+    }
+    ly_fail_to = was;
+    return x;
+}
+
 static Ln *ly_rhs(Expr *e, Ctx c, LyEnv *env, int var) {
     Layout *l = layouts[var];
+    if (e->kind == K_CALL && !e->def->replacement && l->kind == LY_SEQ && ((e->def->native == n_append && e->n == 2) || (e->def->native == n_tail && e->n == 1))) {
+        Ln *base = ly_lower(e->args[0], c, env);
+        if (base->t == LT_P && base->l == l) {   /* x's words, one cell written or the cells moved */
+            Ln *x = ln_new(e->n == 2 ? LN_APPEND : LN_TAIL, LT_P, e->n);
+            x->a[0] = base, x->l = l;
+            if (e->n == 2 && (x->a[1] = ly_val(ly_lower(e->args[1], c, env)))->t == LT_P) ly_fail();
+            return x;
+        }
+    }
     if (e->kind == X_EXCEPT && e->n >= 2) {
         Ln *base = ly_lower(e->args[0], c, env);
         if (base->t != LT_P || base->l != l) ly_fail();
@@ -29430,6 +30191,11 @@ static Ln *ly_rhs(Expr *e, Ctx c, LyEnv *env, int var) {
                     v->a[1 + k] = ly_val(ly_lower(y->args[1]->args[k], c, env));
                     if (v->a[1 + k]->t == LT_P) ly_fail();
                 }
+            } else if (y->kind == K_CALL && !y->def->replacement && ly_at->l->kind == LY_SEQ && y->args[0]->kind == X_AT
+                       && ((y->def->native == n_append && y->n == 2) || (y->def->native == n_tail && y->n == 1))) {
+                v = ln_new(y->n == 2 ? LN_APPEND : LN_TAIL, LT_P, y->n);   /* Append(@, e), Tail(@): in place */
+                v->l = ly_at->l;
+                if (y->n == 2 && (v->a[1] = ly_val(ly_lower(y->args[1], c, env)))->t == LT_P) ly_fail();
             } else {
                 v = ly_val(ly_lower(y, c, env));
                 if (v->t == LT_P) ly_fail();
@@ -29439,6 +30205,8 @@ static Ln *ly_rhs(Expr *e, Ctx c, LyEnv *env, int var) {
         }
         return x;
     }
+    Ln *slots = e->kind == X_FCN && l->kind == LY_FCN ? ly_fcn_slots(e, c, env, var) : NULL;
+    if (slots) return slots;
     if (e->kind == K_CUP && l->kind == LY_SUBSET) {
         Ln *base = ly_lower(e->args[0], c, env);
         Expr *add = e->args[1];
@@ -29508,15 +30276,16 @@ static Ln *ly_stmt(Expr *e, Ctx c, LyEnv *env) {
         LyEnv *inner = NULL;   /* its body sees only its parameters */
         for (int i = 0; i < e->n; i++) {
             LyEnv *p = xcalloc(1, sizeof *p);
-            *p = (LyEnv){d->params[i], ly_lower(e->args[i], c, env), inner, e->args[i], c, env, 0};
+            *p = (LyEnv){d->params[i], ly_lower(e->args[i], c, env), inner, e->args[i], c, env, 0, ly_many(d->body, d->params[i])};
             inner = p;
         }
         return ly_stmt(d->body, (Ctx){NULL, c.inst}, inner);
     }
     case K_BOUND: {
         for (LyEnv *p = env; p; p = p->next)
-            if (p->d == e->def) {   /* an argument bound to a value is a guard; mk_arg's thunk, generated */
+            if (p->d == e->def) {   /* an argument bound to a value is a guard; mk_arg's thunk, generated, unless named before as a value, which forced it: the engine's */
                 if (!p->e) goto guard;
+                if (p->many) ly_fail();
                 return ly_stmt(p->e, p->c, p->env);
             }
         Env *b = env_find(c.env, e->def);
@@ -29561,6 +30330,7 @@ guard:
 
 typedef struct LyAct {
     Ln *root;
+    void (*code)(void);   /* -comp: root compiled */
     Ln *first;   /* its first conjunct, a test of a slot of the state at a fixed place by its rank, if it is */
     int nslots;
     long ran, gave_up;
@@ -29571,18 +30341,65 @@ static LyAct **ly_acts;   /* each action's, NULL if it does not lower */
 static int *ly_why;       /* for each that does not, where lowering failed */
 static int ly_words;      /* of a state's words: each variable's, a whole number of words */
 
+/* x, its operands' constants computed now where the engine's order would
+   compute them first: a node of constants alone (but one that fails, left
+   to fail as it runs), an IF of a constant guard its arm, an AND or OR
+   decided by its leading constants. Nothing that runs after a node that
+   is not a constant is dropped, so an error the engine meets stays. */
+static Ln *ly_fold_here(Ln *x);
+static Ln *ly_fold_consts(Ln *x) {
+    if (!x) return x;
+    if (!x->z->folded) {
+        x->z->folded = x;   /* a node it reaches again, as it runs: itself */
+        for (int i = 0; i < x->n; i++) x->a[i] = ly_fold_consts(x->a[i]);
+        x->z->folded = ly_fold_here(x);
+    }
+    return x->z->folded;
+}
+
+static Ln *ly_fold_here(Ln *x) {
+    int all = 1;
+    for (int i = 0; i < x->n; i++) all &= x->a[i] && x->a[i]->op == LN_CONST;
+    switch (x->op) {
+    case LN_IF:
+        if (x->a[0]->op == LN_CONST) return x->a[x->a[0]->k ? 1 : 2];
+        return x;
+    case LN_AND: case LN_OR:
+        for (int i = 0; i < x->n && x->a[i]->op == LN_CONST; i++)
+            if (!x->a[i]->k == (x->op == LN_AND)) return ln_const(LT_B, x->op == LN_OR);
+        if (!all) return x;
+        return ln_const(LT_B, x->op == LN_AND);
+    case LN_IMPLIES:
+        if (x->a[0]->op == LN_CONST && !x->a[0]->k) return ln_const(LT_B, 1);
+        break;
+    case LN_NOT: case LN_INT: case LN_EQ: case LN_NEQ: case LN_EQUIV: case LN_TOINT: case LN_INSET: break;
+    default: return x;
+    }
+    if (!all || !x->n) return x;
+    EvalState es = eval_save();
+    sigjmp_buf here, *was = ly_fail_to, *hwas = handler;
+    int silent = silent_errors;
+    volatile int64_t v = 0;
+    volatile int ok = 0;
+    ly_fail_to = &here, handler = &here, silent_errors = 1;
+    if (sigsetjmp(here, 0)) eval_restore(es), error_reset();
+    else v = x->t == LT_B ? ly_b(x) : ly_id(x), ok = 1;
+    ly_fail_to = was, handler = hwas, silent_errors = silent;
+    return ok ? ln_const(x->t, v) : x;
+}
+
 static LyAct *ly_lower_action(Action *a) {
     if (a->c.inst) return NULL;
     sigjmp_buf here, *was = ly_fail_to;
     ly_fail_to = &here;
     LyAct *volatile r = NULL;
-    ly_nslots = 0, ly_at = NULL, ly_priming = 0;
+    ly_nslots = 0, ly_at = NULL, ly_priming = 0, ly_unrolled = 0, ly_unrolls = 0;
     ly_why = xrealloc(ly_why, sizeof(int) * (size_t)nactions * 2);
     ly_why[a - actions] = 0;
     ly_fail_kind = -1;
     if (sigsetjmp(here, 0)) ly_why[a - actions] = ly_fail_line, ly_why[nactions + (a - actions)] = ly_fail_kind;
     else {
-        Ln *root = ly_stmt(a->e, a->c, NULL);
+        Ln *root = ly_fold_consts(ly_stmt(a->e, a->c, NULL));
         r = xcalloc(1, sizeof *r);
         r->root = root, r->nslots = ly_nslots;
         Ln *g = root->op == SN_AND && root->n ? root->a[0] : root;
@@ -29646,19 +30463,25 @@ static LyWords *ly_words_of(Layout *l, int id) {
     return &l->wc[k];
 }
 
+static void ly_write_new(Layout *l, uint64_t *w, int64_t at, int id, LyWords *c);
 static void ly_write(Layout *l, uint64_t *w, int64_t at, int id) {
     if (l->kind == LY_ATOM) {
         int r = ly_rank_put(l, id);
         if (r < 0) ly_fail();
-        ly_clear(w, at, l->bits);
-        ly_put(w, &at, l->bits, (uint64_t)r);
+        if (!l->bits) return;   /* one value: no word of its own, and at may be one past the state's */
+        int64_t i = at >> 6, s = at & 63;   /* an atom's bits, fewer than 64, in one word or two */
+        uint64_t m = ((uint64_t)1 << l->bits) - 1;
+        w[i] = (w[i] & ~(m << s)) | (uint64_t)r << s;
+        if (s + l->bits > 64) w[i + 1] = (w[i + 1] & ~(m >> (64 - s))) | (uint64_t)r >> (64 - s);
         return;
     }
     LyWords *c = l->bits <= 64 ? ly_words_of(l, id) : NULL;   /* a value of a word or less: packed once */
-    if (c && c->id == id) {
-        ly_copy(w, at, &c->w, 0, l->bits);
-        return;
-    }
+    if (c && c->id == id) ly_copy(w, at, &c->w, 0, l->bits);
+    else ly_write_new(l, w, at, id, c);
+}
+
+/* ly_write's value not packed before: packed now, and kept in c if it fits. */
+static __attribute__((noinline)) void ly_write_new(Layout *l, uint64_t *w, int64_t at, int id, LyWords *c) {
     size_t n = (size_t)(l->bits + 64) / 64;
     uint64_t tmp[64], *t = n <= 64 ? tmp : xcalloc(n, sizeof *t);
     memset(t, 0, sizeof(uint64_t) * (n <= 64 ? n : 0));
@@ -29682,23 +30505,23 @@ static void ly_write(Layout *l, uint64_t *w, int64_t at, int id) {
 
 /* x's value written at w + at, of layout l: an integer of a universe of
    consecutive integers by its rank, once the rank is packed; else by id. */
-static void ly_write_value(Layout *l, uint64_t *w, int64_t at, Ln *x) {
-    if (x->t == LT_I && l->kind == LY_ATOM) {
-        if (!l->irange) {
-            Value **u = l->univ->u.set.elems;
-            l->irange = l->n > 0 && u[0]->kind == V_INT ? 1 : 2;
-            for (int r = 1; r < l->n && l->irange == 1; r++) if (u[r]->kind != V_INT || u[r]->u.i != u[0]->u.i + r) l->irange = 2;
-            if (l->irange == 1) l->ilo = u[0]->u.i;
-        }
-        int64_t v = ly_id(x);
-        if (l->irange == 1 && v >= l->ilo && v - l->ilo < l->n && l->canon && l->canon[v - l->ilo].s) {
-            ly_clear(w, at, l->bits);
-            ly_put(w, &at, l->bits, (uint64_t)(v - l->ilo));
-            return;
-        }
-        ly_write(l, w, at, ly_int_id(v));
+static void ly_write_int(Layout *l, uint64_t *w, int64_t at, int64_t v) {
+    if (!l->irange) {
+        Value **u = l->univ->u.set.elems;
+        l->irange = l->n > 0 && u[0]->kind == V_INT ? 1 : 2;
+        for (int r = 1; r < l->n && l->irange == 1; r++) if (u[r]->kind != V_INT || u[r]->u.i != u[0]->u.i + r) l->irange = 2;
+        if (l->irange == 1) l->ilo = u[0]->u.i;
+    }
+    if (l->irange == 1 && v >= l->ilo && v - l->ilo < l->n && l->canon && l->canon[v - l->ilo].s) {
+        ly_clear(w, at, l->bits);
+        ly_put(w, &at, l->bits, (uint64_t)(v - l->ilo));
         return;
     }
+    ly_write(l, w, at, ly_int_id(v));
+}
+
+static void ly_write_value(Layout *l, uint64_t *w, int64_t at, Ln *x) {
+    if (x->t == LT_I && l->kind == LY_ATOM) { ly_write_int(l, w, at, ly_id(x)); return; }
     ly_write(l, w, at, ly_value_id(x));
 }
 
@@ -29820,15 +30643,39 @@ static int ly_value_id(Ln *x) {
     return x->t == LT_ID ? (int)v : x->t == LT_B ? ly_bool_id((int)v) : ly_int_id(v);
 }
 
+/* Append(q, e) or Tail(q), v, of the sequence l at w, from at: its
+   length and a cell written, or its cells moved one down. */
+static void ly_seq_step(Layout *l, Ln *v, uint64_t *w, int64_t at) {
+    int lb = ly_width(l->n + 1);
+    int64_t i = at, len = (int64_t)ly_get(w, &i, lb), eb = l->sub[0]->bits, cells = at + lb;
+    if (v->op == LN_APPEND) {
+        if (len == l->n) ly_fail();   /* longer than its cells: the engine's */
+        ly_write_value(l->sub[0], w, cells + len * eb, v->a[1]), len++;
+    } else {
+        if (!len) ly_fail();   /* Tail(<<>>): the engine's error */
+        for (int64_t j = 1; j < len; j++) ly_copy(w, cells + (j - 1) * eb, w, cells + j * eb, eb);
+        len--;
+    }
+    ly_clear(w, at, lb), i = at, ly_put(w, &i, lb, (uint64_t)len);
+}
+
 /* Writes the value x' = e gives x, of s, at w. */
 static void ly_assign_to(Ln *s, uint64_t *w) {
     Layout *l = layouts[s->k];
     Ln *r = s->a[0];
     size_t n = (size_t)(l->bits + 63) / 64;
+    if (r->op == LN_APPEND || r->op == LN_TAIL) {   /* x's words, then the step */
+        LyPlace p = ly_place(r->a[0]);
+        if (p.at) memset(w, 0, sizeof(uint64_t) * n), ly_copy(w, 0, p.w, p.at, l->bits);
+        else memcpy(w, p.w, sizeof(uint64_t) * n);
+        ly_seq_step(l, r, w, 0);
+        return;
+    }
     if (r->op == LN_EXCEPT || r->op == LN_WITH || r->t == LT_P) {
         LyPlace p = ly_place(r->op == LN_EXCEPT || r->op == LN_WITH ? r->a[0] : r);
         if (p.at) memset(w, 0, sizeof(uint64_t) * n), ly_copy(w, 0, p.w, p.at, l->bits);
         else memcpy(w, p.w, sizeof(uint64_t) * n);   /* a variable's words, whole, the bits past it clear */
+        if (r->op == LN_EXCEPT && r->k) w[0] = (w[0] & ~(uint64_t)3) | (uint64_t)(r->k - 1);   /* [x \in D |-> e]: its tag */
         if (r->op == LN_EXCEPT)
             for (int i = 1; i < r->n; i += 2) {
                 LyPlace t = ly_place(r->a[i]);
@@ -29841,7 +30688,8 @@ static void ly_assign_to(Ln *s, uint64_t *w) {
                         int64_t b = t.at + 1 + rank;
                         t.w[b >> 6] |= (uint64_t)1 << (b & 63);
                     }
-                } else ly_write_value(r->a[i]->l, t.w, t.at, v);
+                } else if (v->op == LN_APPEND || v->op == LN_TAIL) ly_seq_step(v->l, v, t.w, t.at);
+                else ly_write_value(r->a[i]->l, t.w, t.at, v);
             }
         else if (r->op == LN_WITH) {
             if (w[0] & 1) ly_fail();   /* an interval: the engine's */
@@ -29880,6 +30728,70 @@ static void ly_assign(Ln *s, LyK *k) {
     ly_assigned[var] = 0, ly_nassigned--;
 }
 
+/* Whether s assigns nothing: generating it continues as many times as
+   ly_count says, each the same. */
+static int ly_assign_free(Ln *s) {
+    switch (s->op) {
+    case SN_GUARD: return 1;
+    case SN_AND: case SN_OR: for (int i = 0; i < s->n; i++) if (!ly_assign_free(s->a[i])) return 0; return 1;
+    case SN_IF: return ly_assign_free(s->a[1]) && ly_assign_free(s->a[2]);
+    case SN_IMPLIES: case SN_EXISTS: case SN_FORALL: return ly_assign_free(s->a[1]);
+    default: return 0;
+    }
+}
+
+static int64_t ly_count_mul(int64_t a, int64_t b) {
+    if (a && b > INT64_MAX / a) ly_fail();
+    return a * b;
+}
+
+/* How many times generating s, which assigns nothing, continues: as ly_gen
+   would, in its order, but counting. */
+static int64_t ly_count(Ln *s) {
+    int64_t n = 0;
+    switch (s->op) {
+    case SN_GUARD: return ly_b(s->a[0]);
+    case SN_AND:
+        n = 1;
+        for (int i = 0; i < s->n && n; i++) n = ly_count_mul(n, ly_count(s->a[i]));
+        return n;
+    case SN_OR:
+        for (int i = 0; i < s->n; i++) if ((n += ly_count(s->a[i])) < 0) ly_fail();
+        return n;
+    case SN_IF: return ly_count(ly_b(s->a[0]) ? s->a[1] : s->a[2]);
+    case SN_IMPLIES: return ly_b(s->a[0]) ? ly_count(s->a[1]) : 1;
+    case SN_EXISTS: {
+        Ln *d = s->a[0];
+        if (d->t == LT_P) {
+            LyPlace p = ly_place(d);
+            Layout *e = d->l->sub[0];
+            if (p.w[p.at >> 6] >> (p.at & 63) & 1) ly_fail();   /* an interval: the engine's */
+            for (int r = s->z->nfilt ? ly_next_passing(s, p, -1) : ly_next_rank(p, d->l->n, -1); r >= 0;
+                 r = s->z->nfilt ? ly_next_passing(s, p, r) : ly_next_rank(p, d->l->n, r)) {
+                ly_frame[s->slot] = ly_rid(e, r);
+                if ((n += ly_count(s->a[1])) < 0) ly_fail();
+            }
+            return n;
+        }
+        int *dom, ndom = ly_dom_list(d, &dom);
+        for (int i = 0; i < ndom; i++) {
+            ly_frame[s->slot] = dom[i];
+            if ((n += ly_count(s->a[1])) < 0) ly_fail();
+        }
+        return n;
+    }
+    case SN_FORALL: {   /* each binding's ways, in ly_gen's order: the first, then the others from the last */
+        int64_t ids[LY_SLOTS_MAX], old = ly_frame[s->slot];
+        int m = ly_elements(s->a[0], ids, LY_SLOTS_MAX);
+        n = 1;
+        for (int t = 0; t < m && n; t++) ly_frame[s->slot] = ids[t ? m - t : 0], n = ly_count_mul(n, ly_count(s->a[1]));
+        ly_frame[s->slot] = old;
+        return n;
+    }
+    }
+    ly_fail();
+}
+
 static void ly_gen(Ln *s, LyK *k) {
     switch (s->op) {
     case SN_AND: ly_and(s, 0, k); return;
@@ -29892,8 +30804,8 @@ static void ly_gen(Ln *s, LyK *k) {
             LyPlace p = ly_place(d);
             Layout *e = d->l->sub[0];
             if (p.w[p.at >> 6] >> (p.at & 63) & 1) ly_fail();   /* an interval: the engine's */
-            for (int r = s->nfilt ? ly_next_passing(s, p, -1) : ly_next_rank(p, d->l->n, -1); r >= 0;
-                 r = s->nfilt ? ly_next_passing(s, p, r) : ly_next_rank(p, d->l->n, r)) {
+            for (int r = s->z->nfilt ? ly_next_passing(s, p, -1) : ly_next_rank(p, d->l->n, -1); r >= 0;
+                 r = s->z->nfilt ? ly_next_passing(s, p, r) : ly_next_rank(p, d->l->n, r)) {
                 ly_frame[s->slot] = ly_rid(e, r);
                 ly_gen(s->a[1], k);
             }
@@ -29909,6 +30821,10 @@ static void ly_gen(Ln *s, LyK *k) {
     case SN_FORALL: {   /* gn_forall: the first binding, then the others from the last */
         if (ly_plain(s->a[1])) {
             if (ly_formula_by(s, 1)) ly_cont(k);
+            return;
+        }
+        if (ly_assign_free(s->a[1])) {   /* the same successors, as many times as it continues */
+            for (int64_t n = ly_count(s); n > 0; n--) ly_cont(k);
             return;
         }
         int64_t ids[LY_SLOTS_MAX];
@@ -29928,15 +30844,15 @@ static void ly_gen(Ln *s, LyK *k) {
     case SN_ASSIGN: ly_assign(s, k); return;
     case SN_UNCHANGED: {
         int i = 0;
-        for (; i < s->ndom; i++) {
-            int var = s->dom[i];
+        for (; i < s->z->ndom; i++) {
+            int var = s->z->dom[i];
             if (ly_assigned[var]) break;   /* then a formula, x' = x: the engine's */
             memcpy(ly_next[var], ly_cur[var], sizeof(uint64_t) * (size_t)((layouts[var]->bits + 63) / 64));
             ly_assigned[var] = 1, ly_nassigned++;
         }
-        int all = i == s->ndom;
+        int all = i == s->z->ndom;
         if (all) ly_cont(k);
-        while (i--) ly_assigned[s->dom[i]] = 0, ly_nassigned--;
+        while (i--) ly_assigned[s->z->dom[i]] = 0, ly_nassigned--;
         if (!all) ly_fail();
         return;
     }
@@ -29946,31 +30862,38 @@ static void ly_gen(Ln *s, LyK *k) {
 
 static int ly_lowered(int a) { return layout_lowering && ly_acts && ly_acts[a]; }
 
-/* State idx's words: 0 if a value of it is not packed. */
+/* State idx's words, packed now if it was stored before the layouts were
+   (-jit's, as the check has run 0.2 s): 0 if a value of it does not pack. */
+static void ly_words_setup(void) {
+    if (ly_woff) return;
+    ly_woff = xcalloc((size_t)nvars + 1, sizeof(int));
+    for (int i = 0; i < nvars; i++) ly_woff[i + 1] = ly_woff[i] + (int)((layouts[i]->bits + 63) / 64);
+    ly_words = ly_woff[nvars] + 1;
+    ly_cw = xcalloc((size_t)ly_words, sizeof(uint64_t)), ly_nw = xcalloc((size_t)ly_words, sizeof(uint64_t));
+    ly_cur = xcalloc((size_t)nvars, sizeof(uint64_t *)), ly_next = xcalloc((size_t)nvars, sizeof(uint64_t *));
+    for (int i = 0; i < nvars; i++) ly_cur[i] = ly_cw + ly_woff[i], ly_next[i] = ly_nw + ly_woff[i];
+    ly_assigned = xcalloc((size_t)nvars, 1);
+    ly_cid = xcalloc((size_t)nvars, sizeof *ly_cid), ly_cidgen = xcalloc((size_t)nvars, sizeof *ly_cidgen);
+    ly_chash = xcalloc((size_t)nvars, sizeof(uint64_t)), ly_chashed = xcalloc((size_t)nvars, 1);
+    ly_csum = xcalloc((size_t)nvars, sizeof(uint64_t)), ly_cn = xcalloc((size_t)nvars, sizeof(uint64_t)), ly_csummed = xcalloc((size_t)nvars, 1);
+}
+
 static int ly_load(StateId idx) {
     if (ly_loaded == idx) return 1;
-    if (!ly_woff) {
-        ly_woff = xcalloc((size_t)nvars + 1, sizeof(int));
-        for (int i = 0; i < nvars; i++) ly_woff[i + 1] = ly_woff[i] + (int)((layouts[i]->bits + 63) / 64);
-        ly_words = ly_woff[nvars] + 1;
-        ly_cw = xcalloc((size_t)ly_words, sizeof(uint64_t)), ly_nw = xcalloc((size_t)ly_words, sizeof(uint64_t));
-        ly_cur = xcalloc((size_t)nvars, sizeof(uint64_t *)), ly_next = xcalloc((size_t)nvars, sizeof(uint64_t *));
-        for (int i = 0; i < nvars; i++) ly_cur[i] = ly_cw + ly_woff[i], ly_next[i] = ly_nw + ly_woff[i];
-        ly_assigned = xcalloc((size_t)nvars, 1);
-        ly_cid = xcalloc((size_t)nvars, sizeof *ly_cid), ly_cidgen = xcalloc((size_t)nvars, sizeof *ly_cidgen);
-        ly_chash = xcalloc((size_t)nvars, sizeof(uint64_t)), ly_chashed = xcalloc((size_t)nvars, 1);
-        ly_csum = xcalloc((size_t)nvars, sizeof(uint64_t)), ly_cn = xcalloc((size_t)nvars, sizeof(uint64_t)), ly_csummed = xcalloc((size_t)nvars, 1);
-    }
+    ly_words_setup();
     ly_loaded = -1;
     ly_cgen++;
     memset(ly_cw, 0, sizeof(uint64_t) * (size_t)ly_words);
     memset(ly_chashed, 0, (size_t)nvars);
     memset(ly_csummed, 0, (size_t)nvars);
-    const char *p = store.s + state_off(idx);
+    const char *p = store.s + state_off(idx), *q;
     for (int i = 0; i < nvars; i++) {
-        if (*p != 'P') return 0;
-        const char *q = p + 1;
-        if (get_int(&q) != i) return 0;
+        if (*p != 'P' || (q = p + 1, get_int(&q) != i)) {
+            Value **st = decode_state(idx);
+            memset(ly_cw, 0, sizeof(uint64_t) * (size_t)ly_words);
+            for (int j = 0; j < nvars; j++) if (!ly_pack_quiet(layouts[j], st[j], ly_cur[j])) return 0;
+            break;
+        }
         size_t bytes = (size_t)(layouts[i]->bits + 7) / 8;
         memcpy(ly_cur[i], q, bytes);
         p = q + bytes;
@@ -29979,15 +30902,165 @@ static int ly_load(StateId idx) {
     return 1;
 }
 
+/* Under SYMMETRY (specs/comp-symmetry), each variable's layout once for
+   each permutation p: its tables those of the values p maps the
+   universe's and the keys' to, so that ly_hash of a value's words is that
+   of the value permuted (permuted_hashes), no word moved. */
+static Layout **ly_syml;
+
+static Layout *ly_permuted(Layout *l, int p) {
+    Layout *c = xmalloc(sizeof *c);
+    *c = *l;
+    uint64_t *h = xmalloc(sizeof(uint64_t) * (size_t)nsymmetry);
+    c->ph = NULL, c->poff = NULL, c->noph = 0, c->kh = NULL;
+    switch (l->kind) {
+    case LY_ATOM:
+        ly_atom_hashes(l);
+        c->eh = xmalloc(sizeof(uint64_t) * (size_t)(l->n + 1)), c->xh = xmalloc(sizeof(uint64_t) * (size_t)(l->n + 1));
+        for (int r = 0; r < l->n; r++) {
+            Value *v = l->univ->u.set.elems[r];
+            c->eh[r] = permuted_hashes(v, h, 0, 0) ? h[p] : l->eh[r];
+            c->xh[r] = permuted_hashes(v, h, 1, 0) ? h[p] : l->xh[r];
+        }
+        break;
+    case LY_FCN: case LY_REC:
+        c->kh = xmalloc(sizeof(uint64_t) * (size_t)(l->n + 1));
+        for (int j = 0; j < l->n; j++) {
+            Value *k = l->kind == LY_FCN ? l->univ->u.set.elems[j] : l->names[l->perm[j]];
+            c->kh[j] = permuted_hashes(k, h, 0, 0) ? h[p] : elem_hash(k);
+        }
+        /* fall through */
+    default:
+        c->sub = xmalloc(sizeof *c->sub * (size_t)(l->kind == LY_REC ? l->n : 1));
+        for (int i = 0; i < (l->kind == LY_REC ? l->n : 1); i++) c->sub[i] = ly_permuted(l->sub[i], p);
+    }
+    xfree(h);
+    return c;
+}
+
+/* Whether a value l holds may have a function's or tuple's values of two
+   kinds, which fingerprint then compares its permutations of (mixed_range):
+   the engine's, for TLC's error. */
+static int ly_mixes(Layout *l) {
+    switch (l->kind) {
+    case LY_ATOM:
+        for (int r = 0; r < l->n; r++) if (mixed_range(l->univ->u.set.elems[r])) return 1;
+        return 0;
+    case LY_FCN: case LY_SEQ: {
+        Layout *e = l->sub[0];
+        if (e->kind == LY_ATOM) {
+            int kind = -1;
+            for (int r = 0; r < e->n; r++) {
+                Value *x = e->univ->u.set.elems[r];
+                if (x->kind == V_MODEL) continue;
+                int k = x->kind == V_INTERVAL || x->kind == V_LAZY ? V_SET : x->kind == V_FCN || x->kind == V_LAMBDA ? V_TUPLE : x->kind;
+                if (kind >= 0 && k != kind) return 1;
+                kind = k;
+            }
+        }
+        return ly_mixes(e);
+    }
+    case LY_REC:
+        for (int i = 0; i < l->n; i++) if (ly_mixes(l->sub[i])) return 1;
+        return 0;
+    default: return ly_mixes(l->sub[0]);
+    }
+}
+
+/* Whether the packed search may look a successor up: as seen_first,
+   before anything is evaluated of it, or under SYMMETRY after its
+   constraints, which TLC evaluates of the state found, not of its class. */
+static int ly_sym_lookup(void) {
+    return nsymmetry && !naction_constraints && !view_expr && coverage < 0 && !tracking;
+}
+
+static int ly_seen_first(void) { return seen_first() || (ly_sym_lookup() && !nconstraints); }
+
+/* Successor j's fingerprint under SYMMETRY: the least of its
+   permutations', as own_fingerprint's, whose kept hashes it shares. A
+   variable the step left as it was has the state's, ly_csym. */
+static uint64_t *ly_sfps, *ly_csym;
+
+/* The hashes h[p] of the value words v of variable i hold, permuted by
+   each p: an atom's rank, or a function's slots' when each is an atom
+   (ph, made as its hash was), read once. */
+static void ly_sym_hashes(int i, const uint64_t *v, uint64_t *h) {
+    size_t n = (size_t)nsymmetry;
+    Layout *l = layouts[i], **pl = ly_syml + (size_t)i * n;
+    int64_t at = 0, len = l->n, r[LY_SLOTS_MAX];
+    uint64_t x;
+    if (l->kind == LY_ATOM) {
+        uint64_t k = ly_get(v, &at, l->bits);
+        for (size_t p = 0; p < n; p++) h[p] = pl[p]->eh[k];
+        return;
+    }
+    if (l->ph && l->n <= LY_SLOTS_MAX && l->kind != LY_SUBSET) {
+        if (l->kind == LY_SEQ) len = (int64_t)ly_get(v, &at, ly_width(l->n + 1));
+        else at = 2;
+        for (int64_t j = 0; j < len; j++) r[j] = (int64_t)ly_get(v, &at, ly_slot(l, (int)j)->bits);
+        for (size_t p = 0; p < n; p++) {
+            Layout *q = pl[p];
+            uint64_t sum = 0;
+            if (!q->ph) { at = 0, h[p] = ly_hash(q, v, &at, &x); continue; }
+            for (int64_t j = 0; j < len; j++) sum += q->ph[q->poff[j] + r[j]];
+            h[p] = fmix(sum ^ (0x06 | (uint64_t)len << 8));
+        }
+        return;
+    }
+    for (size_t p = 0; p < n; p++) at = 0, h[p] = ly_hash(pl[p], v, &at, &x);
+}
+
+static uint64_t ly_fp_sym(const uint64_t *w) {
+    size_t n = (size_t)nsymmetry;
+    if (!ly_syml) {
+        ly_syml = xmalloc(sizeof *ly_syml * (size_t)nvars * n), ly_sfps = xmalloc(sizeof(uint64_t) * n);
+        ly_csym = xmalloc(sizeof(uint64_t) * (size_t)nvars * n);
+        for (int i = 0; i < nvars; i++)
+            for (size_t p = 0; p < n; p++) ly_syml[(size_t)i * n + p] = ly_permuted(layouts[i], (int)p);
+    }
+    memset(ly_sfps, 0, sizeof(uint64_t) * n);
+    for (int i = 0; i < nvars; i++) {
+        const uint64_t *v = w + ly_woff[i], *h;
+        uint64_t *c = ly_csym + (size_t)i * n;
+        int cur = !memcmp(v, ly_cur[i], sizeof(uint64_t) * (size_t)((layouts[i]->bits + 63) / 64));
+        if (cur && ly_chashed[i]) h = c;
+        else {
+            int64_t at = 0;
+            uint64_t x, same = ly_hash(layouts[i], v, &at, &x), *kept = perm_kept(same, i);
+            if (kept[0] != same || !same) ly_sym_hashes(i, v, kept + 1), kept[0] = same;
+            h = kept + 1;
+            if (cur) memcpy(c, h, sizeof(uint64_t) * n), ly_chash[i] = same, ly_chashed[i] = 1;
+        }
+        for (size_t p = 0; p < n; p++) ly_sfps[p] = fmix(ly_sfps[p] + h[p]);
+    }
+    uint64_t best = ly_sfps[0];
+    for (size_t p = 1; p < n; p++) if (ly_sfps[p] < best) best = ly_sfps[p];
+    return cut_fp(best);
+}
+
 /* Successor j's fingerprint, as fingerprint finds it of its values. */
+#define LY_SMALL 16
 static uint64_t ly_fp(int j) {
     const uint64_t *w = ly_out + (size_t)j * (size_t)ly_words;
+    if (nsymmetry) return ly_fp_sym(w);
     uint64_t h = 0, x;
     for (int i = 0; i < nvars; i++) {
-        size_t n = (size_t)(layouts[i]->bits + 63) / 64;
+        Layout *l = layouts[i];
+        if (l->kind == LY_ATOM && l->eh) {   /* a rank, at its word's first bit */
+            h = fmix(h + l->eh[l->bits ? w[ly_woff[i]] & (((uint64_t)1 << l->bits) - 1) : 0]);
+            continue;
+        }
+        size_t n = (size_t)(l->bits + 63) / 64;
         int64_t at = 0;
         uint64_t eh;
         const uint64_t *v = w + ly_woff[i], *c = ly_cur[i];
+        if (l->bits <= LY_SMALL) {   /* by its bits: few, so each one's hash kept */
+            if (!l->wh) l->wh = xcalloc((size_t)1 << l->bits, sizeof *l->wh), l->whas = xcalloc((size_t)1 << l->bits, 1);
+            uint64_t k = v[0] & (((uint64_t)1 << l->bits) - 1);
+            if (!l->whas[k]) l->wh[k] = ly_hash(l, v, &at, &x), l->whas[k] = 1;
+            h = fmix(h + l->wh[k]);
+            continue;
+        }
         size_t same = 0;
         while (same < n && v[same] == c[same]) same++;
         if (same == n) {
@@ -30013,28 +31086,41 @@ static void ly_values(int j, Value **st) {
 /* The invariants lowered, each, if all are: a new successor that passes
    them on its words is added as its words, with no values made. */
 static Ln **ly_invs;
+static int (**ly_inv_code)(void);   /* each constraint's and invariant's code, as ly_invs */
 static int ly_invs_known;   /* 0 not tried, 1 they lower, 2 not */
 static int ly_inv_slots;
 static Buf ly_record;
 
 static long ly_nknown, ly_nadded, ly_noutside_found, ly_nengine;   /* successors of lowered actions: found before, added as words, the engine's */
 static int ly_inv_why[3];   /* the constraint or invariant that did not lower, the line, the kind */
+static Expr **ly_ifilt;   /* -jit's packed Init (init_packed): its filters, lowered after the invariants, in the entries past them */
+static int ly_nifilt_asked, ly_nifilt;   /* how many, and how many lowered: all, or none */
 
-static int ly_invariants_lower(void) {
-    if (ly_invs_known) return ly_invs_known == 1;
+static int ly_invariants_lower_now(void);
+static int ly_invariants_lower(void) { return ly_invs_known ? ly_invs_known == 1 : ly_invariants_lower_now(); }
+
+static __attribute__((noinline)) int ly_invariants_lower_now(void) {
     ly_invs_known = 2;
-    ly_invs = xcalloc((size_t)(nconstraints + ninvariants + naction_props) + 1, sizeof *ly_invs);   /* the constraints, the invariants, the action properties */
+    ly_invs = xcalloc((size_t)(nconstraints + ninvariants + naction_props + ly_nifilt_asked) + 1, sizeof *ly_invs);   /* the constraints, the invariants, the action properties, Init's filters */
     sigjmp_buf here, *was = ly_fail_to;
     ly_fail_to = &here;
     int i = 0;
-    ly_nslots = 0, ly_at = NULL, ly_priming = 0, ly_fail_kind = -1, ly_sharing = 1;
+    ly_nslots = 0, ly_at = NULL, ly_priming = 0, ly_fail_kind = -1, ly_sharing = 1, ly_unrolled = 0, ly_unrolls = 0;
     if (sigsetjmp(here, 0)) ly_inv_why[0] = i, ly_inv_why[1] = ly_fail_line, ly_inv_why[2] = ly_fail_kind;
     else
         for (; i < nconstraints + ninvariants + naction_props; i++) {
             Check *k = i < nconstraints ? &constraints[i] : i < nconstraints + ninvariants ? &invariants[i - nconstraints] : &action_props[i - nconstraints - ninvariants];
             if (k->possible || k->ctx.inst) ly_fail();
-            ly_invs[i] = ly_lower_b(k->expr, k->ctx, NULL);
+            ly_invs[i] = ly_fold_consts(ly_lower_b(k->expr, k->ctx, NULL));
         }
+    if (i == nconstraints + ninvariants + naction_props && ly_nifilt_asked) {   /* a filter that does not lower costs only the packed Init */
+        sigjmp_buf again;
+        volatile int f = 0;
+        ly_fail_to = &again;
+        if (!sigsetjmp(again, 0))
+            for (; f < ly_nifilt_asked; f++) ly_invs[i + f] = ly_fold_consts(ly_lower_b(ly_ifilt[f], root_ctx, NULL));
+        ly_nifilt = f == ly_nifilt_asked ? f : 0;
+    }
     ly_fail_to = was;
     ly_sharing = 0;
     ly_inv_slots = ly_nslots;
@@ -30046,25 +31132,45 @@ static int ly_invariants_lower(void) {
 /* Checks from to to of successor j, as its words say, in order: 1 if each
    holds, 0 if one is false, the rest not run, -1 if one cannot say. Of
    the successor, or with step, of the step to it from the state. */
-static int ly_checks(int j, int from, int to, int step) {
-    uint64_t *w = ly_out + (size_t)j * (size_t)ly_words, **saved = ly_cur, **saved_next = ly_next;
-    uint64_t *at[nvars ? nvars : 1];
-    for (int i = 0; i < nvars; i++) at[i] = w + ly_woff[i];
+static int ly_checks_on(uint64_t **at, int from, int to, int step) {
+    uint64_t **saved = ly_cur, **saved_next = ly_next;
     sigjmp_buf here, *was = ly_fail_to;
     ly_fail_to = &here;
     volatile int ok = -1;
     if (step) ly_next = at, memset(ly_assigned, 1, (size_t)nvars);
     else ly_cur = at, ly_cgen++;
     ly_stamp++;
-    if (!sigsetjmp(here, 0)) {
+    if (sigsetjmp(here, 0)) ok = -1;   /* not 1, set before the check that failed */
+    else {
         ok = 1;
-        for (int i = from; i < to && ok; i++) ok = ly_b(ly_invs[i]);
+        for (int i = from; i < to && ok; i++) ok = !step && ly_inv_code && ly_inv_code[i] ? ly_inv_code[i]() : ly_b(ly_invs[i]);
     }
     if (!step) ly_cgen++;
     ly_cur = saved, ly_next = saved_next;
     if (step) memset(ly_assigned, 0, (size_t)nvars);
     ly_fail_to = was;
     return ok;
+}
+
+static int ly_checks(int j, int from, int to, int step) {
+    uint64_t *w = ly_out + (size_t)j * (size_t)ly_words, *at[nvars ? nvars : 1];
+    for (int i = 0; i < nvars; i++) at[i] = w + ly_woff[i];
+    return ly_checks_on(at, from, to, step);
+}
+
+/* Whether initial state idx, stored packed, holds each invariant as its
+   words say, by the invariants' code: then the engine need not check them
+   (as a successor's, specs/init-checks). */
+static void ly_build_step(void);
+static long ly_ninit_held;   /* initial states whose invariants held as their words say */
+static int ly_init_held(StateId idx) {
+    if (!layout_lowering || !ly_acts || !ninvariants || store.s[state_off(idx)] != 'P') return 0;   /* once the actions are lowered: then the build can be written */
+    ly_build_step();
+    if (ly_invs_known != 1 || !ly_inv_code) return 0;
+    for (int i = nconstraints; i < nconstraints + ninvariants; i++) if (!ly_inv_code[i]) return 0;
+    if (!ly_load(idx) || ly_checks_on(ly_cur, nconstraints, nconstraints + ninvariants, 0) != 1) return 0;
+    ly_ninit_held++;
+    return 1;
 }
 
 /* The successors outside the model whose invariants held, as the words
@@ -30147,13 +31253,426 @@ static int ly_compare_emit(void) {
 
 /* Action a from state idx, lowered: its successors emitted, 1; 0 if the
    engine is to generate it. */
+static int ly_compiled;
+static void ly_comp_write(void), ly_compile(void);
+static void ly_comp_load(int wait);
+static ManyanCompUnit *ly_unit;   /* the C written, for cc */
+static clock_t ly_unit_due;   /* when the check has run twice as long as cc would take */
+static ManyanCompBuild *ly_build;   /* -jit's, until cc is done */
+static unsigned ly_build_tick;
+static clock_t ly_comp_from;   /* when the first state was expanded, plus 1 */
+static int ly_comp_wait;   /* MANYAN_COMP_WAIT: built at the first state, and waited for, as the tests check it */
+
+static void expanding_values(void);
+
+static int ly_dirty;   /* ly_expand left by a jump out of the last: ly_assigned not cleared on its way back */
+
+static int ly_asked;   /* MANYAN_LAYOUT given, not -comp's choice */
+
+/* Each action lowered, or, for -comp, none: where one is not, the engine
+   is the faster. */
+static int ly_lower_each(void) {
+    int each = 1;
+    ly_acts = xcalloc((size_t)nactions, sizeof *ly_acts);
+    for (int i = 0; i < nactions; i++) each &= (ly_acts[i] = ly_lower_action(&actions[i])) != NULL;
+    return each || ly_asked;
+}
+
+/* -comp's layouts inferred once the search has run 0.2 s, as its build
+   waits, or at the first state expanded if the build is waited for. */
+static void ly_infer_due(void) {
+    if (!ly_infer_from) ly_infer_from = clock() + 1;
+    if (!ly_comp_wait && ((++ly_infer_tick & 255) || clock() - ly_infer_from < CLOCKS_PER_SEC / 5)) return;
+    ly_inferring = 0;
+    int each = layout_infer_late();
+    for (int i = 0; i < nvars && each; i++) if (nsymmetry && ly_mixes(layouts[i])) layout_why[i] = "under SYMMETRY, a function of values of two kinds", each = 0;
+    if (each) layout_store = layout_lowering = ly_lower_each(), ly_comp_from = ly_infer_from;   /* the build's time counted from the check's start */
+    if (getenv("MANYAN_LAYOUT_STATS"))
+        for (int i = 0; i < nvars; i++) {
+            Buf b = {0};
+            if (layouts[i]) ly_print(layouts[i], &b);
+            fprintf(stderr, "layout %s, inferred from %lld states: %s%s%s\n", S(vars[i]->name), (long long)(nstates - gone_states), layouts[i] ? b.s : "none", layout_why[i] ? ", " : "", layout_why[i] ? layout_why[i] : "");
+            xfree(b.s);
+        }
+}
+
+/* The lowered code written once the check has run 0.2 s, built once twice
+   as long as cc would take, as the JIT's, and loaded once built: looked at
+   once in 1024 of the states expanded, or of Init's. */
+static void ly_build_step(void) {
+    if (jit_on && !ly_compiled) {
+        if (!ly_comp_from) ly_comp_from = clock() + 1;
+        if (ly_comp_wait) ly_comp_write(), ly_compile(), ly_comp_load(1);
+        else if (!(++ly_build_tick & 1023) && clock() - ly_comp_from >= CLOCKS_PER_SEC / 5) ly_comp_write();
+    } else if (ly_unit && !(++ly_build_tick & 1023) && clock() >= ly_unit_due) ly_compile();
+    else if (ly_build && !(++ly_build_tick & 1023)) ly_comp_load(0);
+}
+
+/* -jit: Init's states counted through packed words, no candidate built as
+   values (specs/init-enum). Init is x \in S for each variable, each S a
+   constant set the variable's layout is of, then a filter. Each variable's
+   values are listed once, as the engine's generator gives them, packed;
+   a count through the lists, the first variable's index outermost, is
+   filtered and checked by the lowered code on the words. At a candidate
+   the code cannot say of, or a state that violates an invariant, none are
+   kept and the engine computes Init, and reports what it finds. */
+static int init_emit(void);
+#define INIT_PACKED_MIN 65536   /* candidates: fewer are the engine's, which needs no build */
+#define INIT_BUILD_MIN (1 << 20)   /* candidates: so many that the build is made and waited for before the first, not at 0.2 s */
+#define INIT_TAB_MAX (1 << 20)
+#define INIT_BIG ((int64_t)1 << 40)
+
+typedef struct { int var; Layout *l; size_t nw; int64_t n, cap; uint64_t *w, *h; int bad; } InitTab;
+static InitTab *init_tab_now;
+static long ly_ninit_packed;   /* initial states added as words, of the candidates counted */
+static long ly_ninit_cands;
+
+/* The count of Init's candidates, for the generated code to take over: the tables, the checks it runs
+   (the filters, then the invariants), and the states that passed (their tables' indexes by variable, and fingerprints). */
+typedef struct {
+    InitTab *tab;
+    int *check, *kof, ncheck, nfilt;
+    uint32_t *ids;
+    uint64_t *fps;
+    size_t n, cap;
+} InitRun;
+static InitRun *ly_init_run;
+static int ly_build_init;   /* the unit written has init_enum */
+static int64_t (*ly_init_code)(int64_t, uint64_t *const *, uint64_t *const *);
+
+/* The fingerprint of the state of table indexes ix: its variables' hashes folded in the order they are declared. */
+static uint64_t init_fp(const InitRun *R, const int64_t *ix) {
+    uint64_t h = 0;
+    for (int i = 0; i < nvars; i++) h = fmix(h + R->tab[R->kof[i]].h[ix[R->kof[i]]]);
+    return h;
+}
+
+static void init_stage(InitRun *R, uint64_t h, const int64_t *ix) {
+    if (R->n == R->cap) {
+        R->cap = R->cap ? 2 * R->cap : 1024;
+        R->ids = xrealloc(R->ids, sizeof *R->ids * (size_t)nvars * R->cap), R->fps = xrealloc(R->fps, sizeof *R->fps * R->cap);
+    }
+    for (int i = 0; i < nvars; i++) R->ids[R->n * (size_t)nvars + (size_t)i] = (uint32_t)ix[R->kof[i]];
+    R->fps[R->n++] = cut_fp(h);
+}
+
+static void ly_init_pass(uint64_t h, const int64_t *ix) { init_stage(ly_init_run, h, ix); }
+
+/* Layouts of one shape: the same set. */
+static int ly_equal(Layout *a, Layout *b) {
+    if (a->kind != b->kind || a->n != b->n || a->bits != b->bits) return 0;
+    switch (a->kind) {
+    case LY_SUBSET: return ly_equal(a->sub[0], b->sub[0]);
+    case LY_FCN:
+    case LY_ATOM:
+        for (int i = 0; i < a->n; i++) if (!veq(a->univ->u.set.elems[i], b->univ->u.set.elems[i])) return 0;
+        return a->kind == LY_ATOM || ly_equal(a->sub[0], b->sub[0]);
+    default: return 0;
+    }
+}
+
+/* The values of a layout, at most INIT_BIG; -1 of a kind whose set is not listed. */
+static int64_t ly_values_of(Layout *l) {
+    if (l->kind == LY_ATOM) return l->n;
+    if (l->kind == LY_SUBSET) return l->n >= 40 ? INIT_BIG : (int64_t)1 << l->n;
+    if (l->kind != LY_FCN) return -1;
+    int64_t c = ly_values_of(l->sub[0]), r = 1;
+    if (c < 0) return -1;
+    for (int i = 0; i < l->n && r < INIT_BIG; i++) r = c > INIT_BIG / r ? INIT_BIG : r * c;
+    return r;
+}
+
+/* x \in S of Init, S constant: the layout of exactly S, or NULL. */
+static Layout *init_layout(Expr *e) {
+    Value *s = constant_value(e->args[1]);
+    if (!s || !is_set(s)) return NULL;
+    EvalState es = eval_save();
+    sigjmp_buf here, *was = handler;
+    handler = &here;
+    const char *why = NULL;
+    Layout *l = NULL;
+    ly_widened = 0;
+    if (sigsetjmp(here, 0)) { eval_restore(es); error_reset(); l = NULL; }
+    else l = ly_of(s, &why);
+    handler = was;
+    eval_restore(es);
+    return ly_widened ? NULL : l;
+}
+
+typedef struct { Expr **g, **f; int *gv, ng, nf, bad; char *seen; } InitLeaves;
+
+static Def *init_resolved(Expr *e) { return e->def->replacement ? e->def->replacement : e->def; }
+
+/* The body gen enters for a call of a definition without parameters, as it is entered; else NULL. */
+static Expr *init_body(Expr *e) {
+    if (e->kind != K_CALL || e->n) return NULL;
+    Def *d = init_resolved(e);
+    return d->kind == D_OP && !d->native && !d->value && !d->nparams && d->local != 2 && !(constant_def(d) && !d->uncached) ? d->body : NULL;
+}
+
+/* Init's conjuncts in the engine's order, as gen takes them: a call of a
+   definition without parameters is entered where gen enters it. */
+static void init_walk(InitLeaves *L, Expr *e, int depth) {
+    if (L->bad || depth > 64) { L->bad = 1; return; }
+    if (e->kind == K_AND) {
+        for (int i = 0; i < e->n; i++) init_walk(L, e->args[i], depth + 1);
+        return;
+    }
+    Expr *body = init_body(e);
+    if (body && (body->kind == K_AND || body->kind == K_IN)) {
+        init_walk(L, body, depth + 1);
+        return;
+    }
+    Expr *x = e->kind == K_IN ? e->args[0] : NULL;
+    if (x && x->kind == K_DECL && x->def->kind == D_VAR && x->def->var_index >= 0 && !L->seen[x->def->var_index]) {
+        if (L->nf) { L->bad = 1; return; }   /* a filter before a generator: the engine's order of evaluation */
+        L->seen[x->def->var_index] = 1;
+        L->g[L->ng] = e, L->gv[L->ng++] = x->def->var_index;
+        return;
+    }
+    if (L->nf == 64) { L->bad = 1; return; }
+    L->f[L->nf++] = e;
+}
+
+/* Whether e is made of Init's own conjuncts, which hold of each state Init
+   keeps: its invariant of that kind is not run. */
+static int init_holds(const InitLeaves *L, Expr *e, int depth) {
+    for (int i = 0; i < L->ng + L->nf; i++) {
+        Expr *x = i < L->ng ? L->g[i] : L->f[i - L->ng];
+        if (x == e || (x->kind == K_CALL && e->kind == K_CALL && !x->n && !e->n && init_resolved(x) == init_resolved(e))) return 1;
+    }
+    if (depth > 64) return 0;
+    if (e->kind == K_AND) {
+        for (int i = 0; i < e->n; i++) if (!init_holds(L, e->args[i], depth + 1)) return 0;
+        return 1;
+    }
+    Expr *body = init_body(e);
+    return body && init_holds(L, body, depth + 1);
+}
+
+/* One value of the variable the engine's generator is listing, packed. */
+static int init_tab_emit(void) {
+    InitTab *t = init_tab_now;
+    if (t->n == t->cap) {
+        if (t->n == INIT_TAB_MAX) { t->bad = 1; return 1; }
+        t->cap = t->cap ? 2 * t->cap : 64;
+        size_t nw = t->nw ? t->nw : 1;
+        t->w = xrealloc(t->w, sizeof *t->w * nw * (size_t)t->cap), t->h = xrealloc(t->h, sizeof *t->h * (size_t)t->cap);
+    }
+    size_t nw = t->nw ? t->nw : 1;
+    uint64_t *w = t->w + nw * (size_t)t->n, x;
+    int64_t at = 0;
+    memset(w, 0, sizeof *w * nw);
+    if (!ly_pack_quiet(t->l, gen_target[t->var], w)) { t->bad = 1; return 1; }
+    t->h[t->n++] = ly_hash(t->l, w, &at, &x);
+    return 0;
+}
+
+static void init_free(InitTab *t, int n) {
+    for (int k = 0; k < n; k++) xfree(t[k].w), xfree(t[k].h);
+    xfree(t);
+}
+
+/* The initial states as they are met, compared with the engine's (MANYAN_LAYOUT=compare). */
+static InitTab **init_cmp_tabs, *init_cmp_all;
+static uint32_t *init_cmp_ids;
+static size_t init_cmp_n, init_cmp_j;
+static int init_cmp_bad;
+static Buf init_cmp_a, init_cmp_b;
+
+static int init_compare_emit(void) {
+    if (init_cmp_j >= init_cmp_n) init_cmp_bad = 1;
+    else {
+        const uint32_t *id = init_cmp_ids + init_cmp_j * (size_t)nvars;
+        uint64_t h = 0;
+        for (int i = 0; i < nvars && !init_cmp_bad; i++) {
+            InitTab *t = init_cmp_tabs[i];
+            int64_t at = 0;
+            init_cmp_a.n = init_cmp_b.n = 0;
+            ly_emit(t->l, t->w + t->nw * id[i], &at, &init_cmp_a);
+            if (succ[i]) encode(&init_cmp_b, succ[i]);
+            if (!succ[i] || init_cmp_a.n != init_cmp_b.n || memcmp(init_cmp_a.s, init_cmp_b.s, init_cmp_a.n)) {
+                init_cmp_bad = 1;
+                fprintf(stderr, "layout compare: initial state %zu, %s differs\n", init_cmp_j, S(vars[i]->name));
+            }
+            h = fmix(h + t->h[id[i]]);
+        }
+        if (!init_cmp_bad && cut_fp(h) != fingerprint(succ, cur_level + 1)) {
+            init_cmp_bad = 1;
+            fprintf(stderr, "layout compare: initial state %zu, fingerprint differs\n", init_cmp_j);
+        }
+    }
+    init_cmp_j++;
+    return init_emit();
+}
+
+/* The comparison done: each state the count found was the engine's, in its order. */
+static void init_compare_done(void) {
+    if (!init_cmp_tabs) return;
+    if (init_cmp_j != init_cmp_n && !violation) {
+        fprintf(stderr, "layout compare: %zu initial states counted, %zu generated\n", init_cmp_n, init_cmp_j);
+        init_cmp_bad = 1;
+    }
+    ly_compared++, ly_mismatched += init_cmp_bad;
+    xfree(init_cmp_tabs), xfree(init_cmp_ids);
+    init_free(init_cmp_all, nvars);
+    init_cmp_tabs = NULL;
+}
+
+/* The layouts and lowered code taken for the count undone, where it is not made. */
+static void init_undo(const char *assigned) {
+    for (int i = 0; i < nvars; i++) if (assigned[i]) layouts[i] = NULL, layout_why[i] = "no conjunct x \\in S of an invariant";
+    ly_invs_known = 0, ly_nifilt = ly_nifilt_asked = 0, ly_ifilt = NULL, ly_acts = NULL;
+    ly_woff = NULL;   /* the words were set up for the layouts just taken back: set up again for the ones that follow */
+}
+
+
+/* The candidates from `from` counted by the unit's code, over tabs, the words at at: 1, or 0 if a check it ran could not say or an invariant is false. */
+static int init_code_run(const InitTab *tabs, uint64_t **at, int64_t from, int64_t *counted) {
+    uint64_t **w = xcalloc((size_t)nvars + 1, sizeof *w), **hs = xcalloc((size_t)nvars + 1, sizeof *hs), **saved = ly_cur;
+    for (int k = 0; k < nvars; k++) w[k] = tabs[k].w, hs[k] = tabs[k].h;
+    sigjmp_buf here, *was = ly_fail_to;
+    volatile int ok = 0;
+    ly_fail_to = &here, ly_cur = at, *counted = 0;
+    if (!sigsetjmp(here, 0)) *counted = ly_init_code(from, w, hs), ok = 1;
+    ly_cgen++, ly_cur = saved, ly_fail_to = was;
+    xfree(w), xfree(hs);
+    return ok;
+}
+
+/* Whether Init's states were added as their words (under MANYAN_LAYOUT=compare,
+   not added: the engine's are compared with them). */
+static int init_packed(void) {
+    if (!jit_on || !((ly_inferring && !ly_asked) || layout_comparing) || nconstraints || naction_props || nsymmetry || nimplied_inits ||
+        view_expr || dump_file || validating || dfid_max >= 0 || fp_more || !nvars || !init_expr)
+        return 0;
+    InitLeaves L = {.g = xcalloc((size_t)nvars, sizeof(Expr *)), .gv = xcalloc((size_t)nvars, sizeof(int)), .f = xcalloc(64, sizeof(Expr *)), .seen = xcalloc((size_t)nvars, 1)};
+    init_walk(&L, init_expr, 0);
+    Layout **want = xcalloc((size_t)nvars, sizeof *want);
+    int64_t total = 1;
+    int ok = !L.bad && L.ng == nvars;
+    for (int k = 0; k < L.ng && ok; k++) {
+        int v = L.gv[k];
+        Layout *l = init_layout(L.g[k]);
+        int64_t c = l ? ly_values_of(l) : -1;
+        ok = l && c > 0 && c <= INIT_TAB_MAX && (!layouts[v] || ly_equal(l, layouts[v]));
+        if (ok) want[v] = l, total = total > INIT_BIG / c ? INIT_BIG : total * c;
+    }
+    ok = ok && total >= (ly_comp_wait || layout_comparing ? 1 : INIT_PACKED_MIN);
+    xfree(L.seen);
+    if (!ok) { xfree(L.g), xfree(L.gv), xfree(L.f), xfree(want); return 0; }
+    /* each variable's layout Init's set, the actions and the invariants lowered with it; undone where that fails */
+    char *assigned = xcalloc((size_t)nvars, 1);
+    for (int i = 0; i < nvars; i++) if (!layouts[i]) layouts[i] = want[i], layout_why[i] = NULL, assigned[i] = 1;
+    xfree(want);
+    ly_words_setup();
+    ly_ifilt = L.f, ly_nifilt_asked = L.nf;
+    InitTab *tabs = xcalloc((size_t)nvars, sizeof *tabs);
+    ok = !ly_invs_known && ly_invariants_lower() && ly_nifilt == L.nf && (ly_acts || ly_lower_each());
+    /* each variable's values, in the engine's order: its conjunct alone, as gen takes it */
+    Value **tmp = xcalloc((size_t)nvars, sizeof *tmp), **target = gen_target;
+    int (*emit)(void) = gen_emit;
+    EvalState es = eval_save();
+    sigjmp_buf here, *was = handler;
+    handler = &here;
+    if (ok && sigsetjmp(here, 0)) { eval_restore(es); error_reset(); ok = 0; }
+    for (int k = 0; k < L.ng && ok; k++) {
+        InitTab *t = &tabs[k];
+        t->var = L.gv[k], t->l = layouts[t->var], t->nw = (size_t)((t->l->bits + 63) / 64);
+        init_tab_now = t, gen_target = tmp, gen_emit = init_tab_emit;
+        gen(L.g[k], root_ctx, NULL);
+        ok = !t->bad && t->n;
+    }
+    handler = was;
+    gen_target = target, gen_emit = emit;
+    eval_restore(es);
+    xfree(tmp);
+    if (!ok) {
+        init_free(tabs, nvars), xfree(L.g), xfree(L.gv), init_undo(assigned), xfree(L.f), xfree(assigned);
+        return 0;
+    }
+    xfree(assigned);
+    /* from here the layouts stay: the engine computes Init if the count cannot say */
+    if (ly_inferring) ly_inferring = 0, layout_store = layout_lowering = 1, ly_comp_from = clock() + 1;
+    uint64_t **at = xcalloc((size_t)nvars + 1, sizeof *at);
+    int64_t *ix = xcalloc((size_t)nvars + 1, sizeof *ix);
+    int invs = nconstraints + ninvariants, anomaly = 0, nrun = 0, *run = xcalloc((size_t)ninvariants + 1, sizeof *run);
+    for (int i = 0; i < ninvariants; i++) {   /* those not made of Init's conjuncts */
+        Check *k = &invariants[i];
+        if (k->possible || k->ctx.inst || !init_holds(&L, k->expr, 0)) run[nrun++] = i;
+    }
+    InitRun R = {.tab = tabs, .kof = xcalloc((size_t)nvars, sizeof(int)), .check = xcalloc((size_t)(ly_nifilt + nrun) + 1, sizeof(int)), .nfilt = ly_nifilt, .ncheck = ly_nifilt + nrun};
+    for (int k = 0; k < nvars; k++) R.kof[tabs[k].var] = k, at[tabs[k].var] = tabs[k].w;
+    for (int i = 0; i < ly_nifilt; i++) R.check[i] = invs + i;
+    for (int i = 0; i < nrun; i++) R.check[ly_nifilt + i] = run[i];
+    if (!layout_comparing) {   /* the unit that holds the actions' code counts the candidates, once it is loaded: a large Init waits for cc, which costs less than the trees do */
+        ly_init_run = &R;
+        if (!ly_compiled && !ly_comp_wait && total >= INIT_BUILD_MIN) ly_comp_write(), ly_compile(), ly_comp_load(1);
+    }
+    long cands = 0;
+    for (;;) {
+        ly_build_step();
+        if (ly_init_code && ly_init_run) {   /* from the candidate this one is: the code's */
+            int64_t counted;
+            anomaly = !init_code_run(tabs, at, cands, &counted), cands += counted;   /* a check that cannot say, or an invariant that is false */
+            break;
+        }
+        cands++;
+        int r = ly_nifilt ? ly_checks_on(at, invs, invs + ly_nifilt, 0) : 1;   /* the filters, then the invariants of a state they pass */
+        for (int i = 0; r == 1 && i < nrun; i++) r = ly_checks_on(at, run[i], run[i] + 1, 0) == 1 ? 1 : -1;
+        if (r < 0) { anomaly = 1; break; }
+        if (r == 1) init_stage(&R, init_fp(&R, ix), ix);
+        int k = nvars - 1;
+        while (k >= 0 && ++ix[k] == tabs[k].n) ix[k] = 0, at[tabs[k].var] = tabs[k].w, k--;
+        if (k < 0) break;
+        at[tabs[k].var] = tabs[k].w + tabs[k].nw * (size_t)ix[k];
+    }
+    ly_init_run = NULL;
+    xfree(at), xfree(ix), xfree(run), xfree(L.g), xfree(L.gv), xfree(R.check), xfree(R.kof);
+    if (anomaly) {
+        init_free(tabs, nvars), xfree(R.ids), xfree(R.fps);
+        return 0;
+    }
+    InitTab **byvar = xcalloc((size_t)nvars, sizeof *byvar);
+    for (int k = 0; k < nvars; k++) byvar[tabs[k].var] = &tabs[k];
+    ly_ninit_cands = cands;
+    if (layout_comparing) {   /* the engine computes Init, each state compared with the words' */
+        init_cmp_tabs = byvar, init_cmp_all = tabs, init_cmp_ids = R.ids, init_cmp_n = R.n, init_cmp_j = init_cmp_bad = 0;
+        xfree(R.fps);
+        gen_emit = init_compare_emit;
+        return 0;
+    }
+    /* each state's record: the tags of its variables and their words' bytes, as put_tagged and buf_add write them */
+    Buf rec = {0};
+    size_t at_w[nvars];
+    for (int i = 0; i < nvars; i++) {
+        size_t nb = (size_t)(layouts[i]->bits + 7) / 8;
+        put_tagged(&rec, 'P', i);
+        buf_room(&rec, nb + 1);
+        at_w[i] = rec.n, memset(rec.s + rec.n, 0, nb), rec.n += nb;
+    }
+    size_t size = rec.n;
+    for (size_t p = 0; p < R.n; p++) {
+        const uint32_t *id = R.ids + p * (size_t)nvars;
+        generated++;
+        if (fp_find(R.fps[p], NULL, 0) >= 0) continue;
+        for (int i = 0; i < nvars; i++) memcpy(rec.s + at_w[i], byvar[i]->w + byvar[i]->nw * id[i], (size_t)(layouts[i]->bits + 7) / 8);
+        add_record(store_put(rec.s, size), R.fps[p], -1, -1, 1);
+    }
+    xfree(rec.s);
+    ly_ninit_held += (long)R.n, ly_ninit_packed = (long)R.n;
+    init_free(tabs, nvars), xfree(byvar), xfree(R.ids), xfree(R.fps);
+    return 1;
+}
+
 static int ly_expand(StateId idx, int a) {
-    if (!ly_acts) {
-        ly_acts = xcalloc((size_t)nactions, sizeof *ly_acts);
-        for (int i = 0; i < nactions; i++) ly_acts[i] = ly_lower_action(&actions[i]);
+    if (!ly_acts && !ly_lower_each()) {
+        layout_store = layout_lowering = 0;
+        return 0;
     }
     LyAct *la = ly_acts[a];
     if (!la || !ly_load(idx)) return 0;
+    ly_build_step();
     if (la->first && !layout_comparing) {   /* false as its rank was found before: no successor, as gen finds */
         Ln *f = la->first, *at = f->a[0]->a[0];
         int64_t off = at->k;
@@ -30165,7 +31684,7 @@ static int ly_expand(StateId idx, int a) {
     sigjmp_buf here, *was = ly_fail_to;
     ly_fail_to = &here;
     ly_nout = 0;
-    memset(ly_assigned, 0, (size_t)nvars);
+    if (ly_dirty) memset(ly_assigned, 0, (size_t)nvars), ly_dirty = 0;
     ly_nassigned = 0;
     la->ran++;
     if (sigsetjmp(here, 0)) {
@@ -30173,7 +31692,10 @@ static int ly_expand(StateId idx, int a) {
         la->gave_up++, la->why = ly_fail_line;
         return 0;
     }
-    ly_gen(la->root, NULL);
+    ly_dirty = 1;
+    if (la->code) la->code();
+    else ly_gen(la->root, NULL);
+    ly_dirty = 0;
     ly_fail_to = was;
     if (layout_comparing) {
         ly_real_emit = gen_emit, gen_emit = ly_compare_emit;
@@ -30188,25 +31710,27 @@ static int ly_expand(StateId idx, int a) {
         ly_compared++, ly_mismatched += ly_cmp_bad;
         return 1;
     }
+    if (!ly_nout) return 1;
     /* A successor found before is, to next_emit, only counted, with its
        edge for the temporal properties, unless a step or a property is
        to be written or checked of it. */
-    int counted = seen_first() && !dump_file && gen_emit == next_emit && (!naction_props || ly_invariants_lower());
+    int counted = (seen_first() || ly_sym_lookup()) && !dump_file && gen_emit == next_emit && (!naction_props || ly_invariants_lower());
     int added = counted && !naction_constraints && !npicked_explored && !layout_checking && ly_invariants_lower();
-    int checks = nconstraints + ninvariants;
+    int checks = nconstraints + ninvariants, before = !ly_seen_first();   /* the constraints before the lookup */
     Value **st = NEWN(Value *, nvars);
     for (int j = 0; j < ly_nout; j++) {
         uint64_t fp = ly_fp(j);
         /* As next_emit: each step's action properties, whatever it reaches */
         int steps = !counted || !naction_props || ly_checks(j, checks, checks + naction_props, 1) == 1;
-        int found = counted && steps ? fp_find(fp, NULL, 0) : -1;   /* no layouts with -fpwidth */
+        int in = before && added && steps ? ly_checks(j, 0, nconstraints, 0) : -1;
+        int found = counted && steps && (!before || in == 1) ? fp_find(fp, NULL, 0) : -1;   /* no layouts with -fpwidth */
         if (found >= 0) {
             if (ntemporal_props) add_edge(expanding, found, cur_action);
             succ_count++, generated++, violation_fresh = 0;
             ly_nknown++;
             continue;
         }
-        int in = added && steps ? ly_checks(j, 0, nconstraints, 0) : -1;
+        if (!before) in = added && steps ? ly_checks(j, 0, nconstraints, 0) : -1;
         if (in == 1 && ly_checks(j, nconstraints, checks, 0) == 1) {
             ly_add(j, fp);
             ly_nadded++;
@@ -30220,9 +31744,10 @@ static int ly_expand(StateId idx, int a) {
             continue;
         }
         ly_nengine++;
+        expanding_values();
         ly_values(j, st);
         memcpy(succ, st, sizeof(Value *) * (size_t)nvars);
-        emit_fp = fp, emit_fp_known = seen_first();
+        emit_fp = fp, emit_fp_known = ly_seen_first();
         ly_emit_words = ly_out + (size_t)j * (size_t)ly_words, ly_emit_vals = st;
         int stop = gen_emit();
         emit_fp_known = 0, ly_emit_words = NULL, ly_emit_vals = NULL;
@@ -30232,13 +31757,183 @@ static int ly_expand(StateId idx, int a) {
     return 1;
 }
 
+/* -comp: the lowered actions as C (manyan-comp.c), built and loaded. The
+   code calls back here for what it does not do itself. */
+static void ly_begin(void) { ly_cgen++, ly_stamp++; }   /* the words under ly_cur another state's */
+static void cr_fail(void) { ly_fail(); }
+static int64_t cr_id(void *x) { return ly_id(x); }
+static int cr_b(void *x) { return ly_b(x); }
+static int cr_rid(void *l, int r) { return ly_rid(l, r); }
+static int cr_value_id(void *x) { return ly_value_id(x); }
+static int cr_slot_of(void *l, int id) { return ly_slot_of(l, id); }
+static int cr_dom_list(void *x, int **ids) { return ly_dom_list(x, ids); }
+static int cr_elements(void *x, int64_t *ids) { return ly_elements(x, ids, LY_SLOTS_MAX); }
+static int cr_next_passing(void *q, uint64_t *w, int64_t at, int r) { return ly_next_passing(q, (LyPlace){w, at}, r); }
+static void cr_assign_to(void *s, uint64_t *w) { ly_assign_to(s, w); }
+static int cr_assign_holds(void *s) { return ly_assign_holds(s); }
+static int cr_formula(void *s, int by_gen) { return ly_formula_by(s, by_gen); }
+static int64_t cr_dot(void *x, int id) { return ly_dot(x, id); }
+static int64_t cr_toint_rank(void *x, int k) { return ly_toint_rank(x, k); }
+static int cr_rank_id(void *l, int id) { return ly_rank_in(l, id); }   /* for x \\in S only */
+static int cr_rank_put(void *l, int id) { return ly_rank_put(l, id); }
+static void cr_write(void *l, uint64_t *w, int64_t at, int id) { ly_write(l, w, at, id); }
+static void cr_write_int(void *l, uint64_t *w, int64_t at, int64_t v) { ly_write_int(l, w, at, v); }
+static void cr_place(void *x, uint64_t **w, int64_t *at) { LyPlace p = ly_place(x); *w = p.w, *at = p.at; }
+static int64_t cr_count(void *s) { return ly_count(s); }
+static int64_t cr_eval(void *x, const int64_t *key) { return ly_eval_keyed(x, key); }
+static int64_t cr_read(void *x, uint64_t *w, int64_t at) { return ly_read(x, (LyPlace){w, at}); }
+static void cr_gen(void *s, int nk, void *const *ks, const int *is) {   /* k: ks[i]'s conjuncts from is[i], in turn */
+    LyK c[nk + 1], *k = NULL;
+    for (int i = nk - 1; i >= 0; i--) c[i] = (LyK){ks[i], is[i], k, 0}, k = &c[i];
+    ly_gen(s, k);
+}
+typedef struct { MANYAN_COMP_API_FIELDS } ManyanCompApi;
+static ManyanCompApi ly_api = {&ly_cur, &ly_next, &ly_frame, &ly_assigned, &ly_nassigned, &lid_cls, &wide_ints,
+                               cr_fail, cr_id, cr_b, ly_ids_equal, cr_rid, cr_value_id, cr_slot_of, cr_dom_list, cr_elements,
+                               cr_next_passing, ly_found, cr_assign_to, cr_assign_holds, cr_formula, ly_bool_id, ly_int_id,
+                               cr_dot, cr_toint_rank, cr_rank_id, cr_rank_put, cr_write, cr_write_int, cr_place, cr_gen, cr_count, cr_eval, cr_read,
+                               ly_begin, ly_init_pass};
+
+/* x as the compiler takes it, at the end of the *n nodes of *all (of room *cap): its index. */
+static int ly_comp_node(ManyanCompNode **all, int *n, int *cap, Ln *x) {
+    if (*n == *cap) *cap = *cap ? 2 * *cap : 64, *all = xrealloc(*all, sizeof **all * (size_t)*cap);
+    int at = (*n)++;
+    ManyanCompNode *c = &(*all)[at];
+    memset(c, 0, sizeof *c);
+    c->op = x->op, c->t = x->t, c->intop = x->intop, c->next = x->next, c->n = x->n, c->k = x->k, c->slot = x->slot, c->ln = x;
+    c->nfilt = x->z->nfilt > 0, c->ndom = x->z->ndom, c->tab = &x->tab, c->ntab = &x->ntab, c->ival = &x->z->ival;
+    if (x->op == LN_KEPT) c->tab = &x->z->k2, c->ntab = &x->z->stamp, c->ival = &ly_stamp;
+    if (x->z->ndom) c->dom = xcalloc((size_t)x->z->ndom, sizeof *c->dom), memcpy(c->dom, x->z->dom, sizeof *c->dom * (size_t)x->z->ndom);
+    Layout *l = x->op == SN_ASSIGN ? layouts[x->k] : x->l;
+    if (l) {
+        c->layout = l, c->bits = l->bits, c->atom = l->kind == LY_ATOM;
+        if (l->kind == LY_SUBSET) c->nelems = l->n, c->sub = l->sub[0];
+    }
+    if (x->op == SN_FORALL) c->plain = ly_plain(x->a[1]) ? 1 : ly_assign_free(x->a[1]) ? 2 : 0;
+    if (x->op == LN_FILTER) {   /* words kept while what it reads is the same: the checker's to make */
+        int r[64], b[64], nr = 0, nb = 0;
+        c->plain = !ly_reads(x, r, &nr, b, &nb, 64, 0);
+    }
+    int *a = x->n ? xcalloc((size_t)x->n, sizeof *a) : NULL;
+    for (int i = 0; i < x->n; i++) a[i] = x->a[i] ? ly_comp_node(all, n, cap, x->a[i]) : -1;   /* *all may move */
+    (*all)[at].a = a;
+    return at;
+}
+
+/* The build -jit started, and what it is to load. */
+static void **ly_build_t;
+static char *ly_build_made, *ly_build_imade;
+static int ly_build_ninv;
+
+static void ly_comp_abandon(void) {
+    if (ly_unit) manyan_comp_unit_free(ly_unit), ly_unit = NULL, xfree(ly_build_made), xfree(ly_build_imade);
+    if (ly_build) manyan_comp_abandon(ly_build), ly_build = NULL, xfree(ly_build_t), xfree(ly_build_made), xfree(ly_build_imade);
+}
+
+/* The lowered actions as C, for cc, which takes about 1/16 s and 8 us a
+   byte of it. */
+static void ly_comp_write(void) {
+    ly_compiled = 1;
+    int64_t *bits = xcalloc((size_t)nvars + 1, sizeof *bits);
+    for (int i = 0; i < nvars; i++) bits[i] = layouts[i]->bits;
+    ManyanCompUnit *u = manyan_comp_unit(nvars, bits);
+    xfree(bits);
+    if (!u) return;
+    char *made = xcalloc((size_t)nactions + 1, 1), name[32];
+    for (int a = 0; a < nactions; a++) {
+        if (!ly_acts[a]) continue;
+        ManyanCompNode *c = NULL;
+        int n = 0, cap = 0;
+        ly_comp_node(&c, &n, &cap, ly_acts[a]->root);
+        snprintf(name, sizeof name, "act%d", a);
+        made[a] = (char)manyan_comp_action(u, c, n, name);
+        for (int i = 0; i < n; i++) xfree(c[i].a), xfree(c[i].dom);
+        xfree(c);
+    }
+    int ninv = ly_invariants_lower() ? nconstraints + ninvariants + ly_nifilt : 0;   /* and the constraints and invariants, and Init's filters, as code too */
+    char *imade = xcalloc((size_t)ninv + 1, 1);
+    for (int i = 0; i < ninv; i++) {
+        ManyanCompNode *c = NULL;
+        int n = 0, cap = 0;
+        ly_comp_node(&c, &n, &cap, ly_invs[i]);
+        snprintf(name, sizeof name, "inv%d", i);
+        imade[i] = (char)manyan_comp_formula(u, c, n, name);
+        for (int j = 0; j < n; j++) xfree(c[j].a), xfree(c[j].dom);
+        xfree(c);
+    }
+    InitRun *R = ly_init_run;   /* Init's count in progress, as code too, if every check it runs is */
+    ly_build_init = 0;
+    if (R && ninv) {
+        ManyanCompInitTab *tab = xcalloc((size_t)nvars, sizeof *tab);
+        int all = 1;
+        for (int k = 0; k < nvars; k++) tab[k] = (ManyanCompInitTab){R->tab[k].var, R->tab[k].n, (int64_t)R->tab[k].nw};
+        for (int i = 0; i < R->ncheck; i++) all &= R->check[i] < ninv && imade[R->check[i]];
+        ly_build_init = all && manyan_comp_init(u, tab, nvars, R->check, R->ncheck, R->nfilt, "init_enum");
+        xfree(tab);
+    }
+    ly_unit = u, ly_build_made = made, ly_build_imade = imade, ly_build_ninv = ninv;
+    ly_unit_due = ly_comp_from + 2 * (CLOCKS_PER_SEC / 16 + (clock_t)(manyan_comp_unit_size(u) * CLOCKS_PER_SEC / 125000));
+}
+
+/* The C written, given to cc in the background. */
+static void ly_compile(void) {
+    if (!ly_unit) return;
+    ManyanCompTable nodes = {0};
+    ly_build = manyan_comp_build_unit(ly_unit, &nodes);
+    ly_unit = NULL;
+    void **t = xcalloc(nodes.n + 1, sizeof *t);
+    for (size_t i = 0; i < nodes.n; i++) t[i] = (void *)nodes.t[i];
+    free(nodes.t);
+    if (!ly_build) {
+        fprintf(stderr, "manyan: -jit: the generated code was not built or loaded; checking without it\n");
+        xfree(t), xfree(ly_build_made), xfree(ly_build_imade);
+        return;
+    }
+    ly_build_t = t;
+#if FORKS
+    catch_ends();   /* which stops it with the check */
+#endif
+    static int registered;
+    if (!registered) registered = 1, atexit(ly_comp_abandon);
+}
+
+/* Once cc is done (wait: until it is), the code in place of the actions'
+   trees. */
+static void ly_comp_load(int wait) {
+    if (!ly_build || !manyan_comp_done(ly_build, wait)) return;
+    void *h = manyan_comp_load(ly_build);
+    ly_build = NULL;
+    void (*init)(const ManyanCompApi *, void *const *) = h ? (void (*)(const ManyanCompApi *, void *const *))manyan_comp_symbol(h, "comp_init") : NULL;
+    if (!init) {
+        fprintf(stderr, "manyan: -jit: the generated code was not built or loaded; checking without it\n");
+        xfree(ly_build_t), xfree(ly_build_made), xfree(ly_build_imade);
+        return;
+    }
+    init(&ly_api, ly_build_t);   /* t is the code's for good */
+    char name[32];
+    for (int a = 0; a < nactions; a++)
+        if (ly_build_made[a]) {
+            snprintf(name, sizeof name, "act%d", a);
+            ly_acts[a]->code = (void (*)(void))manyan_comp_symbol(h, name);
+        }
+    ly_inv_code = xcalloc((size_t)ly_build_ninv + 1, sizeof *ly_inv_code);
+    for (int i = 0; i < ly_build_ninv; i++)
+        if (ly_build_imade[i]) {
+            snprintf(name, sizeof name, "inv%d", i);
+            ly_inv_code[i] = (int (*)(void))manyan_comp_symbol(h, name);
+        }
+    ly_init_code = ly_build_init ? (int64_t (*)(int64_t, uint64_t *const *, uint64_t *const *))manyan_comp_symbol(h, "init_enum") : NULL;
+    xfree(ly_build_made), xfree(ly_build_imade);
+}
+
 static void layout_lower_report(void) {
     if (!ly_acts) return;
     for (int a = 0; a < nactions; a++)
-        if (ly_acts[a]) fprintf(stderr, "layout action %d: lowered, %ld ran, %ld given up (last at %d)\n", a, ly_acts[a]->ran, ly_acts[a]->gave_up, ly_acts[a]->why);
+        if (ly_acts[a]) fprintf(stderr, "layout action %d: lowered%s, %ld ran, %ld given up (last at %d)\n", a, ly_acts[a]->code ? " and compiled" : "", ly_acts[a]->ran, ly_acts[a]->gave_up, ly_acts[a]->why);
         else fprintf(stderr, "layout action %d: not lowered (at %d, kind %d)\n", a, ly_why[a], ly_why[nactions + a]);
     fprintf(stderr, "layout successors: %ld found before, %ld added, %ld outside, %ld to the engine\n", ly_nknown, ly_nadded, ly_noutside_found, ly_nengine);
-    if (ly_invs_known == 1) fprintf(stderr, "layout invariants and constraints: lowered\n");
+    if (ly_ninit_cands) fprintf(stderr, "layout init: %ld candidates counted, %ld initial states added as words\n", ly_ninit_cands, ly_ninit_packed);
+    if (ly_invs_known == 1) fprintf(stderr, "layout invariants and constraints: lowered, of %ld initial states as their words say\n", ly_ninit_held);
     else if (ly_invs_known) fprintf(stderr, "layout invariant or constraint %d: not lowered (at %d, kind %d)\n", ly_inv_why[0], ly_inv_why[1], ly_inv_why[2]);
     if (layout_comparing) fprintf(stderr, "layout compare: %ld actions compared, %ld differ\n", ly_compared, ly_mismatched);
 }
@@ -30247,18 +31942,18 @@ static void layout_lower_report(void) {
    check starts, free_check having let go of what they held. */
 static void layout_reset(void) {
 #define LZ(x) memset(&(x), 0, sizeof(x))
-    LZ(ly_buf); LZ(ly_unpacking); LZ(lid_buf); LZ(ly_read_buf); LZ(ly_record); LZ(ly_cmp_a); LZ(ly_cmp_b);
+    LZ(ly_buf); LZ(ly_unpacking); LZ(lid_buf); LZ(ly_read_buf); LZ(ly_record); LZ(ly_cmp_a); LZ(ly_cmp_b); LZ(init_cmp_a); LZ(init_cmp_b);
     LZ(ly_storing); LZ(ly_capstore); LZ(ly_unpack_w); LZ(ly_capunpack);
-    LZ(layout_store); LZ(layout_checking); LZ(layout_lowering); LZ(layout_comparing); LZ(layouts); LZ(layout_why); LZ(layout_from);
+    LZ(layout_store); LZ(layout_checking); LZ(layout_lowering); LZ(ly_inferring); LZ(ly_infer_from); LZ(ly_infer_tick); LZ(layout_comparing); LZ(layouts); LZ(layout_why); LZ(layout_from); LZ(ly_dirty); LZ(ly_unrolled); LZ(ly_unrolls); LZ(ly_uses); LZ(ly_free_at); LZ(ly_widened);
     LZ(ly_checked); LZ(ly_misses); LZ(ly_wrong); LZ(ly_badhash); LZ(ly_emit_words); LZ(ly_emit_vals); LZ(ly_woff);
     ly_search_keep = (LyKeep){.arena = &ids_arena}, ly_decoded_keep = (LyKeep){.arena = &decoded_arena};
     LZ(lid_v); LZ(lid_cls); LZ(lid_n); LZ(lid_cap); LZ(lid_enc); LZ(lid_val); LZ(lid_size); LZ(ly_bool_ids); LZ(ly_int_ids);
     LZ(ly_fail_to); LZ(ly_nslots); LZ(ly_priming); LZ(ly_at); LZ(ly_free_vars); LZ(ly_shared_defs); LZ(ly_shared); LZ(ly_nshared); LZ(ly_sharing); LZ(ly_stamp);
     LZ(ly_cur); LZ(ly_next); LZ(ly_assigned); LZ(ly_nassigned); LZ(ly_capframe); LZ(ly_frame); LZ(ly_nframe); LZ(ly_own); LZ(ly_pairs); LZ(ly_cappairs); LZ(ly_npairs);
-    LZ(ly_acts); LZ(ly_why); LZ(ly_words); LZ(ly_cw); LZ(ly_nw); LZ(ly_cid); LZ(ly_cidgen); LZ(ly_cgen); LZ(ly_out); LZ(ly_nout); LZ(ly_capout); ly_loaded = -1;
+    LZ(ly_acts); LZ(ly_ninit_held); LZ(ly_asked); LZ(ly_syml); LZ(ly_sfps); LZ(ly_csym); LZ(ly_inv_code); LZ(ly_init_run); LZ(ly_init_code); LZ(ly_build_init); LZ(ly_compiled); LZ(ln_chunk); LZ(ln_left); LZ(ln_cold); LZ(ln_cold_left); LZ(ly_build_tick); LZ(ly_unit); LZ(ly_unit_due); LZ(ly_build_t); LZ(ly_build_made); LZ(ly_build_imade); LZ(ly_build_ninv); LZ(ly_comp_from); LZ(ly_why); LZ(ly_words); LZ(ly_cw); LZ(ly_nw); LZ(ly_cid); LZ(ly_cidgen); LZ(ly_cgen); LZ(ly_out); LZ(ly_nout); LZ(ly_capout); ly_loaded = -1;
     LZ(ly_chash); LZ(ly_chashed); LZ(ly_csum); LZ(ly_cn); LZ(ly_csummed);
-    LZ(ly_invs); LZ(ly_invs_known); LZ(ly_inv_slots); LZ(ly_nknown); LZ(ly_nadded); LZ(ly_noutside_found); LZ(ly_nengine); LZ(ly_inv_why);
-    LZ(ly_outside); LZ(ly_capoutside); LZ(ly_noutside); LZ(ly_compared); LZ(ly_mismatched); LZ(ly_cmp_j); LZ(ly_cmp_bad);
+    LZ(ly_invs); LZ(ly_invs_known); LZ(ly_ifilt); LZ(ly_ninit_cands); LZ(ly_ninit_packed); LZ(ly_nifilt_asked); LZ(ly_nifilt); LZ(ly_inv_slots); LZ(ly_nknown); LZ(ly_nadded); LZ(ly_noutside_found); LZ(ly_nengine); LZ(ly_inv_why);
+    LZ(ly_outside); LZ(ly_capoutside); LZ(ly_noutside); LZ(ly_compared); LZ(ly_mismatched); LZ(ly_cmp_j); LZ(ly_cmp_bad); LZ(init_tab_now); LZ(init_cmp_tabs); LZ(init_cmp_all); LZ(init_cmp_ids); LZ(init_cmp_n); LZ(init_cmp_j); LZ(init_cmp_bad);
 #undef LZ
 }
 
@@ -30769,12 +32464,13 @@ static int init_emit(void) {
         violation = check_initial(st);
         return violation != 0;
     }
+    if (ly_inferring && !ly_comp_wait) ly_infer_due();   /* an Init of many states: those after 0.2 s stored packed, not packed again as each is expanded */
     StateId idx = add_state(st, fp, -1, -1, 1);
     keep_made(idx, st);
     if (dump_file) dump_node(idx, st, NULL);
     Region *r = region_open();   /* what checking the state made: one of many */
     if (ntemporal_props) live_init(st);
-    violation = check_initial(st);
+    violation = !nimplied_inits && ly_init_held(idx) ? 0 : check_initial(st);
     region_close(r);
     return violation != 0;
 }
@@ -32809,6 +34505,16 @@ static int expand_successors(StateId idx) {
     return v;
 }
 
+/* The state being expanded, its values decoded, as the engine reads them. */
+static void expanding_values(void) {
+    if (expanding_state) return;
+    cur_state = memo_state = expanding_state = expanded_state(expanding);
+    fast_stamp++;
+    /* Its values' hashes, which a successor's that shares or updates them then reuses. */
+    if (seen_first()) for (int i = 0; i < nvars; i++) elem_hash(cur_state[i]);
+    draw_restart(cur_state);
+}
+
 static int expand_one(StateId idx) {
     limit_poll();
     if (jit_on) jit_expanding(idx);
@@ -32816,26 +34522,27 @@ static int expand_one(StateId idx) {
     expanding = idx;
     expanded = idx + 1;
     cur_level = expanding_depth = state_depth(idx);
-    cur_state = memo_state = expanding_state = expanded_state(idx);
-    fast_stamp++;
-    /* Its values' hashes, which a successor's that shares or updates them then reuses. */
-    if (seen_first()) for (int i = 0; i < nvars; i++) elem_hash(cur_state[i]);
-    draw_restart(cur_state);
+    if (ly_inferring) ly_infer_due();
+    int lowering = layout_lowering && (strict || !strings_wide) && coverage < 0 && !tracking && !view_expr && gen_emit == next_emit;
+    int packed = lowering && !dump_file && !dump_text && !layout_comparing;   /* each action lowered: the state's words alone */
+    for (int a = 0; a < nactions && packed; a++) packed = ly_lowered(a);
+    cur_state = memo_state = expanding_state = NULL;
+    if (!packed) expanding_values();
     succ_count = 0;
     dump_nredo = 0;
     if (dump_file) dump_from = ftell(dump_file);
-    int lowering = layout_lowering && (strict || !strings_wide) && coverage < 0 && !tracking && !view_expr && !nsymmetry && gen_emit == next_emit;
     for (int a = 0, ready = 0; a < nactions; a++) {
         cur_action = a;
         next_state = succ;
         gen_target = succ;
         if (lowering && ly_expand(idx, a)) {
             if (a == ready) ready = a + 1;
-        } else if ((a != ready || (ready = fast_expand(a), cur_action = a, 1)) && !fast_emit(a)) {
+        } else if ((expanding_values(), a != ready || (ready = fast_expand(a), cur_action = a, 1)) && !fast_emit(a)) {
             memset(succ, 0, sizeof(Value *) * (size_t)nvars);
             gen(actions[a].e, actions[a].c, NULL);
         }
         if (violation) {
+            expanding_values();
             /* TLC's worker takes the violation as an exception, then adds the
                state to its temporal checks as ever: -dump writes its stuttering step */
             if (dump_text && ntemporal_props) dump_write(cur_state);
@@ -32850,6 +34557,7 @@ static int expand_one(StateId idx) {
         }
     }
     if (succ_count == 0 && check_deadlock) {
+        expanding_values();
         live_first();
         /* TLC stops at a finite counterexample before the deadlocked state;
            it adds that state to its temporal checks after reporting it. */
@@ -33534,12 +35242,8 @@ static void ended_by(int sig) {
         }
         if (scratch_clean) scratch_clean();
         for (int i = 0; i < nforked; i++) if (worker_pids[i] > 0) kill(worker_pids[i], SIGKILL);   /* 0: reaped, and the whole group */
-        JitBuild *p = jit_pending;
-        if (p && p->owner == getpid()) {
-            if (kill(-p->pid, SIGTERM)) kill(p->pid, SIGTERM);
-            waitpid(p->pid, NULL, 0);
-            unlink(p->src), unlink(p->lib), rmdir(p->dir);
-        }
+        if (jit_pending) manyan_comp_stop(jit_pending->b);
+        if (ly_build) manyan_comp_stop(ly_build);
         run_files_gone();
     }
     signal(sig, SIG_DFL);
@@ -37301,7 +39005,7 @@ static int search(void) {
     if (dist_remote) return dist_serve();
     if (!recover_from) tool_message(2189, "Computing initial states...\n");
     StateId start = recover_from ? recover() : state_base;
-    if (!recover_from && !init_parallel()) gen(init_expr, root_ctx, NULL);
+    if (!recover_from && !init_parallel() && !init_packed()) gen(init_expr, root_ctx, NULL), init_compare_done();
     arena_reset(&scratch_arena);
     /* Stopped at a violation by an initial state, TLC leaves the file as
        it began, unflushed and unclosed. */
@@ -56796,7 +58500,7 @@ static void limit_reached(void) {
    manyan_module registered: each check is the first. */
 static void reset_check(void) {
     init_goes_on = 0, initial_count = 0;
-    jit_abandon();   /* a build of the check before */
+    jit_abandon(), ly_comp_abandon();   /* a build of the check before */
     dist_stop();
     free_check();
     layout_reset();
@@ -57368,15 +59072,23 @@ static int check_model(const ManyanOptions *o) {
     /* A 32-bit build has one worker, which prints what TLC's of any number print. */
     nworkers = o->workers > 1 && !o->simulate && FORKS ? o->workers : 1;
     if (o->workers > 1 && o->simulate) one_process("-simulate");
-    const char *ly = getenv("MANYAN_LAYOUT");
+    const char *ly = getenv("MANYAN_LAYOUT"), *ly_set = ly;
+    ly_asked = ly_set != NULL;
+    if (!ly && jit_on && !dist_port && !partitions && !ntemporal_props && !naction_props && !view_expr && coverage < 0 && !o->dump)
+        ly = "lower";   /* -jit: as MANYAN_LAYOUT=lower, where it may be; not with properties, temporal or of steps, whose check unpacks each state again, nor where expansion lowers nothing (a view, -coverage), nor with -dump, which writes each successor as it was made (SUBSET S as written) */
+    const char *cw = getenv("MANYAN_COMP_WAIT");
+    ly_comp_wait = cw && *cw && strcmp(cw, "0");
     if (ly && !strcmp(ly, "print")) { layout_report(); return MANYAN_OK; }
-    if (ly && !strcmp(ly, "check")) layout_infer(), layout_checking = 1;
+    if (ly && !strcmp(ly, "check")) layout_infer(1), layout_checking = 1;
     if (ly && (!strcmp(ly, "store") || !strcmp(ly, "lower") || !strcmp(ly, "compare")) && nworkers == 1 && !o->simulate && !fp_more) {
-        layout_infer(), layout_store = 1;
+        layout_infer(strcmp(ly, "lower") || !ly_set), layout_store = 1;   /* lowering, only if each variable has one, or -comp's inferred */
         int all = 1;
-        for (int i = 0; i < nvars; i++) all &= layouts[i] != NULL;
+        for (int i = 0; i < nvars; i++) all &= layouts[i] != NULL && !(nsymmetry && ly_mixes(layouts[i]));
         layout_lowering = strcmp(ly, "store") && all;
         layout_comparing = layout_lowering && !strcmp(ly, "compare");
+        /* -jit: values packed only for the code, as the check has run 0.2 s, each variable's layout given or inferred by then, so that a short check is the engine's; not inferred where a checkpoint is written or read, which would hold states packed by layouts a recovery does not know */
+        int late = !checkpoint_minutes && !recover_from;
+        if (!ly_set && (!layout_lowering || late)) layout_store = layout_lowering = 0, ly_inferring = late;
     }
     if (o->length < 0) { fprintf(stderr, "manyan: -length must be non-negative\n"); return MANYAN_ERROR; }
     sym_length = o->length_given ? o->length : (o->length ? o->length : 10);
@@ -57921,6 +59633,7 @@ void manyan_set_jit(long after) {
     jit_on = 1;
     if (after >= 0) jit_after = after;
 }
+void manyan_set_comp(void) { manyan_set_jit(-1); }
 void manyan_set_coordinator(const char *port, int argc, char **argv) { dist_port = port, dist_argc = argc, dist_argv = argv; }
 int manyan_join(int argc, char **argv, int (*options)(int, char **, ManyanOptions *)) { return dist_join(argc, argv, options); }
 

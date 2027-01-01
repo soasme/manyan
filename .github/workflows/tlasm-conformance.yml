@@ -27,7 +27,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - run: cc -O1 -w manyan-cli.c manyan.c manyan-std.c -lm -lpthread -o manyan
+      - run: cc -O1 -w manyan-cli.c manyan.c manyan-std.c manyan-comp.c -lm -lpthread -o manyan
       - run: MANYAN=$PWD/manyan tests/tlasm-conformance/run.sh tests/tlasm-conformance/adapters/manyan
 
   windows:

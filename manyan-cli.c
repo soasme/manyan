@@ -1155,7 +1155,7 @@ static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptio
         else if (!strcmp(option, "-teSpecOutDir") && i + 1 < argc) o->te_spec_out = cli_arg(argc, argv, ++i);
         else if (!strcmp(option, "-generateSpecTE")) o->te_spec = 1, i += i + 1 < argc && !strcmp(cli_arg(argc, argv, i + 1), "nomonolith");
         else if (!strcmp(option, "-noGenerateSpecTE") || !cli_casecmp(option, "-noTE")) o->no_te_spec = 1;
-        else if (!strcmp(option, "-jit")) {
+        else if (!strcmp(option, "-jit") || !strcmp(option, "-comp")) {   /* -comp: -jit's old name, until it goes */
             const char *_Nullable after = getenv("MANYAN_JIT_AFTER");
             manyan_set_jit(after ? strtol(after, NULL, 10) : -1);
         }
@@ -4536,7 +4536,7 @@ static BkChecker bk_resolve(const char *dir, const char *name, const char *versi
 }
 
 /* Manyan's own: no other checker has them. */
-static const char *const bk_own[] = {"-coordinator", "-join", "-partitions", "-jit", "-symbolic", "-length", "-cinit", "-max-error", "-run-dir", "-typecheck", "-lint", "-fmt", "-allow-io", "-vacuity",
+static const char *const bk_own[] = {"-coordinator", "-join", "-partitions", "-jit", "-comp", "-symbolic", "-length", "-cinit", "-max-error", "-run-dir", "-typecheck", "-lint", "-fmt", "-allow-io", "-vacuity",
     "-strict", "-minimize", "-stack", "-integers", "-validateTrace", "-mcp", "-result", "-timeout", "-memory", "-fpwidth", "-fpstop", NULL};
 
 /* Apalache's spelling of what Manyan's flags mean there; "" takes the flag and
