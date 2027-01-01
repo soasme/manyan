@@ -30,32 +30,6 @@ theorem ev_name_congr {w : World} {n : _root_.Nat} {σ : St} {ρ₁ ρ₂ : Env}
   | zero => rfl
   | succ i => rw [ev_succ, ev_succ]; simp only [Ctx.eval, lookup_eq, h]
 
-/-- The new value of an `EXCEPT` the walk reads: a literal, or a name other than `@`, which `@` bound does not hide. -/
-def valE : Expr → Bool
-  | .name x => x != "@"
-  | e => litE e
-
-/-- A new value means the same under `@`. -/
-theorem den_valE {e : Expr} (hl : valE e = true) {old : U} {ρ : Scope U} {m : Moment U} :
-    M.den (("@", .exp fun _ => old) :: ρ) e m = M.den ρ e m := by
-  cases e with
-  | name x =>
-    have hx : (x == "@") = false := by simpa [valE] using hl
-    have hk : (("@", Meaning.exp fun _ => old) :: ρ).lookup x = ρ.lookup x := by simp [List.lookup, hx]
-    rw [den_name_eq hk]
-  | _ => exact den_litE (by simpa [valE] using hl)
-
-omit M in
-/-- A new value is what ref gives it, with `@` bound or not. -/
-theorem valE_ev {w : World} {e : Expr} (hl : valE e = true) {n : _root_.Nat} {σ : St} {old : Val} {ρ : Env} {r : Val}
-    (ev : (tie Oracle.exec w n).ev σ (("@", .val old) :: ρ) e = .ok r) : (tie Oracle.exec w n).ev σ ρ e = .ok r := by
-  cases e with
-  | name x =>
-    have hx : (x == "@") = false := by simpa [valE] using hl
-    have hk : (("@", Def.val old) :: ρ).lookup x = ρ.lookup x := by simp [List.lookup, hx]
-    rwa [← ev_name_congr hk]
-  | _ => exact litE_ev (by simpa [valE] using hl) ev
-
 /-- Whether `e` is an element the walk reads at depth `d` of a tuple or a record: `lazyB?` reads it, or it is a definition of `Ls`
 of the depth. -/
 def lazyBL? (θ : Kinds) (O R : List _root_.String) (Ls : List (_root_.String × _root_.Nat)) (d : _root_.Nat) (e : Expr) : Bool :=
@@ -1776,7 +1750,7 @@ theorem defsKRep_of_check {θ : Kinds} {Γ : List (_root_.String × Val)}
   obtain ⟨hl0, Δ₀, hl', ag⟩ := mo.lookup_def (M := M) hmem (M.constScope ι Γ ++ M.preludeScope)
   have hD0 := (mo.defsRep hw (N := K)).congr fun x => (hwd x).symm
   have hr := EnvRep.nil (w := w) hD0
-  have hv' : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars := by rw [hwv]; exact mo.hv
+  have hv' : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING", "$any"], x ∉ w.vars := by rw [hwv]; exact mo.hv
   obtain ⟨j, v₀, rfl, e5, rfl⟩ := ev_eval ev
   have hlk : (tie Oracle.exec w j).lookup [] q1 = some (.expr q3 []) := by
     rw [lookup_eq]; simp [hwd q1, hl0]
