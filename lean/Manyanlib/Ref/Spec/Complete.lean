@@ -3597,7 +3597,7 @@ theorem enabledAt_marked {Γ : List (_root_.String × Val)} {defs : List (_root_
     {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {w : World} {n : _root_.Nat}
     (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x) (hwv : w.vars = vars)
     {V : Type u} {M : Model V} (hM : M.Axioms) {ι : _root_.String → V} (hι : M.Fresh ι)
-    (hst : w.states = none) (hen : w.enabled = none)
+    (hst : w.states = none) (hen : w.enabled = none ∧ w.cdot = none)
     (hΓw : ∀ q ∈ Γ, M.Wf ι q.2)
     {s : State} (hs : StateOk M ι vars s) {t : Option State} {μ : Moment V}
     (hsm : StRep M ι (.mk s t false) μ) (hmc : μ.cur = (M.moment ι s s).cur) {ρ : Env} (hρ : ValsIn M ι Rs ρ)
@@ -4036,7 +4036,7 @@ theorem propAtomK_den {Γ : List (_root_.String × Val)} {defs : List (_root_.St
         (.op "ENABLED" [y]) >>= asBool) = .ok b := by
       rw [evop']; rfl
     have hiff := enabledAt_marked_env mo hwd₀ (hv₀.trans hwv) hM hι hst₀ hen₀ hΓw hs hsm hmc hr1 hm cT hxs
-      (ev_enabled hst hen hl ev')
+      (ev_enabled hst hen.1 hl ev')
     unfold callAtom ofProp
     split <;> rename_i hP
     · cases hiff.1 hP; rfl
