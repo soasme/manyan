@@ -25,34 +25,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # A push to lean-fast only builds and saves .lake, for its pull requests to restore.
-  lake-cache:
-    if: github.event_name == 'push' && github.ref_name == 'ci-cache-test-base'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - id: lake
-        shell: bash
-        run: echo "prefix=lake-$RUNNER_OS-$(cat lean-toolchain lake-manifest.json | shasum -a 256 | cut -c1-16)-" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache/restore@v6
-        with:
-          path: .lake
-          key: ${{ steps.lake.outputs.prefix }}${{ github.sha }}
-          restore-keys: ${{ steps.lake.outputs.prefix }}
-      - uses: leanprover/lean-action@v1
-        with:
-          use-github-cache: false
-          auto-config: false
-          build: true
-          test: false
-          check-reservoir-eligibility: false
-      - uses: actions/cache/save@v6
-        with:
-          path: .lake
-          key: ${{ steps.lake.outputs.prefix }}${{ github.sha }}
-
   sem:
-    if: (github.event_name != 'push' || github.ref_name != 'ci-cache-test-base') && (github.event_name != 'pull_request' || (!github.event.pull_request.draft && !startsWith(github.head_ref, 'fix-')))
+    if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && !startsWith(github.head_ref, 'fix-'))
     strategy:
       matrix:
         # A pull request into lean-fast runs on Linux alone (fast mode); lean-fast's own
@@ -81,12 +55,13 @@ jobs:
           use-github-cache: false
           # its curl of the SPDX list fails a job when rate-limited: pushes only
           check-reservoir-eligibility: ${{ github.event_name == 'push' }}
-      - if: github.event_name == 'push'
+      - run: make test-sem
+      # the build the tests passed, for the base branch's pull requests to restore
+      - if: github.event_name == 'push' && runner.os == 'Linux'
         uses: actions/cache/save@v6
         with:
           path: .lake
           key: ${{ steps.lake.outputs.prefix }}${{ github.sha }}
-      - run: make test-sem
       - name: Does the change reach what manyan-sem answers?
         id: answers
         if: runner.os == 'Linux'
