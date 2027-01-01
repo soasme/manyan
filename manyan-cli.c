@@ -1159,6 +1159,7 @@ static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptio
             const char *_Nullable after = getenv("MANYAN_JIT_AFTER");
             manyan_set_jit(after ? strtol(after, NULL, 10) : -1);
         }
+        else if (!strcmp(option, "-jit-check")) manyan_set_jit_check();
         else if (!strcmp(option, "-noGenerateSpecTEBin") || !cli_casecmp(option, "-noTEBin")) o->no_te_json = 1;
         else if (!cli_casecmp(option, "-loadTrace") && i + 2 < argc) {
             const char *__null_terminated format = cli_arg(argc, argv, i + 1);
@@ -4536,7 +4537,7 @@ static BkChecker bk_resolve(const char *dir, const char *name, const char *versi
 }
 
 /* Manyan's own: no other checker has them. */
-static const char *const bk_own[] = {"-coordinator", "-join", "-partitions", "-jit", "-comp", "-symbolic", "-length", "-cinit", "-max-error", "-run-dir", "-typecheck", "-lint", "-fmt", "-allow-io", "-vacuity",
+static const char *const bk_own[] = {"-coordinator", "-join", "-partitions", "-jit", "-jit-check", "-comp", "-symbolic", "-length", "-cinit", "-max-error", "-run-dir", "-typecheck", "-lint", "-fmt", "-allow-io", "-vacuity",
     "-strict", "-minimize", "-stack", "-integers", "-validateTrace", "-mcp", "-result", "-timeout", "-memory", "-fpwidth", "-fpstop", NULL};
 
 /* Apalache's spelling of what Manyan's flags mean there; "" takes the flag and

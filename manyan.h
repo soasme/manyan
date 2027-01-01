@@ -371,6 +371,7 @@ void manyan_set_memory_default(int on);              /* on Linux, a check withou
 void manyan_set_validate_report(const char *path);   /* -validateReport's file, or NULL; not copied */
 void manyan_set_ir_roundtrip(void);                  /* -ir-roundtrip, a test */
 void manyan_set_jit(long after);                     /* -jit (docs/jit.md); after >= 0 builds after that many expansions */
+void manyan_set_jit_check(void);                     /* -jit-check: -jit, each step also run by the interpreter; a difference stops the check (docs/jit.md) */
 void manyan_set_comp(void);                          /* deprecated: manyan_set_jit(-1), -comp being -jit */
 /* -coordinator PORT with its command line, which workers of other machines
    are sent; not copied. manyan_join runs one of those, as -join, options

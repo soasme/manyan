@@ -79,6 +79,7 @@ those given, read and written in memory).
 | `-workers N` | expand states with N processes; `auto` uses one per core |
 | `-coordinator PORT` | take workers on other machines that join on PORT, `manyan -join HOST:PORT [-workers N]`, and wait for the first ([Workers on other machines](#workers-on-other-machines)) |
 | `-jit` | compile the check as it runs, as [jit.md](jit.md) says: where each action lowers to packed states, the search runs on them as code built once the check has run 0.2 s; otherwise, once the check has run about twice as long as compiling would take, compile the checks, guards and actions to native code with the system's C compiler (`cc`, or `MANYAN_JIT_CC`), the check going on meanwhile, and load it, in the workers too; the same report, faster where they dominate, and a short check compiles nothing. Without a compiler, or on Windows without Cygwin and WebAssembly, Manyan warns and checks as without it |
+| `-jit-check` | `-jit`, with each step run by the code and by the engine's own functions, and compared: a lowered action's successors in order, their fingerprints and invariants, Init's states, and what the JIT's code computes for an action's successors, guards and invariants. A difference stops the check with exit 255, naming the action, what differs, both results and the state. A test tool, slower than `-jit` |
 | `-dump dot FILE` | write the state graph to `FILE.dot` (FILE if it ends in `.dot`) in Graphviz dot format, as TLC does, with one worker; `-dump dot,actionlabels FILE` labels each step with its action, `colorize` colours it by its action and adds a legend, `constrained` also draws the successors a constraint discards, and `snapshot` copies the graph to `FILE_snapshot.dot` |
 | `-dump FILE` | write each state found to `FILE.dump` (FILE if it ends in `.dump`), `State N:` and the state as a trace prints it, numbered in the order written, as TLC does, with one worker; with temporal properties each state again after its successors |
 | `-simulate [num=N]` | check N random behaviors (no limit by default) instead of every state; N below 1 is 1, as TLC's. With `-workers W`, as TLC's, each of W workers generates N from a seed of its own, N×W in all, which one process does in turn |
@@ -771,10 +772,10 @@ expanded by the coordinator, by its clock. As the check ends, each worker says o
 how many states it expanded, and exits 0; one whose coordinator is gone
 before the check ends says so and exits 255, a coordinator whose
 machine is gone without a word within about two minutes (TCP keepalive). The coordinator checkpoints (`-checkpoint`)
-after each batch it merges; a checkpoint written with `-coordinator` is
-recovered with `-coordinator`, and one written without it, without.
+after each batch it merges, as one process does, so its checkpoint is
+recovered with or without `-coordinator`.
 
-A level of 256 states or more is sent to the workers in batches of 512,
+A level of 256 states or more is sent to the workers in batches of 256,
 each worker holding two. With each batch go the strings and the
 fingerprints of the states found since its last, so a worker sends back
 only the successors it does not know to be seen, the first time it
@@ -793,8 +794,9 @@ These checks the coordinator takes alone, warning on standard error
 `-simulate`, `-symbolic`, temporal properties, `-coverage`, `-dump`,
 `-dfid`, `-validateTrace`, `_POSSIBLE` predicates, and two files of one
 name in different folders. The
-coordinator keeps every state as a worker sends it, its values not
-interned, which takes more memory than a check without workers that
+coordinator stores each state a worker sends as one process stores its
+own, its values interned, and frees a worker's buffers once they are
+merged, so it takes about the memory of a check without workers that
 join; each worker keeps the fingerprints of every state found.
 
 The coordinator listens on every interface and sends the model to
@@ -956,7 +958,7 @@ make test-verdicts     # exit statuses against TLC's recorded ones, liveness amo
 make test-spec-oracle  # also runs TLC on every test (downloads tla2tools 1.8.0)
 make test-sem          # builds lean/'s proofs and tests manyan-sem on tests/ref (needs Lean 4)
 make mutants-sem       # checks that manyan-sem's tests catch changes to it
-make test-jit          # tests/spec with -jit, each check compiled as it starts: the same reports (needs cc)
+make test-jit          # tests/spec with -jit, each check compiled as it starts: the same reports, and with -jit-check, which must find no difference, and a planted one (needs cc)
 make bless ONLY=name   # writes a test's expected output from TLC
 make sanitize          # tests/spec, tests/lint, tests/fmt and -recover under UBSan (and Guard Malloc on macOS)
 make fuzz              # mutated tests/spec models under the sanitizer build

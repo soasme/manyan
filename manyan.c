@@ -2114,6 +2114,8 @@ struct Env {
         uint64_t primed;   /* PRIMED: the evaluation of a prime it was read in (prime_now) */
     };
     Value **assigned;   /* v, forced as a state was generated: the values it had assigned then */
+    Value **assigned_in;   /* the state generated then, and how often its values had changed (gen_stamp) */
+    unsigned assigned_at;
     unsigned char pure;   /* evaluating e can have no effect: 1 yes, 2 no, 0 unknown (arg_pure) */
     unsigned char unbound;   /* a LET's name in an action walked: TLC binds nothing for it (#843) */
     unsigned char temporal;   /* a definition of a LET around a temporal formula (temporal_let) */
@@ -13438,6 +13440,7 @@ static int unassigned_read;     /* the last error read a primed variable not yet
 static int unchanged_enabled;   /* TLC's error for that, as UNCHANGED in ENABLED reads it */
 static Value **next_state;      /* the next state an action assigns; NULL entries unassigned */
 static Value **gen_target;      /* the state being assigned */
+static unsigned gen_stamp;      /* how often a value of gen_target has changed */
 static int shifted;             /* cur_state is not the outer state: under ', in cdot, or in made_in */
 static int gen_init;            /* assigning unprimed variables: an initial predicate */
 static unsigned long state_reads;        /* incremented by each read of a variable */
@@ -13986,10 +13989,28 @@ static int holds(Env *b) {
 static Value *fcndef_value(Def *d, Ctx c);
 /* Whether a state being generated has the values b was forced with, or
    more, as TLC reads the cached value of a LazyValue. */
-static int forced_in_target(Env *b) {
-    for (int i = 0; b->assigned && i < nvars; i++)
-        if (b->assigned[i] && !(gen_target && gen_target[i] && veq(b->assigned[i], gen_target[i]))) return 0;
+static inline int forced_in_target(Env *b) {
+    for (int i = 0; b->assigned && i < nvars; i++) {
+        Value *was = b->assigned[i];
+        if (was && !(gen_target && gen_target[i] && (was == gen_target[i] || veq(was, gen_target[i])))) return 0;
+    }
     return 1;
+}
+
+/* v, b's value read again: a state being generated that lacks what b was
+   forced with has TLC compute a LazyValue anew, and cache it for itself. */
+static __attribute__((noinline)) void forced_again(Env *b) {
+    b->assigned_at = gen_stamp, b->assigned_in = gen_target;
+    if (!forced_in_target(b) && b->perm == (arena == &perm_arena)) {
+        Arena *saved = keeping(b->perm);
+        b->assigned = snapshot(gen_target);
+        arena = saved;
+    }
+}
+
+static inline Value *read_again(Env *b, Value *v) {
+    if (__builtin_expect(b->assigned != NULL && (b->assigned_at != gen_stamp || b->assigned_in != gen_target), 0)) forced_again(b);
+    return v;
 }
 
 /* b's value where it holds, or NULL: read as what it was computed from. */
@@ -14093,9 +14114,9 @@ static int is_noisy(Expr *e) {
 static Cov *cov_forced(Def *d);
 static Value *force_slow(Env *b) {
     if (b->e && (b->e->noisy != 1 && is_noisy(b->e)) && !enabled_now && !(b->def && b->def->kind == D_FCN)) return force_impure(b);
-    if (b->v && !b->stateful) return b->v;
+    if (b->v && !b->stateful) return read_again(b, b->v);
     Value *was = kept_value(b);
-    if (was) return was;
+    if (was) return read_again(b, was);
     /* under -coverage a primed argument is charged once, as TLC's LazyValue */
     if (__builtin_expect(cov_at != NULL, 0) && b->v && b->stateful == COUNTED && !enabled_now && !shifted && forced_in_target(b)) {
         read_state();
@@ -14130,7 +14151,7 @@ static Value *force_slow(Env *b) {
             b->v = v, b->stateful = PRIMED, b->primed = prime_now;   /* for the rest of this prime, one state */
         else if (at && !b->perm && !prime_now && !enabled_now && !shifted && moving != moving_reads)
             b->v = v, b->stateful = COUNTED;
-        if (b->v == v) b->assigned = snapshot(gen_target);
+        if (b->v == v && v->kind == V_BOOL) b->assigned = snapshot(gen_target), b->assigned_at = gen_stamp, b->assigned_in = gen_target;
     }
     arena = saved;
     return v;
@@ -14138,7 +14159,7 @@ static Value *force_slow(Env *b) {
 
 /* A value kept of a binding that prints nothing is returned at once. */
 static inline Value *force(Env *b) {
-    if (__builtin_expect(b->v && !b->stateful && (!b->e || b->e->noisy == 1), 1)) return b->v;
+    if (__builtin_expect(b->v && !b->stateful && (!b->e || b->e->noisy == 1), 1)) return read_again(b, b->v);
     return force_slow(b);
 }
 
@@ -15540,7 +15561,19 @@ static Value *eval_primed(Expr *e, Ctx c) {
     return v;
 }
 
-static __attribute__((noinline)) Value *ev_prime(Expr *e, Ctx c) { return eval_primed(e->args[0], c); }
+/* As TLC, in ENABLED a primed parameter is its argument primed, the prime
+   still written where it is: the parameter keeps no value of that, for its
+   unprimed reads. */
+static __attribute__((noinline)) Value *ev_prime(Expr *e, Ctx c) {
+    Expr *a = e->args[0];
+    Env *b = enabled_now && a->kind == K_BOUND ? env_find(c.env, a->def) : NULL;
+    if (!b || !b->e) return eval_primed(a, c);
+    Inst *saved = prime_inst;
+    prime_inst = c.inst;
+    Value *v = eval_primed_in(b->e, (Ctx){b->ctx_env, b->ctx_inst});
+    prime_inst = saved;
+    return v;
+}
 
 /* Whether e' = e. */
 static int kept(Expr *e, Ctx c) {
@@ -18749,10 +18782,11 @@ static int gen_cont(Cont *k) {
     int assigned = 1;
     for (int i = 0; i < nvars && assigned; i++) assigned = gen_target[i] != NULL;
     if (k->unchanged == 2) return gen_kept(k->e, k->c, k->next, k->pc);
-    if (!assigned || nowarning || gen_emit == enabled_emit) return k->unchanged ? gen_unchanged(k->e, k->c, k->next, k->pc) : gen(k->e, k->c, k->next);
+    if (!assigned || (nowarning && !gen_init) || gen_emit == enabled_emit) return k->unchanged ? gen_unchanged(k->e, k->c, k->next, k->pc) : gen(k->e, k->c, k->next);
     /* Once every variable has a value, TLC evaluates the remaining
-       conjuncts as formulas, but not in ENABLED, nor with -nowarning:
-       a disjunction stops at its first true disjunct. */
+       conjuncts as formulas, but not in ENABLED, nor, in a next-state
+       relation, with -nowarning: a disjunction stops at its first true
+       disjunct. */
     for (; k; k = k->next) {
         Value *v = k->unchanged ? BOOLV(kept(k->e, k->c)) : eval(k->e, k->c);
         if (v->kind != V_BOOL) not_boolean(k->e, v);
@@ -19200,9 +19234,9 @@ static int assignable(Expr *lhs, Ctx c, Inst *pc) {
    another, each time a variable's value changes (fr_kept). */
 static int gen_assign(int var, Value *v, Cont *k) {
     int now = gen_target == cur_state;
-    gen_target[var] = v, fast_stamp += now;
+    gen_target[var] = v, fast_stamp += now, gen_stamp++;
     int r = gen_cont(k);
-    gen_target[var] = NULL, fast_stamp += now;
+    gen_target[var] = NULL, fast_stamp += now, gen_stamp++;
     return r;
 }
 
@@ -19434,8 +19468,10 @@ static int gen_kept(Expr *e, Ctx c, Cont *k, Inst *pc) {
     int n = 0;
     for (int i = 0; i < nvars; i++)
         if (!gen_target[i]) gen_target[i] = cur_state[i], free[n++] = (Value *)(intptr_t)i;
+    gen_stamp++;
     int r = unchanged_now(e, c, pc, NULL) ? gen_cont(k) : 0;
     while (n--) gen_target[(intptr_t)free[n]] = NULL;
+    gen_stamp++;
     return r;
 }
 
@@ -22480,7 +22516,7 @@ static unsigned *enc_last_resets;
 static uint32_t *enc_last_id;
 static void encode_state(Buf *b, Value **st) {
     encoding_register = 0;   /* left set where a register's value failed to encode */
-    if (simulating || dist_port) {   /* a simulation empties the store for each behavior; a worker is sent the bytes */
+    if (simulating) {   /* a simulation empties the store for each behavior */
         for (int i = 0; i < nvars; i++) encode(b, st[i]);
         return;
     }
@@ -24757,6 +24793,7 @@ FRUN(fr_interp) {
 }
 
 static int jit_on;   /* -jit: the JIT, below the generator, notes each node made */
+static int jit_check;   /* -jit-check: the generated code and the engine's each run, a difference the check's end */
 static void jit_note(Fast *f);
 
 static Fast *fast_node(FastFn run, int n) {
@@ -26574,7 +26611,7 @@ static int *fg_first, *fg_last, fg_capacts;   /* each action's successors in fg_
    follows it the interpreter may never reach. Generating has no effect,
    so what is generated after a violation stops the search is only not
    used. The action after the last generated. */
-static int fast_expand(int from) {
+static int fast_expand_once(int from) {
     if (fg_capacts < nactions) fg_first = xrealloc(fg_first, sizeof(int) * (size_t)nactions), fg_last = xrealloc(fg_last, sizeof(int) * (size_t)nactions), fg_capacts = nactions;
     fg_first[from] = -1;
     if (!fast_emitting() || gen_init || shifted || slicing || simulating || coverage >= 0 || tracking) return from + 1;
@@ -26620,6 +26657,9 @@ static int fast_expand(int from) {
     if (seen_first()) for (int i = 0; i < fg_nout; i++) fp_prefetch(fg_fps[i], 1);
     return a < nactions ? a + 1 : a;
 }
+
+static int jit_check_expand(int from);
+static int fast_expand(int from) { return jit_check ? jit_check_expand(from) : fast_expand_once(from); }
 
 /* Emits the successors of action a fast_expand found; 0 if it left a to
    the interpreter. */
@@ -26697,6 +26737,163 @@ static void jit_expanding(long idx) {
     jit_compile();
     if (jit_after >= 0) jit_load(1);
     jit_last = clock();
+}
+
+/* -jit-check: where the JIT's code takes a node's place (jit_load), the
+   node keeps the engine's own function beside it, and what stands in the
+   node's place runs both. A pass is the engine's functions alone (0) or
+   the code alone (1): fast_expand runs a state's actions in each and
+   compares what they found. Outside a pass (-1), a check the code took
+   over, an invariant or a guard, runs in both and is compared. */
+static int action_name_of(int name);
+enum { TWIN_RUN, TWIN_GEN, TWIN_AFTER };
+typedef struct {
+    const void *node;
+    int kind;
+    union { FastFn run; GenFn gen; int (*after)(GNode *, Value **); } orig, code;
+} JitTwin;
+static JitTwin *jit_twins;
+static size_t jit_twin_cap, njit_twins;
+static int jit_pass = -1;
+static long jit_checked;   /* the runs of actions and checks compared */
+
+static JitTwin *jit_twin_at(const void *node, int kind) {
+    size_t i = (size_t)fmix((uint64_t)(uintptr_t)node + (uint64_t)kind) & (jit_twin_cap - 1);
+    while (jit_twins[i].node && (jit_twins[i].node != node || jit_twins[i].kind != kind)) i = (i + 1) & (jit_twin_cap - 1);
+    return &jit_twins[i];
+}
+
+static JitTwin *jit_twin_add(const void *node, int kind) {
+    if (2 * (njit_twins + 1) > jit_twin_cap) {   /* half full at most */
+        JitTwin *old = jit_twins;
+        size_t n = jit_twin_cap;
+        jit_twin_cap = n ? 2 * n : 1024;
+        jit_twins = xcalloc(jit_twin_cap, sizeof *jit_twins);
+        for (size_t i = 0; i < n; i++)
+            if (old[i].node) *jit_twin_at(old[i].node, old[i].kind) = old[i];
+        xfree(old);
+    }
+    JitTwin *t = jit_twin_at(node, kind);
+    if (!t->node) t->node = node, t->kind = kind, njit_twins++;
+    return t;
+}
+
+/* The action being expanded, by name. */
+static const char *jit_action(void) { return cur_action >= 0 && cur_action < nactions ? S(action_name_of(actions[cur_action].name)) : "(none)"; }
+
+/* The generated code and the interpreter differ, in the state st, for what
+   at names in the action: the check ends, as an error. */
+static _Noreturn void jit_differ(const char *action, Value **st, const char *at, const char *interpreter, const char *generated) {
+    fprintf(stderr, "manyan: -jit-check: the generated code and the interpreter differ\naction: %s\nat: %s\ninterpreter: %s\ngenerated code: %s\nstate:\n", action, at, interpreter, generated);
+    if (st) fprint_state(stderr, st);
+    stop(MANYAN_ERROR);
+}
+
+/* Whether two values a check computed are one (=): two of a kind that
+   fast_eq cannot say are taken for one. */
+static int jit_same(Value *a, Value *b) {
+    if (a == b) return 1;
+    if (!a || !b) return 0;
+    if (a->kind != b->kind && a->kind <= V_MODEL && b->kind <= V_MODEL) return 0;
+    EvalState es = eval_save();
+    sigjmp_buf here, *was = handler;
+    int silent = silent_errors, same = 1;
+    handler = &here, silent_errors = 1;
+    if (sigsetjmp(here, 0)) eval_restore(es), error_reset();
+    else same = fast_eq(a, b);
+    handler = was, silent_errors = silent;
+    return same;
+}
+
+static Value *jit_twin_run(Fast *f, Value **s) {
+    JitTwin *t = jit_twin_at(f, TWIN_RUN);
+    if (jit_pass >= 0) return (jit_pass ? t->code.run : t->orig.run)(f, s);
+    jit_pass = 0;
+    Value *a = t->orig.run(f, s);
+    fast_stamp++;   /* what the engine kept, the code computes */
+    jit_pass = 1;
+    Value *b = t->code.run(f, s);
+    jit_pass = -1;
+    jit_checked++;
+    if (!jit_same(a, b)) {
+        Check *c = error_check;
+        char at[256];
+        snprintf(at, sizeof at, "%s", c ? S(c->name) : "a guard or a check of the action");
+        jit_differ(jit_action(), cur_state, at, a ? pretty(a) : "(no value)", b ? pretty(b) : "(no value)");
+    }
+    return b;
+}
+static int jit_twin_gen(GNode *g, Value **s, GCont *k) {
+    JitTwin *t = jit_twin_at(g, TWIN_GEN);
+    return (jit_pass ? t->code.gen : t->orig.gen)(g, s, k);
+}
+static int jit_twin_after(GNode *g, Value **s) {
+    JitTwin *t = jit_twin_at(g, TWIN_AFTER);
+    return (jit_pass ? t->code.after : t->orig.after)(g, s);
+}
+
+/* The code in place of a node's function, beside it with -jit-check. */
+static void jit_set_run(Fast *f, FastFn code) {
+    if (!jit_check) { f->run = code; return; }
+    JitTwin *t = jit_twin_add(f, TWIN_RUN);
+    t->orig.run = f->run, t->code.run = code, f->run = jit_twin_run;
+}
+static void jit_set_gen(GNode *g, GenFn code) {
+    if (!jit_check) { g->gen = code; return; }
+    JitTwin *t = jit_twin_add(g, TWIN_GEN);
+    t->orig.gen = g->gen, t->code.gen = code, g->gen = jit_twin_gen;
+}
+static void jit_set_after(FastAct *fa, int (*code)(GNode *, Value **)) {
+    if (!jit_check) { fa->after = code; return; }
+    JitTwin *t = jit_twin_add(fa->root, TWIN_AFTER);
+    t->orig.after = fa->after, t->code.after = code, fa->after = jit_twin_after;
+}
+
+/* fast_expand, the engine's functions and then the code's, the actions'
+   successors found by each compared: their number, and each in order, its
+   variables and fingerprint. */
+static int jit_check_expand(int from) {
+    if (!jit_loads) return fast_expand_once(from);
+    jit_pass = 0;
+    int ra = fast_expand_once(from), n = fg_nout;
+    Value ***out = xmalloc(sizeof *out * ((size_t)n + 1));
+    uint64_t *fps = xmalloc(sizeof *fps * ((size_t)n + 1));
+    int *first = xmalloc(sizeof *first * (size_t)nactions), *last = xmalloc(sizeof *last * (size_t)nactions);
+    memcpy(out, fg_out, sizeof *out * (size_t)n), memcpy(fps, fg_fps, sizeof *fps * (size_t)n);
+    memcpy(first, fg_first, sizeof *first * (size_t)nactions), memcpy(last, fg_last, sizeof *last * (size_t)nactions);
+    fast_stamp++;
+    jit_pass = 1;
+    int rb = fast_expand_once(from);
+    jit_pass = -1;
+    jit_checked += (ra > rb ? ra : rb) - from;
+    char at[160], a[32], b[32];
+    Buf x = {0}, y = {0};
+    for (int k = from; k < ra && k < rb; k++) {   /* a batch ends where an action fails or is left to the interpreter */
+        cur_action = k;
+        int fa = first[k] >= 0, fb = fg_first[k] >= 0, na = fa ? last[k] - first[k] : 0, nb = fb ? fg_last[k] - fg_first[k] : 0;
+        if (!fa || !fb) continue;   /* left to the interpreter, as it may be, it finds what it finds */
+        if (na != nb) {
+            snprintf(a, sizeof a, "%d successor%s", na, na == 1 ? "" : "s"), snprintf(b, sizeof b, "%d successor%s", nb, nb == 1 ? "" : "s");
+            jit_differ(jit_action(), cur_state, na && nb ? "its number of successors" : "its guard (one holds, the other does not)", a, b);
+        }
+        for (int j = 0; j < na; j++) {
+            Value **p = out[first[k] + j], **q = fg_out[fg_first[k] + j];
+            for (int v = 0; v < nvars; v++) {
+                x.n = y.n = 0;
+                encode(&x, p[v]), encode(&y, q[v]);
+                if (x.n == y.n && !memcmp(x.s, y.s, x.n)) continue;
+                snprintf(at, sizeof at, "successor %d of %d, variable %s", j + 1, na, S(vars[v]->name));
+                jit_differ(jit_action(), cur_state, at, pretty(p[v]), pretty(q[v]));
+            }
+            if (fps[first[k] + j] != fg_fps[fg_first[k] + j]) {
+                snprintf(at, sizeof at, "successor %d of %d, its fingerprint", j + 1, na);
+                snprintf(a, sizeof a, "%016llx", (unsigned long long)fps[first[k] + j]), snprintf(b, sizeof b, "%016llx", (unsigned long long)fg_fps[fg_first[k] + j]);
+                jit_differ(jit_action(), cur_state, at, a, b);
+            }
+        }
+    }
+    xfree(x.s), xfree(y.s), xfree(out), xfree(fps), xfree(first), xfree(last);
+    return rb;
 }
 
 #if FORKS
@@ -27447,7 +27644,7 @@ static int jit_load(int wait) {
         if (u[i].f) {
             snprintf(name, sizeof name, "j%d", u[i].shape);
             FastFn fn = (FastFn)manyan_comp_symbol(h, name);
-            if (fn) u[i].f->jt = (void **)u[i].loc, u[i].f->run = fn, u[i].loc = NULL;
+            if (fn) u[i].f->jt = (void **)u[i].loc, jit_set_run(u[i].f, fn), u[i].loc = NULL;
             continue;
         }
         GNode *g = u[i].g;
@@ -27462,13 +27659,13 @@ static int jit_load(int wait) {
             if (!q || q->g != g) continue;
             snprintf(name, sizeof name, "r%d_%d", u[i].shape, q->i);
             GenFn rf = (GenFn)manyan_comp_symbol(h, name);
-            if (rf) (*r)->jt = g->jt, (*r)->jg = g->jg, (*r)->gen = rf;
+            if (rf) (*r)->jt = g->jt, (*r)->jg = g->jg, jit_set_gen(*r, rf);
         }
         for (int a = 0; a < nactions; a++) {   /* fast_expand's, where the guard holds */
             FastAct *fa = actions[a].fast;
-            if (fa && fa->root == g && fa->after) fa->after = after;
+            if (fa && fa->root == g && fa->after) jit_set_after(fa, after);
         }
-        g->gen = fn;
+        jit_set_gen(g, fn);
         u[i].loc = NULL, u[i].gloc = NULL;
     }
     jit_units_free(u, n);
@@ -31284,24 +31481,55 @@ static int ly_cmp_j, ly_cmp_bad;
 static int (*ly_real_emit)(void);
 static Buf ly_cmp_a, ly_cmp_b;
 
+/* With -jit-check, a difference ends the check, naming what differs. */
+static void ly_differ(const char *at, const char *interpreter, const char *generated) {
+    if (jit_check) jit_differ(jit_action(), cur_state, at, interpreter, generated);
+}
+
+/* With -jit-check, successor j's constraints and invariants: each as its
+   words say, by the generated code, and as its values say, by the engine. */
+static void ly_compare_checks(int j) {
+    if (!ly_invariants_lower()) return;
+    for (int i = 0; i < nconstraints + ninvariants; i++) {
+        int words = ly_checks(j, i, i + 1, 0);
+        if (words < 0) continue;   /* the code cannot say */
+        Check *c = i < nconstraints ? &constraints[i] : &invariants[i - nconstraints];
+        int values = check_list(c, 1, succ) < 0;
+        if (values == words) continue;
+        char at[160];
+        snprintf(at, sizeof at, "%s %s, successor %d of %d", i < nconstraints ? "constraint" : "invariant", S(c->name), j + 1, ly_nout);
+        ly_differ(at, values ? "holds" : "is false", words ? "holds" : "is false");
+    }
+}
+
 static int ly_compare_emit(void) {
-    if (ly_cmp_j >= ly_nout) ly_cmp_bad = 1;
-    else {
+    char at[96], a[32], b[32];
+    if (ly_cmp_j >= ly_nout) {
+        ly_cmp_bad = 1;
+        snprintf(a, sizeof a, "%d or more successors", ly_cmp_j + 1), snprintf(b, sizeof b, "%d successors", ly_nout);
+        ly_differ("its number of successors, or its guard", a, b);
+    } else {
         const uint64_t *w = ly_out + (size_t)ly_cmp_j * (size_t)ly_words;
         for (int i = 0; i < nvars && !ly_cmp_bad; i++) {
-            int64_t at = 0;
+            int64_t at_bit = 0;
             ly_cmp_a.n = ly_cmp_b.n = 0;
-            ly_emit(layouts[i], w + ly_woff[i], &at, &ly_cmp_a);
+            ly_emit(layouts[i], w + ly_woff[i], &at_bit, &ly_cmp_a);
             if (succ[i]) encode(&ly_cmp_b, succ[i]);
             if (!succ[i] || ly_cmp_a.n != ly_cmp_b.n || memcmp(ly_cmp_a.s, ly_cmp_b.s, ly_cmp_a.n)) {
                 ly_cmp_bad = 1;
                 if (ly_mismatched < 5) fprintf(stderr, "layout compare: action %d, successor %d, %s differs\n", cur_action, ly_cmp_j, S(vars[i]->name));
+                snprintf(at, sizeof at, "successor %d of %d, variable %s", ly_cmp_j + 1, ly_nout, S(vars[i]->name));
+                if (jit_check) ly_differ(at, succ[i] ? pretty(succ[i]) : "(none)", pretty(ly_kept_value(&ly_search_keep, i, (const char *)(w + ly_woff[i]), (size_t)(layouts[i]->bits + 7) / 8)));
             }
         }
         if (!ly_cmp_bad && ly_fp(ly_cmp_j) != fingerprint(succ, cur_level + 1)) {
             ly_cmp_bad = 1;
             if (ly_mismatched < 5) fprintf(stderr, "layout compare: action %d, successor %d, fingerprint differs\n", cur_action, ly_cmp_j);
+            snprintf(at, sizeof at, "successor %d of %d, its fingerprint", ly_cmp_j + 1, ly_nout);
+            snprintf(a, sizeof a, "%016llx", (unsigned long long)fingerprint(succ, cur_level + 1)), snprintf(b, sizeof b, "%016llx", (unsigned long long)ly_fp(ly_cmp_j));
+            ly_differ(at, a, b);
         }
+        if (jit_check && !ly_cmp_bad) ly_compare_checks(ly_cmp_j);
     }
     ly_cmp_j++;
     return ly_real_emit();
@@ -31550,12 +31778,23 @@ static int init_compare_emit(void) {
             if (!succ[i] || init_cmp_a.n != init_cmp_b.n || memcmp(init_cmp_a.s, init_cmp_b.s, init_cmp_a.n)) {
                 init_cmp_bad = 1;
                 fprintf(stderr, "layout compare: initial state %zu, %s differs\n", init_cmp_j, S(vars[i]->name));
+                if (jit_check) {
+                    char at[96];
+                    snprintf(at, sizeof at, "initial state %zu of %zu, variable %s", init_cmp_j + 1, init_cmp_n, S(vars[i]->name));
+                    jit_differ("Init", succ, at, succ[i] ? pretty(succ[i]) : "(none)", pretty(ly_kept_value(&ly_search_keep, i, (const char *)(t->w + t->nw * id[i]), (size_t)(layouts[i]->bits + 7) / 8)));
+                }
             }
             h = fmix(h + t->h[id[i]]);
         }
         if (!init_cmp_bad && cut_fp(h) != fingerprint(succ, cur_level + 1)) {
             init_cmp_bad = 1;
             fprintf(stderr, "layout compare: initial state %zu, fingerprint differs\n", init_cmp_j);
+            if (jit_check) {
+                char at[96], a[32], b[32];
+                snprintf(at, sizeof at, "initial state %zu of %zu, its fingerprint", init_cmp_j + 1, init_cmp_n);
+                snprintf(a, sizeof a, "%016llx", (unsigned long long)fingerprint(succ, cur_level + 1)), snprintf(b, sizeof b, "%016llx", (unsigned long long)cut_fp(h));
+                jit_differ("Init", succ, at, a, b);
+            }
         }
     }
     init_cmp_j++;
@@ -31568,6 +31807,11 @@ static void init_compare_done(void) {
     if (init_cmp_j != init_cmp_n && !violation) {
         fprintf(stderr, "layout compare: %zu initial states counted, %zu generated\n", init_cmp_n, init_cmp_j);
         init_cmp_bad = 1;
+        if (jit_check) {
+            char a[32], b[32];
+            snprintf(a, sizeof a, "%zu states", init_cmp_j), snprintf(b, sizeof b, "%zu states", init_cmp_n);
+            jit_differ("Init", succ, "its number of initial states", a, b);
+        }
     }
     ly_compared++, ly_mismatched += init_cmp_bad;
     xfree(init_cmp_tabs), xfree(init_cmp_ids);
@@ -31762,6 +32006,9 @@ static int ly_expand(StateId idx, int a) {
         if (ly_cmp_j != ly_nout && !violation) {
             if (ly_mismatched < 5) fprintf(stderr, "layout compare: action %d, %d successors lowered, %d generated\n", a, ly_nout, ly_cmp_j);
             ly_cmp_bad = 1;
+            char x[32], y[32];
+            snprintf(x, sizeof x, "%d successors", ly_cmp_j), snprintf(y, sizeof y, "%d successors", ly_nout);
+            ly_differ(ly_cmp_j && ly_nout ? "its number of successors" : "its guard (one holds, the other does not)", x, y);
         }
         ly_compared++, ly_mismatched += ly_cmp_bad;
         return 1;
@@ -34573,6 +34820,7 @@ static void expanding_values(void) {
 
 static int expand_one(StateId idx) {
     limit_poll();
+    jit_pass = -1;   /* an error left by one */
     if (jit_on) jit_expanding(idx);
     expansion_printed = 0;
     expanding = idx;
@@ -35691,8 +35939,9 @@ enum { DIST_HELLO = 'H', DIST_SPEC = 'S', DIST_READY = 'R', DIST_BATCH = 'B', DI
        /* the partitions' links to each other: where one listens; the others' addresses; whether it linked to all;
           whether to use the links; a link's greeting; a level's end on a link */
        DIST_PORT = 'L', DIST_MESH = 'M', DIST_LINKED = 'Y', DIST_GO = 'G', DIST_GREET = 'H', DIST_MARK = 'Z' };
-#define DIST_BATCH_STATES 512   /* states a worker is sent at once */
+#define DIST_BATCH_STATES 256   /* states a worker is sent at once */
 #define GAP_CHUNK 4096   /* a partition's fingerprints sent at once, for the estimate */
+#define DIST_KEPT (1 << 20)     /* a worker's buffer, once empty, is kept only up to this many bytes */
 #define DIST_HELD 2             /* batches a worker holds at once, the next sent as it works */
 #define DIST_SILENCE 60         /* seconds a worker holding batches may say nothing: then it is taken for gone */
 
@@ -35743,25 +35992,15 @@ static void dist_keep(const char *path, const char *text, size_t n) {
     dist_bytes(&dist_files, text, n);
 }
 
-/* The end of a value as encode writes it. */
-static const char *plain_end(const char *p) {
-    switch (*p++) {
-    case 'b': return p + 1;
-    case 'i': case 's': case 'm': get_int(&p); return p;
-    case 'L': {
-        int kind = *p++;
-        int64_t n = get_int(&p);
-        if (kind == L_TIMES || kind == L_RCDSET) {
-            for (n *= 2; n-- > 0;) if (*p++) p = plain_end(p);
-        } else if (kind == L_CUP || kind == L_CAP || kind == L_DIFF || kind == L_FCNSET) p = plain_end(plain_end(p));
-        else if (kind != L_NAT && kind != L_INT && kind != L_STRING && kind != L_ANY) p = plain_end(p);
-        return p;
-    }
-    case 'B': { int64_t n = get_int(&p); for (int64_t i = 0; i < llabs(n); i++) get_int(&p); return p; }
-    case 'I': get_int(&p); get_int(&p); return p;
-    case 'S': case 'T': { int64_t n = get_int(&p); while (n-- > 0) p = plain_end(p); return p; }
-    default: { int64_t n = get_int(&p); while (n-- > 0) p = plain_end(plain_end(p)); return p; }   /* a function's keys and values */
-    }
+/* State idx as encode writes it, which a worker is sent: the store interns its values. */
+static Buf dist_plain;
+static const Buf *state_plain(StateId idx) {
+    Region *r = region_open();
+    Value **st = decode_state(idx);
+    dist_plain.n = 0;
+    for (int i = 0; i < nvars; i++) encode(&dist_plain, st[i]);
+    region_close(r);
+    return &dist_plain;
 }
 
 static uint64_t strs_hash(int n) {
@@ -35788,6 +36027,7 @@ static Peer *peers;
 static int npeers, dist_listener = -1;
 typedef struct { int peer; Buf result; } DistBatch;   /* peer: -1 unsent, -2 done */
 static DistBatch *dist_batches;
+static Buf dist_spare;                  /* a merged batch's result, its room for the next */
 static int ndist_batches, dist_serial;   /* serial: the level being merged, as the batches name it */
 static int64_t dist_counts[5];          /* the counts as the level began, which a worker reads, if [0] */
 static int dist_level_min = 256;        /* smaller levels the search expands alone */
@@ -35831,7 +36071,10 @@ static void dist_flush(Peer *w) {
         w->out_at += (size_t)k;
         w->last = time(NULL);
     }
-    if (w->out_at == w->out.n) w->out.n = w->out_at = 0;
+    if (w->out_at == w->out.n) {
+        w->out.n = w->out_at = 0;
+        if (w->out.cap > DIST_KEPT) xfree(w->out.s), w->out = (Buf){0};
+    }
 }
 
 static void dist_drop(int i, const char *why) {
@@ -35926,6 +36169,7 @@ static void dist_handle(int i, char type, const char *p, size_t n) {
         }
         w->held--;
         Buf *r = &dist_batches[b].result;
+        *r = dist_spare, dist_spare = (Buf){0};
         r->n = 0;
         buf_add(r, p, n - 2 * sizeof(uint32_t));
         dist_batches[b].peer = -2;
@@ -35991,6 +36235,7 @@ static void dist_poll(int ms) {
             at += 9 + len;
         }
         if (w->fd >= 0 && at) memmove(w->in.s, w->in.s + at, w->in.n -= at);
+        if (!w->in.n && w->in.cap > DIST_KEPT) xfree(w->in.s), w->in = (Buf){0};
         if (w->fd >= 0 && gone) dist_drop(i, w->ready ? "left" : "left before it loaded the model");
         if (w->fd >= 0) dist_flush(w);
     }
@@ -36031,9 +36276,8 @@ static void dist_send(int i, int b, int first, int end) {
     for (; w->fps < nstates; w->fps++) dist_u64(&w->out, state_fp(w->fps));
     dist_u32(&w->out, (uint32_t)(end - first));
     for (int idx = first; idx < end; idx++) {
-        const char *p = store.s + state_off(idx), *q = p;
-        for (int v = 0; v < nvars; v++) q = plain_end(q);
-        dist_bytes(&w->out, p, (size_t)(q - p));
+        const Buf *plain = state_plain(idx);
+        dist_bytes(&w->out, plain->s, plain->n);
     }
     dist_end(&w->out, at);
     w->held++;
@@ -36041,9 +36285,10 @@ static void dist_send(int i, int b, int first, int end) {
     dist_flush(w);
 }
 
-/* A worker's successor, checked: the search's fingerprint of it is the
-   worker's, or the two do not hold the same model. */
-static void dist_verify(const char *p, uint64_t fp, int depth) {
+/* A worker's successor, stored as the search's own: the search's fingerprint
+   of it is the worker's, or the two do not hold the same model. */
+static void dist_add(const char *p, uint64_t fp, StateId parent, int action, int depth) {
+    exp_vals = NULL;   /* of an expansion that ended */
     Region *r = region_open();
     Value **st = NEWN(Value *, nvars);
     for (int i = 0; i < nvars; i++) st[i] = decode(&p);
@@ -36051,6 +36296,7 @@ static void dist_verify(const char *p, uint64_t fp, int depth) {
         fputs("manyan: a worker's state is not the search's\n", stderr);
         stop(MANYAN_ERROR);
     }
+    add_state(st, fp, parent, action, depth);
     region_close(r);
     scratch_resets++;   /* a value's address may now be another's */
 }
@@ -36084,11 +36330,11 @@ static int dist_merge(int first, int end, const Buf *r) {
             const char *bytes = p;
             p += len;
             if (fp_find(fp, NULL, 0) >= 0 || (npicked_explored && picked_seen(fp))) continue;   /* an earlier batch's, or seen as PickSuccessor marked it */
-            dist_verify(bytes, fp, depth);
-            add_record(store_put(bytes, len), fp, idx, action, depth);
+            dist_add(bytes, fp, idx, action, depth);
             if (depth > max_depth) max_depth = depth;
         }
         note_expanded(idx);
+        arena_reset(&scratch_arena);   /* as expand_state: what verifying the successors made, a VIEW's definitions kept */
     }
     return 0;
 }
@@ -36133,6 +36379,7 @@ static int dist_level(StateId lo, StateId hi) {
             for (int idx = first; idx < end && !status && !exit_requested; idx++) status = expand_state(idx);
         else status = dist_merge(first, end, &dist_batches[b].result);
         dist_batches[b].peer = -2;
+        xfree(dist_spare.s), dist_spare = dist_batches[b].result, dist_batches[b].result = (Buf){0};   /* one is kept for the next: of the level's, the few in flight are held */
         if (status || exit_requested) return status;
         if (nworkers <= 1) let_go(end);
         checkpoint_due(end);   /* the batches after it are expanded again */
@@ -37034,10 +37281,9 @@ static void part_link(void) {
 /* The states the search's store gained past from, to their partitions. */
 static void part_route_new(int from) {
     for (int idx = from; idx < nstates; idx++) {
-        const char *p = store.s + state_off(idx), *q = p;
-        for (int v = 0; v < nvars; v++) q = plain_end(q);
+        const Buf *plain = state_plain(idx);
         StateId parent = state_parent(idx);
-        part_route(state_fp(idx), parent < 0 ? 0 : state_fp(parent), parent < 0 ? 0 : (uint32_t)(state_action(idx) + 2), p, (uint32_t)(q - p));
+        part_route(state_fp(idx), parent < 0 ? 0 : state_fp(parent), parent < 0 ? 0 : (uint32_t)(state_action(idx) + 2), plain->s, (uint32_t)plain->n);
     }
 }
 
@@ -37790,7 +38036,7 @@ static int checkpoint_gzip;
 static const char *recover_from;
 static struct timespec checkpoint_last;
 
-#define CHECKPOINT_BY "manyan " MANYAN_VERSION " record 3"   /* and the layout of its records */
+#define CHECKPOINT_BY "manyan " MANYAN_VERSION " record 4"   /* and the layout of its records */
 
 typedef struct {
     char version[32];
@@ -37799,7 +38045,6 @@ typedef struct {
     int64_t generated, initials, rng_aril;
     uint64_t store_n, store_gone, vals_n, interned, nislots;   /* store_gone: its first bytes, let go, not in it */
     int64_t gone_states;
-    int plain;   /* plain: its store as encode writes it, as with -coordinator */
     double growth;
     JRandom rng;
     int64_t dist_counts[5];   /* as its level began, which workers that joined read for the rest of it */
@@ -37850,7 +38095,7 @@ static void checkpoint_write(StateId next) {
     fflush(stdout);
     size_t high = nworkers > 1 ? atomic_load(&control->encoded) - store.cap : 0, vhigh = nworkers > 1 ? atomic_load(&control->vencoded) - vals.cap : 0;
     Checkpoint h = {CHECKPOINT_BY, state_count(), next - state_base, nvars, nlevels, nstrs, max_depth, live_clean, live_watched, live_checked, live_held, generated, initials,
-                    rng_aril, store.n + high, gone_low + workers_gone(), vals.n + vhigh, atomic_load(interned), nislots, gone_states > state_base ? gone_states - state_base : 0, dist_port != NULL, growth, rng};
+                    rng_aril, store.n + high, gone_low + workers_gone(), vals.n + vhigh, atomic_load(interned), nislots, gone_states > state_base ? gone_states - state_base : 0, growth, rng};
     memcpy(h.dist_counts, dist_counts, sizeof dist_counts);
 #ifdef SIGPIPE
     void (*pipe_was)(int) = signal(SIGPIPE, SIG_IGN);   /* a gzip that stopped fails a write, as a full disk */
@@ -38017,7 +38262,6 @@ static StateId recover(void) {
     if (h.nvars != nvars || h.nstrs < nstrs) checkpoint_bad(path, "it is of another model");
     if (h.nstates < 0 || h.expanded < 0 || h.expanded > h.nstates || h.nlevels < 0 || h.gone_states < 0 || h.store_gone > h.store_n)
         checkpoint_bad(path, "it is damaged");
-    if (h.plain != (dist_port != NULL)) checkpoint_bad(path, h.plain ? "it was written with -coordinator" : "it was written without -coordinator");
     for (int i = 0; i < h.nstrs; i++) {
         int len;
         checkpoint_read(f, &len, sizeof len, path);
@@ -58564,7 +58808,7 @@ static void reset_check(void) {
     if (dump_file) fclose(dump_file);
 #define Z(x) memset(&(x), 0, sizeof(x))
     Z(op_memo); Z(nop_memo);
-    Z(jit_nodes); Z(njit_nodes); Z(capjit_nodes); Z(jit_builds); Z(jit_last); Z(jit_looked); Z(jit_loads); Z(forked_jit); Z(perm_arena); Z(scratch_arena); Z(scratch_resets); Z(regions); Z(nregions); Z(strs); Z(nstrs);
+    Z(jit_nodes); Z(njit_nodes); Z(capjit_nodes); Z(jit_builds); Z(jit_last); Z(jit_looked); Z(jit_loads); Z(forked_jit); xfree(jit_twins); Z(jit_twins); Z(jit_twin_cap); Z(njit_twins); Z(jit_checked); jit_pass = -1; Z(perm_arena); Z(scratch_arena); Z(scratch_resets); Z(regions); Z(nregions); Z(strs); Z(nstrs);
     Z(capstrs); Z(str_table); Z(str_table_size); Z(shared_nstrs); Z(str_chars); Z(str_chars_used); Z(str_chars_size); Z(str_atoms); Z(typed_models); Z(in_worker); Z(exit_requested); Z(handler);
     Z(error_message); Z(error_expr); Z(error_status); Z(error_module); Z(error_java); Z(stackless); Z(silent_errors);
     Z(parse_probe); Z(java_frames); Z(java_fp); Z(java_applying); Z(java_depth); Z(level_nesting); Z(let_levels); Z(nlet_levels); Z(caplet_levels); Z(fp_trace); Z(fp_depth); Z(fp_stack); Z(fp_frames); Z(nframes); Z(tracking); Z(view_eval); Z(replay_too_many);
@@ -58627,7 +58871,7 @@ static void reset_check(void) {
     Z(cappnodes); Z(pnodes_mapped); Z(psearch); Z(product_file); Z(product_used); Z(product_size); Z(product_backed); Z(natom_files); Z(pnodes_of_own); Z(pnodes_of); Z(product_arena); Z(sccs_file); Z(live_cap); Z(nlive_cap); Z(live_cap_backed); Z(tlc_fps); Z(tlc_fps_backed); Z(step_atoms_backed);
     Z(ntlc_fps); Z(live_orders); Z(nlive_orders); Z(live_order_at); Z(order_slot); Z(order_cap); Z(order_used); Z(order_pend); Z(order_ncap); Z(steps_found);
     Z(steps_cap); Z(steps_order); Z(steps_ncap); Z(sim_edges); Z(nsim_edges); Z(fair_rest); Z(fair_rest_c);
-    Z(value_frees); Z(region_closes); Z(lambda_memo); Z(memo_states); Z(subscripts); Z(nsubscripts); Z(vmemo_at); Z(fast_slots); Z(fast_budget); Z(fast_depth); Z(fast_stamp); Z(check_same); Z(fast_open); Z(fast_ctx); Z(fast_at);
+    Z(value_frees); Z(region_closes); Z(lambda_memo); Z(memo_states); Z(subscripts); Z(nsubscripts); Z(vmemo_at); Z(fast_slots); Z(fast_budget); Z(fast_depth); Z(fast_stamp); Z(gen_stamp); Z(check_same); Z(fast_open); Z(fast_ctx); Z(fast_at);
     Z(formulas); Z(nformulas); Z(formula_cap); Z(fast_inst); Z(fg_assigned); Z(fg_open); Z(fg_slots); Z(fg_out); Z(fg_fps); Z(fg_nout); Z(fg_from); Z(fg_capout); Z(emit_fp); Z(emit_fp_known); Z(fg_env);
     Z(shapes); Z(nshapes); Z(capshapes); Z(exp_vals); Z(exp_ids); Z(search_ids); Z(nsearch_ids); Z(ids_arena); Z(ids_on); Z(state_memos); Z(state_memo_arena); Z(memo_state); Z(memo_epoch); Z(fg_first); Z(fg_last); Z(fg_capacts); Z(seen_first_known); Z(outside); Z(noutside); Z(capoutside); Z(outside_on); Z(outside_cur); Z(outside_h); Z(outside_epoch); Z(outside_frees); Z(step_state); Z(step_fp); Z(step_known); Z(steps_held); Z(nsteps_held); Z(capsteps_held); Z(held_epoch); Z(steps_pure); Z(subst_memos); Z(subst_memo_arena);
     Z(nfair_rest); Z(search_arena); Z(pem_off); Z(pem_blocked); Z(npem_blocked); Z(accepted); Z(naccepted); Z(stamps); Z(nstamps); Z(nsets); Z(pairs); Z(npairs);
@@ -59131,9 +59375,9 @@ static int check_model(const ManyanOptions *o) {
     const char *ly = getenv("MANYAN_LAYOUT"), *ly_set = ly;
     ly_asked = ly_set != NULL;
     if (!ly && jit_on && !dist_port && !partitions && !ntemporal_props && !naction_props && !view_expr && coverage < 0 && !o->dump)
-        ly = "lower";   /* -jit: as MANYAN_LAYOUT=lower, where it may be; not with properties, temporal or of steps, whose check unpacks each state again, nor where expansion lowers nothing (a view, -coverage), nor with -dump, which writes each successor as it was made (SUBSET S as written) */
+        ly = jit_check ? ly_set = "compare" : "lower";   /* -jit: as MANYAN_LAYOUT=lower, where it may be (-jit-check: compare, as if asked for, so from the first state); not with properties, temporal or of steps, whose check unpacks each state again, nor where expansion lowers nothing (a view, -coverage), nor with -dump, which writes each successor as it was made (SUBSET S as written) */
     const char *cw = getenv("MANYAN_COMP_WAIT");
-    ly_comp_wait = cw && *cw && strcmp(cw, "0");
+    ly_comp_wait = jit_check || (cw && *cw && strcmp(cw, "0"));
     if (ly && !strcmp(ly, "print")) { layout_report(); return MANYAN_OK; }
     if (ly && !strcmp(ly, "check")) layout_infer(1), layout_checking = 1;
     if (ly && (!strcmp(ly, "store") || !strcmp(ly, "lower") || !strcmp(ly, "compare")) && nworkers == 1 && !o->simulate && !fp_more) {
@@ -59142,6 +59386,7 @@ static int check_model(const ManyanOptions *o) {
         for (int i = 0; i < nvars; i++) all &= layouts[i] != NULL && !(nsymmetry && ly_mixes(layouts[i]));
         layout_lowering = strcmp(ly, "store") && all;
         layout_comparing = layout_lowering && !strcmp(ly, "compare");
+        if (jit_check && !layout_lowering) layout_store = 0;   /* nothing lowers: the engine's search, its JIT code compared */
         /* -jit: values packed only for the code, as the check has run 0.2 s, each variable's layout given or inferred by then, so that a short check is the engine's; not inferred where a checkpoint is written or read, which would hold states packed by layouts a recovery does not know */
         int late = !checkpoint_minutes && !recover_from;
         if (!ly_set && (!layout_lowering || late)) layout_store = layout_lowering = 0, ly_inferring = late;
@@ -59163,6 +59408,7 @@ static int check_model(const ManyanOptions *o) {
         fprintf(stderr, "manyan: warning: with %s, the coordinator checks the model alone\n", o->symbolic ? "-symbolic" : "-simulate"), dist_port = NULL;
     status = o->symbolic ? symbolic() : o->simulate ? simulate(o) : search();
     if (layout_checking) layout_check_report();
+    if (jit_check && getenv("MANYAN_LAYOUT_STATS")) fprintf(stderr, "manyan: -jit-check: no difference: %ld lowered actions and %ld runs of the JIT's code compared\n", ly_compared, jit_checked);
     if (layout_lowering && getenv("MANYAN_LAYOUT_STATS")) layout_lower_report();
     handler = NULL;
     if (dump_file) dump_close();
@@ -59688,6 +59934,10 @@ void manyan_set_ir_roundtrip(void) { ir_roundtrip = 1; }
 void manyan_set_jit(long after) {
     jit_on = 1;
     if (after >= 0) jit_after = after;
+}
+void manyan_set_jit_check(void) {
+    manyan_set_jit(0);   /* each build loaded at once, as MANYAN_JIT_AFTER=0 */
+    jit_check = 1;
 }
 void manyan_set_comp(void) { manyan_set_jit(-1); }
 void manyan_set_coordinator(const char *port, int argc, char **argv) { dist_port = port, dist_argc = argc, dist_argv = argv; }
