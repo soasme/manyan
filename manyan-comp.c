@@ -641,7 +641,9 @@ static void steps(ManyanCompUnit *u, const Tree *tr, Text *b, const ManyanCompNo
     for (int i = 1; i < r->n; i++) {
         put(b, "{ int rk = A->rank_put(T[%d], ", tnum(u, s->sub));
         value_id(u, tr, b, arg(tr, r, i));
-        put(b, ");\nif (rk < 0) A->fail();\nd[(1 + rk) >> 6] %s ((uint64_t)1 << ((1 + rk) & 63)); }\n", r->op == LN_WITH ? "|=" : "&= ~");
+        put(b, ");\nif (rk < 0) A->fail();\n");
+        if (r->op == LN_WITH) put(b, "d[(1 + rk) >> 6] |= (uint64_t)1 << ((1 + rk) & 63); }\n");
+        else put(b, "d[(1 + rk) >> 6] &= ~((uint64_t)1 << ((1 + rk) & 63)); }\n");
     }
 }
 
