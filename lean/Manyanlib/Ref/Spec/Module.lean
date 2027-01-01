@@ -582,7 +582,7 @@ omit M in
 substitutes for constants or definitions `C <- D` only definitions `D` of
 the module: the constants' values, then `C` defined as `D`, then the
 module's definitions as `defsEnv` has them, and its variables. -/
-theorem mkWorld_substs (m : Module) (cfg : Config) (h3 : cfg.rows = [])
+theorem mkWorld_substs (m : Module) (cfg : Config)
     (hs : ∀ p ∈ cfg.allSubsts, p.2 ∉ cfg.allConsts.map (·.1) ∧ p.2 ∈ m.defs.map (·.1))
     {w : World} (hw : mkWorld m cfg = .ok w) :
     ∃ Γ : List (_root_.String × Val), Γ.map (·.1) = cfg.allConsts.map (·.1) ∧
@@ -590,7 +590,7 @@ theorem mkWorld_substs (m : Module) (cfg : Config) (h3 : cfg.rows = [])
   have hd : (m.defs.map fun x => (x.1, if x.2.1 = [] then Def.expr x.2.2 [] else Def.op x.2.1 x.2.2 [])) = defsEnv m.defs := by
     simp [defsEnv]
   unfold mkWorld at hw
-  simp [h3] at hw
+  simp at hw
   obtain ⟨consts, ec, hw⟩ := bind_ok hw
   obtain ⟨subs, es, rfl⟩ := map_ok hw
   have hn : consts.map (·.1) = cfg.allConsts.map (·.1) := mapM_fst (fun a r e => by

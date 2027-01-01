@@ -1834,7 +1834,7 @@ values and substitutes for constants or definitions `C <- D` only
 definitions `D` of the module: its definitions are the module's, each
 `C` defined as its `D` is, in an order `order` that names each, and its
 constants `mkWorld`'s. -/
-theorem mkWorld_defs {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+theorem mkWorld_defs {m : Module} {cfg : Config}
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {order : List _root_.String}
     (hord : (substDefs cfg.allSubsts m.defs ++ m.defs).all
@@ -1843,7 +1843,7 @@ theorem mkWorld_defs {m : Module} {cfg : Config} (h3 : cfg.rows = [])
       (modWorld (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)
         (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars).defs.lookup y := by
   have hs : ∀ p ∈ cfg.allSubsts, p.2 ∉ cfg.allConsts.map (·.1) ∧ p.2 ∈ m.defs.map (·.1) := by simpa using hsub
-  obtain ⟨Γ, hΓ, rfl⟩ := mkWorld_substs m cfg h3 hs hw
+  obtain ⟨Γ, hΓ, rfl⟩ := mkWorld_substs m cfg hs hw
   rw [constsOf_eq]
   refine ⟨rfl, fun y => ?_⟩
   simp only [modWorld, List.lookup_append]
@@ -1859,7 +1859,7 @@ theorem mkWorld_defs {m : Module} {cfg : Config} (h3 : cfg.rows = [])
 
 /-- The world `ref model` evaluates in, of such a configuration: its
 definitions `mkWorld`'s. -/
-theorem model_world {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+theorem model_world {m : Module} {cfg : Config}
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order : List _root_.String}
@@ -1868,7 +1868,7 @@ theorem model_world {m : Module} {cfg : Config} (h3 : cfg.rows = [])
     ∃ w' n, md.c = tie Oracle.exec w' n ∧ w'.vars = m.vars ∧ md.univ = none ∧ ∀ y, w'.defs.lookup y =
       (modWorld (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)
         (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars).defs.lookup y := by
-  obtain ⟨hv₀, hd₀⟩ := mkWorld_defs h3 hsub hw hord
+  obtain ⟨hv₀, hd₀⟩ := mkWorld_defs hsub hw hord
   obtain ⟨w₀, w', hw₀, hc, hd, hv, hu, -⟩ := mkModel_ctx hmd
   rw [hw] at hw₀; cases hw₀
   exact ⟨w', _, hc, hv.trans hv₀, hu, fun y => hd ▸ hd₀ y⟩
@@ -1882,7 +1882,7 @@ definitions, each `C` defined as its `D` is, in an order `order` that
 names each) and what `ref model` checks of it of the fragment, a run of
 the specification ends at a state the invariant is false of, in every
 model of TLAPS's axioms where the constants are as ref has them. -/
-theorem model_invariant_violated {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+theorem model_invariant_violated {m : Module} {cfg : Config}
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
@@ -1901,7 +1901,7 @@ theorem model_invariant_violated {m : Module} {cfg : Config} (h3 : cfg.rows = []
         (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md).step (p i) (p (i + 1))) ∧
       ¬ M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length))
         (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) e (M.moment ι (p k) (p k))) := by
-  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
+  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world hsub hw hmd hord
   obtain ⟨w₁, w'', hw₁, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
@@ -1916,7 +1916,7 @@ such a configuration and the checkers find the
 module and what `ref model` checks of it of the fragment, the invariant
 holds at every state of every behavior of the specification, in every
 model of TLAPS's axioms where the constants are as ref has them. -/
-theorem model_invariant_holds {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+theorem model_invariant_holds {m : Module} {cfg : Config}
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
@@ -1935,7 +1935,7 @@ theorem model_invariant_holds {m : Module} {cfg : Config} (h3 : cfg.rows = [])
         (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) →
       ∀ k, M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length))
         (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) e ⟨b k, b k, false⟩) := by
-  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
+  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world hsub hw hmd hord
   obtain ⟨w₁, w'', hw₁, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
@@ -1952,7 +1952,7 @@ definitions, each `C` defined as its `D` is, in an order `order` that
 names each) and what `ref model` checks of it of the fragment, a run of
 the specification ends at a state the invariant is false of, in every
 model of TLAPS's axioms where the constants are as ref has them. -/
-theorem model_invariant_violatedM {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+theorem model_invariant_violatedM {m : Module} {cfg : Config}
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
@@ -1971,7 +1971,7 @@ theorem model_invariant_violatedM {m : Module} {cfg : Config} (h3 : cfg.rows = [
         (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md).step (p i) (p (i + 1))) ∧
       ¬ M.holds (atomN M ι (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length))
         (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) e (M.moment ι (p k) (p k))) := by
-  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
+  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world hsub hw hmd hord
   obtain ⟨w₁, w'', hw₁, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
@@ -1986,7 +1986,7 @@ such a configuration and the checkers find the
 module and what `ref model` checks of it of the fragment, the invariant
 holds at every state of every behavior of the specification, in every
 model of TLAPS's axioms where the constants are as ref has them. -/
-theorem model_invariant_holdsM {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+theorem model_invariant_holdsM {m : Module} {cfg : Config}
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
@@ -2005,7 +2005,7 @@ theorem model_invariant_holdsM {m : Module} {cfg : Config} (h3 : cfg.rows = [])
         (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) →
       ∀ k, M.holds (atomN M ι (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length))
         (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) e ⟨b k, b k, false⟩) := by
-  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
+  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world hsub hw hmd hord
   obtain ⟨w₁, w'', hw₁, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
@@ -2019,7 +2019,7 @@ checkers find the module, what `ref model` checks of it and its
 next-state action of the fragment, a run of the specification ends at a
 state from which the action allows no step, in every model where the
 constants are as ref has them. -/
-theorem model_deadlock_reached {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+theorem model_deadlock_reached {m : Module} {cfg : Config}
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
@@ -2033,7 +2033,7 @@ theorem model_deadlock_reached {m : Module} {cfg : Config} (h3 : cfg.rows = [])
       (specSys M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md).init (p 0) ∧ (∀ i < k, (specSys M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md).step (p i) (p (i + 1))) ∧
       ∀ m' : _root_.String → V, (∀ x ∉ m.vars, m' x = M.default) →
         ¬ M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a.1 ⟨(M.moment ι (p k) (p k)).cur, m', false⟩) := by
-  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
+  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world hsub hw hmd hord
   obtain ⟨w₁, w'', hw₁, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
@@ -2048,7 +2048,7 @@ what `ref model` checks of it and its next-state action of the fragment,
 the action allows a step from each state of each behavior of the
 specification, in every model where the constants are as ref has
 them. -/
-theorem model_deadlock_free {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+theorem model_deadlock_free {m : Module} {cfg : Config}
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
@@ -2062,7 +2062,7 @@ theorem model_deadlock_free {m : Module} {cfg : Config} (h3 : cfg.rows = [])
       (∀ i, b (i + 1) = b i ∨ modelStep M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) →
       ∀ k, ∃ m' : _root_.String → V, (∀ x ∉ m.vars, m' x = M.default) ∧
         M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a.1 ⟨b k, m', false⟩) := by
-  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
+  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world hsub hw hmd hord
   obtain ⟨w₁, w'', hw₁, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
@@ -2079,7 +2079,7 @@ fairness and the property's negation, as `toLtl` writes them) of
 axioms, where the constants are as ref has them, satisfies that formula, its atoms meaning what
 `atomIn` has them mean in the model; and the guards of each `CASE` the
 formula was written with leave no value open at any moment of it (`CalmIn`). -/
-theorem model_property_holds_model {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+theorem model_property_holds_model {m : Module} {cfg : Config}
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
@@ -2098,7 +2098,7 @@ theorem model_property_holds_model {m : Module} {cfg : Config} (h3 : cfg.rows = 
       CalmIn M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md.c
         (AtomOkP θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs m.vars (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) Z b ∧
       ¬ (md.fairness.foldl .and f).Sat (fun a s t pos => M.holds (atomIn M ι (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a.2 a.1 ⟨s, t, false⟩) ↔ pos = true) b) := by
-  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
+  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world hsub hw hmd hord
   obtain ⟨w₁, w'', hw₁, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
@@ -2117,7 +2117,7 @@ of `PropAtom`: it has a lasso of states that, in every model of TLAPS's
 axioms where the constants are as ref has them, draws a behavior of the
 specification satisfying that formula, its atoms meaning what `atomIn` has them mean
 in the model. -/
-theorem model_property_violated_model {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+theorem model_property_violated_model {m : Module} {cfg : Config}
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     (hcon : md.constraints = []) (hacon : md.actionConstraints = [])
@@ -2139,7 +2139,7 @@ theorem model_property_violated_model {m : Module} {cfg : Config} (h3 : cfg.rows
       CalmIn M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md.c
         (AtomOkP θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs m.vars (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) (md.settledOn trace j hj) b ∧
       (md.fairness.foldl .and f).Sat (fun a s t pos => M.holds (atomIn M ι (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a.2 a.1 ⟨s, t, false⟩) ↔ pos = true) b) := by
-  obtain ⟨w', n, hc, hv, -, hwd⟩ := model_world h3 hsub hw hmd hord
+  obtain ⟨w', n, hc, hv, -, hwd⟩ := model_world hsub hw hmd hord
   obtain ⟨w₁, w'', hw₁, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
@@ -2158,7 +2158,7 @@ fairness and the property's negation, as `toLtl` writes them) of
 axioms, where the constants are as ref has them, satisfies that formula, its atoms meaning what
 `atomM` has them mean in the model; and the guards of each `CASE` the
 formula was written with leave no value open at any moment of it (`CalmIn`). -/
-theorem model_property_holds_modelM {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+theorem model_property_holds_modelM {m : Module} {cfg : Config}
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
@@ -2177,7 +2177,7 @@ theorem model_property_holds_modelM {m : Module} {cfg : Config} (h3 : cfg.rows =
       CalmIn M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md.c
         (AtomOkP θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs m.vars (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) Z b ∧
       ¬ (md.fairness.foldl .and f).Sat (fun a s t pos => M.holds (atomM M ι (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a.2 a.1 ⟨s, t, false⟩) ↔ pos = true) b) := by
-  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
+  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world hsub hw hmd hord
   obtain ⟨w₁, w'', hw₁, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
@@ -2196,7 +2196,7 @@ of `PropAtomM`: it has a lasso of states that, in every model of TLAPS's
 axioms where the constants are as ref has them, draws a behavior of the
 specification satisfying that formula, its atoms meaning what `atomM` has them mean
 in the model. -/
-theorem model_property_violated_modelM {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+theorem model_property_violated_modelM {m : Module} {cfg : Config}
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     (hcon : md.constraints = []) (hacon : md.actionConstraints = [])
@@ -2218,7 +2218,7 @@ theorem model_property_violated_modelM {m : Module} {cfg : Config} (h3 : cfg.row
       CalmIn M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md.c
         (AtomOkP θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs m.vars (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)) (md.settledOn trace j hj) b ∧
       (md.fairness.foldl .and f).Sat (fun a s t pos => M.holds (atomM M ι (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a.2 a.1 ⟨s, t, false⟩) ↔ pos = true) b) := by
-  obtain ⟨w', n, hc, hv, -, hwd⟩ := model_world h3 hsub hw hmd hord
+  obtain ⟨w', n, hc, hv, -, hwd⟩ := model_world hsub hw hmd hord
   obtain ⟨w₁, w'', hw₁, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
@@ -2413,7 +2413,7 @@ such a configuration, and the checkers find the module and the
 assumption of the fragment, so does every model of TLAPS's axioms where
 the constants are as ref has them, at the moment of no variables' values
 (an assumption is of constants only: at every moment). -/
-theorem model_assume_holds {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+theorem model_assume_holds {m : Module} {cfg : Config}
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {order S Rs : List _root_.String}
     (hord : (substDefs cfg.allSubsts m.defs ++ m.defs).all
@@ -2427,7 +2427,7 @@ theorem model_assume_holds {m : Module} {cfg : Config} (h3 : cfg.rows = [])
         (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a (M.moment ι [] [])) ↔ b = true) := by
   intro V M hM ι hι
   have hΓw := (modOk?_sound hok).wf hM hι
-  obtain ⟨hv, hwd⟩ := mkWorld_defs h3 hsub hw hord
+  obtain ⟨hv, hwd⟩ := mkWorld_defs hsub hw hord
   exact (fragment_holds hM hι (modOk?_sound hok) hΓw hwd hv (enabledOk_blind rfl (mkWorld_blind hw).1 (mkWorld_blind hw).2)
     (stRep_state (vars := m.vars) fun _ h => by cases h)
     (core?_sound ha) ev)
@@ -2437,7 +2437,7 @@ universe u in
 configuration, its states as `ref` checks them: its first state is
 initial and each step one the specification allows, in every model of
 TLAPS's axioms where the constants are as ref has them. -/
-theorem model_trace_behaves {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+theorem model_trace_behaves {m : Module} {cfg : Config}
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
@@ -2451,7 +2451,7 @@ theorem model_trace_behaves {m : Module} {cfg : Config} (h3 : cfg.rows = [])
     ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
       ∃ s0, trace.head? = some s0 ∧ (specSys M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md).init s0 ∧
         ∀ i (hi : i + 1 < trace.length), (specSys M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md).step trace[i] trace[i + 1] := by
-  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
+  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world hsub hw hmd hord
   obtain ⟨w₁, w'', hw₁, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
@@ -2465,7 +2465,7 @@ behavior, of such a module and configuration, its states as `ref`
 checks them, in every model: the trace is empty, or its first state is
 not initial (`k = 1`), or it is and each step before state `k` is one
 the specification allows and the step to state `k` is not. -/
-theorem model_trace_wrong {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+theorem model_trace_wrong {m : Module} {cfg : Config}
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
@@ -2481,7 +2481,7 @@ theorem model_trace_wrong {m : Module} {cfg : Config} (h3 : cfg.rows = [])
         ((h2 : 2 ≤ k) → (specSys M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md).init s0 ∧ ∃ hk : k ≤ trace.length,
           (∀ i (hi : i + 2 < k), (specSys M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md).step trace[i] trace[i + 1]) ∧
           ¬ (specSys M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md).step trace[k - 2] trace[k - 1]) := by
-  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
+  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world hsub hw hmd hord
   obtain ⟨w₁, w'', hw₁, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
@@ -2495,7 +2495,7 @@ invariant `I` of the fragment (`invOk?`) is false of, of such a module
 and configuration, its states as `ref` checks them, `I` is false there
 and true at each state before, in every model; where it says none, `I`
 is true at each. -/
-theorem model_trace_invariant {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+theorem model_trace_invariant {m : Module} {cfg : Config}
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
@@ -2511,7 +2511,7 @@ theorem model_trace_invariant {m : Module} {cfg : Config} (h3 : cfg.rows = [])
     ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
       ∀ i (hi : i < trace.length), (∀ k, r = some k → i + 1 ≤ k) →
         (M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) e (M.moment ι trace[i] trace[i])) ↔ r ≠ some (i + 1)) := by
-  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
+  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world hsub hw hmd hord
   obtain ⟨w₁, w'', hw₁, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
@@ -2527,7 +2527,7 @@ module and configuration, its states as `ref` checks them: in every
 model of TLAPS's axioms where the constants are as ref has them, the
 lasso starts in an initial state, and each of its steps is one the
 specification allows exactly where ref says the step back is. -/
-theorem model_trace_lasso {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+theorem model_trace_lasso {m : Module} {cfg : Config}
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
@@ -2542,7 +2542,7 @@ theorem model_trace_lasso {m : Module} {cfg : Config} (h3 : cfg.rows = [])
     ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
       (specSys M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md).init (lasso trace j hj 0) ∧
       ((∀ i, (specSys M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md).step (lasso trace j hj i) (lasso trace j hj (i + 1))) ↔ b = true) := by
-  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
+  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world hsub hw hmd hord
   obtain ⟨w₁, w'', hw₁, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
@@ -2556,7 +2556,7 @@ universe u in
 `ref` checks them and the formula's atoms of `PropAtom`: in every model
 of TLAPS's axioms where the constants are as ref has them, the formula
 holds of the lasso exactly where ref says it does. -/
-theorem model_trace_sat {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+theorem model_trace_sat {m : Module} {cfg : Config}
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
@@ -2572,7 +2572,7 @@ theorem model_trace_sat {m : Module} {cfg : Config} (h3 : cfg.rows = [])
     ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
       (f.Sat (fun a s t pos => M.holds (atomIn M ι (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a.2 a.1 (M.moment ι s t)) ↔ pos = true)
         (lasso trace j hj) ↔ b = true) := by
-  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
+  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world hsub hw hmd hord
   obtain ⟨w₁, w'', hw₁, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   intro V M hM ι hι
@@ -2619,7 +2619,7 @@ checks them: in every model of TLAPS's axioms where the constants are
 as ref has them, for each `k < c` a run of states, the first initial,
 each step one the specification allows and one of the next-state action,
 each state as the trace's has it by the model's `=`. -/
-theorem model_validate_follows {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+theorem model_validate_follows {m : Module} {cfg : Config}
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
@@ -2637,7 +2637,7 @@ theorem model_validate_follows {m : Module} {cfg : Config} (h3 : cfg.rows = [])
           ∃ a, md.next = some (a, []) ∧ M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a (M.moment ι (p i) (p (i + 1))))) ∧
         ∀ i ≤ k, ∃ e, trace[i]? = some e ∧
           ∀ q ∈ e, ∃ u, (p i).lookup q.1 = some u ∧ M.ofVal ι u = M.ofVal ι q.2 := by
-  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
+  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world hsub hw hmd hord
   obtain ⟨w₁, w'', hw₁, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
@@ -2661,7 +2661,7 @@ constraints and one of the next-state action, has the trace's first
 `k + 1` states, each as the trace's has it by the model's `=`, unless
 `k < c`: where ref says `not a behavior c + 1`, none has the trace's
 first `c + 1`. -/
-theorem model_validate_none {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+theorem model_validate_none {m : Module} {cfg : Config}
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
@@ -2678,7 +2678,7 @@ theorem model_validate_none {m : Module} {cfg : Config} (h3 : cfg.rows = [])
         (∀ i < k, modelStep M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (x i) (x (i + 1)) ∧
           ∃ a, md.next = some (a, []) ∧ M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a ⟨x i, x (i + 1), false⟩)) →
         (∀ i ≤ k, ∀ e, trace[i]? = some e → ∀ q ∈ e, x i q.1 = M.ofVal ι q.2) → k < c := by
-  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
+  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world hsub hw hmd hord
   obtain ⟨w₁, w'', hw₁, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
@@ -2695,7 +2695,7 @@ the constants are as ref has them, the last of a run of the
 specification, its first state initial, each step one it allows and one
 of the next-state action, its states before the last each as the
 trace's has it by the model's `=`. -/
-theorem model_next_follows {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+theorem model_next_follows {m : Module} {cfg : Config}
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
@@ -2713,7 +2713,7 @@ theorem model_next_follows {m : Module} {cfg : Config} (h3 : cfg.rows = [])
           ∃ a, md.next = some (a, []) ∧ M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a (M.moment ι (p i) (p (i + 1))))) ∧
         ∀ i < trace.length, ∀ e, trace[i]? = some e →
           ∀ q ∈ e, ∃ u, (p i).lookup q.1 = some u ∧ M.ofVal ι u = M.ofVal ι q.2 := by
-  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
+  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world hsub hw hmd hord
   obtain ⟨w₁, w'', hw₁, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, -, -⟩ := specOk?_sound hspec
@@ -2741,7 +2741,7 @@ specification, its first state initial, each step one it allows in its
 constraints and one of the next-state action, its states before the
 last each as the trace's has it by the model's `=`, ends at a state
 `ref next` gives, by the model's values. -/
-theorem model_next_all {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+theorem model_next_all {m : Module} {cfg : Config}
     (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
@@ -2759,7 +2759,7 @@ theorem model_next_all {m : Module} {cfg : Config} (h3 : cfg.rows = [])
           ∃ a, md.next = some (a, []) ∧ M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a ⟨x i, x (i + 1), false⟩)) →
         (∀ i < trace.length, ∀ e, trace[i]? = some e → ∀ q ∈ e, x i q.1 = M.ofVal ι q.2) →
         ∃ t ∈ ts, x trace.length = fun y => ((t.lookup y).map (M.ofVal ι)).getD M.default := by
-  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
+  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world hsub hw hmd hord
   obtain ⟨w₁, w'', hw₁, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
@@ -2857,8 +2857,7 @@ def moduleOf? (m : Module) (cfg : Config) (w : World) :
   let θ := kindsAt m cfg defs
   let S := (setsOf θ defs).1
   let Rs := (setsOf θ defs).2
-  if cfg.rows.isEmpty &&
-    cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) &&
+  if cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) &&
     all.all (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.allConsts.map (·.1))) &&
     modOk? θ (constsOf w.defs all.length) defs m.vars S Rs
   then some (order, S, Rs) else none
@@ -2874,7 +2873,6 @@ def fragmentOf? (m : Module) (cfg : Config) (w : World) (md : Ref.Model) :
 /-- What `moduleOf?` finds meets the premises the `model_` theorems share. -/
 theorem moduleOf?_sound {m : Module} {cfg : Config} {w : World} {order S Rs : List _root_.String}
     (h : moduleOf? m cfg w = some (order, S, Rs)) :
-    cfg.rows = [] ∧
     cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true ∧
     (substDefs cfg.allSubsts m.defs ++ m.defs).all
       (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.allConsts.map (·.1))) = true ∧
@@ -2885,11 +2883,11 @@ theorem moduleOf?_sound {m : Module} {cfg : Config} {w : World} {order S Rs : Li
   dsimp only at h
   split at h
   · rename_i hc
-    simp only [Bool.and_eq_true, List.isEmpty_iff] at hc
-    obtain ⟨⟨⟨h3, hs⟩, ho⟩, hm⟩ := hc
+    simp only [Bool.and_eq_true] at hc
+    obtain ⟨⟨hs, ho⟩, hm⟩ := hc
     simp only [Option.some.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl, rfl⟩ := h
-    exact ⟨h3, hs, ho, hm⟩
+    exact ⟨hs, ho, hm⟩
   · cases h
 
 /-- What `fragmentOf?` finds meets the premises the `model_` theorems
@@ -2898,7 +2896,6 @@ theorem fragmentOf?_sound_gen {θ : Kinds} {m : Module} {cfg : Config} {w : Worl
     {order S Rs : List _root_.String}
     (hθ : kindsAt m cfg (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) = θ)
     (h : fragmentOf? m cfg w md = some (order, S, Rs)) :
-    cfg.rows = [] ∧
     cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true ∧
     (substDefs cfg.allSubsts m.defs ++ m.defs).all
       (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.allConsts.map (·.1))) = true ∧
@@ -2910,13 +2907,12 @@ theorem fragmentOf?_sound_gen {θ : Kinds} {m : Module} {cfg : Config} {w : Worl
   subst hθ
   unfold fragmentOf? at h
   obtain ⟨h, hp⟩ := Option.filter_eq_some_iff.1 h
-  exact ⟨(moduleOf?_sound h).1, (moduleOf?_sound h).2.1, (moduleOf?_sound h).2.2.1, (moduleOf?_sound h).2.2.2, hp⟩
+  exact ⟨(moduleOf?_sound h).1, (moduleOf?_sound h).2.1, (moduleOf?_sound h).2.2, hp⟩
 
 /-- What `fragmentOf?` finds meets the premises the `model_` theorems
 share. -/
 theorem fragmentOf?_sound {m : Module} {cfg : Config} {w : World} {md : Ref.Model} {order S Rs : List _root_.String}
     (h : fragmentOf? m cfg w md = some (order, S, Rs)) :
-    cfg.rows = [] ∧
     cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true ∧
     (substDefs cfg.allSubsts m.defs ++ m.defs).all
       (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.allConsts.map (·.1))) = true ∧
@@ -2945,8 +2941,8 @@ def overrides (m : Module) (cfg : Config) : Module × Config :=
       else (m, cfg)
     | none => (m, cfg)) (m, cfg)
 
-/-- The operator a configuration gives by rows, `F(1) = 5`, as `mkWorld`
-has it: `F(p) == CASE p = 1 -> 5`, with no `OTHER`, so unspecified
+/-- The operator a configuration gives by rows, `F(1) = 5`, as a
+definition: `F(p) == CASE p = 1 -> 5`, with no `OTHER`, so unspecified
 elsewhere. -/
 def rowDefs (rows : List (_root_.String × List Expr × Expr)) :
     List (_root_.String × List _root_.String × Expr) :=
@@ -2977,27 +2973,18 @@ def rowRenamed (ns : List _root_.String) (ds : List (_root_.String × List _root
 /-- `m` and `cfg` with the operators `cfg` gives by rows defined first, as
 `F(p) == CASE ...` (`rowDefs`), each model value a row names, `a`, read as
 the constant `$row!a` that `cfg` gives it, the model value `a`: the operator
-`ref` checks, `mkWorld`'s, and what the theorems are of. Where a
-substitution is of an operator's name, the rows are left. -/
+`ref` checks, `mkWorld`'s, and what the theorems are of. The rows of an
+operator `cfg` substitutes, `F <- G`, are dropped, as in TLC: `G` replaces them. -/
 def rowsAsDefs (m : Module) (cfg : Config) : Module × Config :=
-  let ds := rowDefs cfg.rows
+  let ds := (rowDefs cfg.rows).filter fun q => !cfg.allSubsts.any (·.1 == q.1)
   let ns := rowNames ds
   let ds' := rowRenamed ns ds
   let used := ns.filter fun n => ds'.any fun (_, _, e) => e.names.contains (rowConst n)
-  if ds.all (fun q => !cfg.allSubsts.any (·.1 == q.1)) then
-    ({ m with defs := ds' ++ m.defs },
-     { cfg with rows := [], consts := cfg.consts ++ used.map fun n => (rowConst n, .name n) })
-  else (m, cfg)
+  ({ m with defs := ds' ++ m.defs },
+   { cfg with rows := [], consts := cfg.consts ++ used.map fun n => (rowConst n, .name n) })
 
-/-- What `rowsAsDefs` leaves of the rows: none, or all, where it left the
-module and configuration as they were. -/
-theorem rowsAsDefs_rows (m : Module) (cfg : Config) :
-    (rowsAsDefs m cfg).2.rows = [] ∨ rowsAsDefs m cfg = (m, cfg) := by
-  unfold rowsAsDefs
-  dsimp only
-  by_cases h : (rowDefs cfg.rows).all (fun q => !cfg.allSubsts.any (·.1 == q.1)) = true
-  · rw [if_pos h]; exact .inl rfl
-  · rw [if_neg h]; exact .inr rfl
+/-- `rowsAsDefs` leaves no row to the configuration. -/
+theorem rowsAsDefs_rows (m : Module) (cfg : Config) : (rowsAsDefs m cfg).2.rows = [] := rfl
 
 /-- Of `e`, which `core?` refuses, the least part neither `core?` nor
 `setE?` takes: where the fragment stops, within the definition `defs`
@@ -3064,7 +3051,6 @@ def fragmentWhy (m : Module) (cfg : Config) (w : World) (md : Option Ref.Model) 
   let S := (setsOf θ defs).1
   let Rs := (setsOf θ defs).2
   let O := opsOf defs S
-  if !cfg.rows.isEmpty then "an operator the configuration defines by rows" else
   match cfg.allSubsts.find? (fun p => decide (p.2 ∈ consts) || !decide (p.2 ∈ m.defs.map (·.1))) with
   | some (x, y) => s!"the substitution {x} <- {y}"
   | none =>

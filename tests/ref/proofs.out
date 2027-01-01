@@ -1294,7 +1294,8 @@ QuantNear
 invariant Inv not proved: \E y : y = y + 1 /\ x >= 0 is not of the fragment
 deadlock proved
 CfgRowsSubst
-not proved: an operator the configuration defines by rows is not of the fragment
+invariant Inv proved as written
+deadlock proved as written
 ExceptPart
 invariant Tuple proved as written
 invariant Record proved as written
@@ -1305,3 +1306,6 @@ invariant Kept proved as written
 invariant Other proved as written
 invariant AtOld proved as written
 invariant Filter proved as written
+CfgRowsSubstWins
+invariant Inv proved as written
+deadlock proved as written

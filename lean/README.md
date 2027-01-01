@@ -1721,9 +1721,10 @@ What the proofs rest on but do not cover, each checked another way:
 - The configuration's rewrites of the module (`checked`,
   `Manyanlib/Check.lean`): an override of a built-in written in its place
   (`Spec.Model.overrides`), an operator given by rows made a definition
-  (`Spec.Model.rowsAsDefs`), and a substitution of a constant or of an operator
-  of the language made a definition or a constant's value
-  (`Manyanlib.substsAsDefs`). Every theorem is of the rewritten module, and
+  (`Spec.Model.rowsAsDefs`; the rows of an operator the configuration also
+  substitutes, `F <- G`, are dropped, as in TLC, and `G` is its meaning), and a
+  substitution of a constant or of an operator of the language made a
+  definition or a constant's value (`Manyanlib.substsAsDefs`). Every theorem is of the rewritten module, and
   `manyan-sem model` and `proof` both read it, so an error in a rewrite would
   change both alike. `tests/ref` and `tests/spec` pin them against TLC.
 - The parser (`Manyanlib/Ref/Parse.lean`) is `partial`: each expression it reads

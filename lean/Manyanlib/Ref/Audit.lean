@@ -540,7 +540,7 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.model_property_holds_model Spec.Model.CalmIn.never
 -- A function, a tuple, a record whose values are set expressions, applied: ref's value, kept unevaluated or not.
 #assert_axioms Spec.Model.map_app_setRep Spec.Model.app_keyed_setRep Spec.Model.mkFcn_nodup Spec.Model.record_fapply
--- The rows of a configuration, where closed, are leading definitions, so the model theorems' `cfg.rows = []` holds of them.
+-- The rows of a configuration, but those of an operator it substitutes, are leading definitions: none are left for `mkWorld`.
 #assert_axioms Spec.Model.rowsAsDefs_rows
 -- A row that names a model value reads it as the constant `$row!a`; and the module as written, with the operator constants
 -- of the configuration, is a `ValScope` of them (so a module with an INSTANCE is proved as written: no `hio`).
