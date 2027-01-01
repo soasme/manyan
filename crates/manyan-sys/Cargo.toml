@@ -24,6 +24,7 @@ include = [
     "manyan/manyan-std.h",
     "manyan/manyan-comp.c",
     "manyan/manyan-comp.h",
+    "manyan/manyan-safec.h",
     "manyan/LICENSE",
 ]
 
