@@ -1430,14 +1430,36 @@ theorem propAtomOk?_sound {O R vars : List _root_.String} {defs : List (_root_.S
     · cases h
   · cases h
 
+/-- Whether `a` is of `ArgOk`: of the fragment, or a `LAMBDA` whose body is. -/
+def markedArgOk? (θ : Kinds) (O R : List _root_.String) (a : Expr) : Bool :=
+  core? θ O R a || match a with
+  | .lambda qs b => !qs.isEmpty && qs.all (fun q => !decide (q ∈ reserved) && !decide (q ∈ R)) && core? θ O R b
+  | _ => false
+
+theorem markedArgOk?_sound {O R : List _root_.String} {a : Expr} (h : markedArgOk? θ O R a = true) : ArgOk θ O R a := by
+  unfold markedArgOk? at h
+  rcases Bool.or_eq_true_iff.1 h with h | h
+  · exact .inl (core?_sound h)
+  · cases a with
+    | lambda qs b =>
+      simp only [Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff, List.all_eq_true,
+        decide_eq_false_iff_not] at h
+      exact .inr ⟨qs, b, rfl, core?_sound h.2, h.1.1, fun q hq => h.1.2 q hq⟩
+    | _ => cases h
+
 /-- Whether `o` applied to `args`, with `ρ` bound, is of `PropAtomK.call`: `o` is a definition of parameters, one for each
-argument, whose body is an instance's marked `ENABLED`, its twin and arguments of the fragment. -/
+argument, whose body is an instance's marked `ENABLED`; each argument of the fragment, or a `LAMBDA` of it where `o`
+takes an operator (`kindAt`), and the twin of the fragment where those operators are in scope. -/
 def propCallOk? (θ : Kinds) (O R vars : List _root_.String)
     (defs : List (_root_.String × List _root_.String × Expr)) (ρ : Env) (o : _root_.String) (args : List Expr) : Bool :=
   (ρ.lookup o).isNone && match defs.lookup o with
-  | some (ps, .op "ENABLED" [y]) => !ps.isEmpty && ps.length == args.length && args.all (core? θ O R) &&
+  | some (ps, .op "ENABLED" [y]) => !ps.isEmpty && ps.length == args.length && args.all (markedArgOk? θ O R) &&
+      (List.range args.length).all (fun j => match args[j]? with | some (.lambda _ _) => kindAt θ o j | _ => true) &&
+      (List.range ps.length).all (fun j => !setAt θ o j) &&
+      ps.all (fun p => !decide (p ∈ reserved) && !decide (p ∈ R)) &&
+      (opsIn ps (θ o)).all (fun p => (θ p).all (!·)) &&
       match enabledMarks y with
-      | some (xs, t) => core? θ O R t && xs.all fun p => core? θ O R (.name p.2) && !decide (p.1 ∈ vars) &&
+      | some (xs, t) => core? θ (opsIn ps (θ o) ++ O) R t && xs.all fun p => core? θ O R (.name p.2) && !decide (p.1 ∈ vars) &&
           !decide (p.1 ∈ ["BOOLEAN", "Nat", "Int", "STRING"])
       | none => false
   | _ => false
@@ -1450,14 +1472,27 @@ theorem propCallOk?_sound {O R vars : List _root_.String} {defs : List (_root_.S
   obtain ⟨hρ, h⟩ := h
   split at h
   · rename_i ps y hl
-    simp only [Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff, beq_iff_eq, List.all_eq_true] at h
-    obtain ⟨⟨⟨hps, hlen⟩, hargs⟩, h⟩ := h
+    simp only [Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff, beq_iff_eq, List.all_eq_true,
+      List.mem_range] at h
+    obtain ⟨⟨⟨⟨⟨⟨⟨hps, hlen⟩, hargs⟩, hlam⟩, hset⟩, hpr⟩, hfo⟩, h⟩ := h
     split at h
     · rename_i xs t hm
       simp only [Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at h
-      exact .call hρ (mem_of_lookup hl) hm hps hlen (core?_sound h.1)
-        (fun a ha => core?_sound (hargs a ha))
+      refine .call hρ (mem_of_lookup hl) hm hps hlen (fun a ha => markedArgOk?_sound (hargs a ha)) ?_
+        (fun j hj => by simpa using hset j hj) (fun p hp => by simpa using hpr p hp) ?_ (core?_sound h.1)
         fun p hp => ⟨core?_sound (h.2 p hp).1.1, (h.2 p hp).1.2, (h.2 p hp).2⟩
+      · intro j qs b hj
+        have := hlam j (List.getElem?_eq_some_iff.1 hj).1
+        rw [hj] at this
+        exact this
+      · intro p hp j
+        have := hfo p hp
+        unfold kindAt
+        cases hj : (θ p)[j]? with
+        | none => simp [List.getD_eq_getElem?_getD, hj]
+        | some b =>
+          have hb : b ∈ θ p := List.mem_of_getElem? hj
+          simp [List.getD_eq_getElem?_getD, hj, this b hb]
     · cases h
   · cases h
 

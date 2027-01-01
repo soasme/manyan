@@ -309,9 +309,13 @@ namespace Manyanlib.Ref
 -- `callAtom` has it (§17.8: `I!G(a, b)` is `G` with the instance's substitution, its parameters bound to `a` and `b`,
 -- not substituted again): `markedCall_core` says the fragment has no such call, `enabledAt_marked_env` and
 -- `enabled_iff_env` that ref's `ENABLED` of the twin, with the parameters bound, is what `den` says of it, and
--- `propCallOk?_sound` that the checker's answer is `PropAtomK.call`; `propAtomK_den` proves the atom.
+-- `propCallOk?_sound` that the checker's answer is `PropAtomK.call`; `propAtomK_den` proves the atom. An argument may
+-- be a `LAMBDA` of the fragment (`I!P(LAMBDA y : y' = TRUE)`): `arg_argDef` says ref passes it as the operator it is,
+-- `markedArgOk?_sound` that the checker's answer is `ArgOk`, and `EnvRep.zipCall` binds it with the twin read where
+-- the operator parameters are in scope.
 #assert_axioms Spec.Model.markedCall_core Spec.Model.bindParams_denArgs Spec.Model.fragment_holds_env
 #assert_axioms Spec.Model.enabled_iff_env Spec.Model.enabledAt_marked_env Spec.Model.propCallOk?_sound
+#assert_axioms Spec.Model.arg_argDef Spec.Model.markedArgOk?_sound
 #assert_axioms Spec.Model.model_property_holds_modelM Spec.Model.model_property_violated_modelM
 #assert_axioms Spec.Model.model_invariant_holdsM Spec.Model.model_invariant_violatedM
 -- The same of a property, as `tsem` (`Manyanlib/Ref/Spec/Temporal.lean`) reads it, where `tsemOk?` covers it: the
