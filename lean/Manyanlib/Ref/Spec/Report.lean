@@ -263,6 +263,13 @@ def assumeReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.Strin
           | _ => leftOut
         else notProved
 
+/-- What `ref model` answers of `md`, as `Manyanlib.check` asks it: the assumptions first, and `none` where one is FALSE. -/
+def modelAnswer (w : World) (m : Module) (md : Ref.Model) : Except Err (Option Manyanlib.Ref.Answer) :=
+  match m.assumes.foldlM (fun ok a => if ok then (world .exec w).ev .empty [] a >>= asBool else pure false) true with
+  | .error e => .error e
+  | .ok false => .ok none
+  | .ok true => some <$> md.answer [16, 256, 4096, 65536]
+
 /-- Of each verdict `ref model` gives of `m` and `cfg`, whether a theorem
 says it is right in every model of TLAPS's axioms: the assumptions,
 which it checks first, the invariants, deadlock and each property, one
@@ -273,7 +280,12 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
     (hmd : mkModel m cfg none = .ok md) : List _root_.String :=
   (if (moduleOf? m cfg w).isSome then assumeReport mods₀ m₀ Ns O m cfg w hw else []) ++
   match hf : fragmentOf? m cfg w md with
-  | none => [s!"not proved: {fragmentWhy m cfg w (some md)} is not of the fragment"]
+  -- a theorem says that what `ref model` answers is right: where it answers nothing, so does the proof
+  | none => match modelAnswer w m md with
+    | .error (.unknown why) => [s!"unknown: {why}"]
+    -- undefined is a definite answer, and no theorem here says it is right
+    | .error (.undef why) | .error (.undefBool why) => [s!"not proved: manyan-sem model says undefined: {why}"]
+    | _ => [s!"not proved: {fragmentWhy m cfg w (some md)} is not of the fragment"]
   | some (order, S, Rs) =>
     let ⟨h3, hsub, hord, hok, hspec⟩ := fragmentOf?_sound hf
     let ⟨hinvs, hprops⟩ := mkModel_names hmd
@@ -287,10 +299,10 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
       (es ++ modelExprs md).all (writtenOkL? mods₀ m₀ W.fm W.D'' ((Γ ++ W.vs).map (·.1)) (W.ops.map (·.1)) O)
     -- what `ref model` answers, as `Manyanlib.check` asks it: the assumptions first
     let answer : Except _root_.String Manyanlib.Ref.Answer :=
-      match m.assumes.foldlM (fun ok a => if ok then (world .exec w).ev .empty [] a >>= asBool else pure false) true with
+      match modelAnswer w m md with
       | .error e => .error (says e)
-      | .ok false => .error "an assumption is FALSE, so manyan-sem model answers no more"
-      | .ok true => (md.answer [16, 256, 4096, 65536]).mapError says
+      | .ok none => .error "an assumption is FALSE, so manyan-sem model answers no more"
+      | .ok (some a) => .ok a
     -- why it answers nothing of an invariant `x`, of deadlock (`none`), or of a property `x`
     let cut : _root_.String := "manyan-sem model cuts its search short and does not answer it"
     let noInvariant (x : _root_.String) : Option _root_.String := match answer with
@@ -351,6 +363,14 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
         claim (P := _ ∧ _)
           ⟨fun r h hx => model_invariant_lazyF.{0} h3 hsub hw hmd hord hok hspec (r := r) h hxe hl hx,
            fun d h => model_invariant_violated_lazyF.{0} h3 hsub hw hmd hord hok hspec (d := d) h hinv'⟩
+          s!"invariant {x} proved"
+      else if hm : invMOk? θ O' Rs m.vars defs e then
+        -- an instance's marked `ENABLED` named by the invariant's definition: `atomM` reads it (`invariantM_holds`)
+        let hinv' : ∀ e', (x, e') ∈ md.invariants → invMOk? θ O' Rs m.vars defs e' = true := fun e' he' => by
+          rw [hinvs x e' he', ← hinvs x e hxe]; exact hm
+        claim (P := _ ∧ _)
+          ⟨fun r h hx => model_invariant_holdsM.{0} h3 hsub hw hmd hord hok hspec (r := r) h hxe hm hx,
+           fun d h => model_invariant_violatedM.{0} h3 hsub hw hmd hord hok hspec (d := d) h hinv'⟩
           s!"invariant {x} proved"
       else (uniqInvariant m cfg md hmd hxe).getD
         s!"invariant {x} not proved: {shortly (atomWhy θ defs O' Rs e)} is not of the fragment") ++
@@ -456,9 +476,25 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
               else line
             | none => line
           else out
-        | some (e, ρ) => s!"property {x} not proved: " ++
-          if valsOk? Rs ρ then s!"{shortly (atomWhy θ defs O' Rs e)} is not of the fragment"
-          else "a value it is evaluated with is not of the fragment"
+        | some (e', ρ) =>
+          -- where an instance's marked `ENABLED` is in an atom of the formula, under a connective or by the name of a definition
+          match hfaM : (md.fairness.foldl .and f).atoms.find?
+              (fun a => !(valsOk? Rs a.2 && propAtomMOk? θ O' Rs m.vars defs a.2 a.1)) with
+          | none =>
+            let hu : ∀ e', (x, e') ∈ md.properties → e' = e := fun e' he' => (hprops x e' he').trans (hprops x e hxe).symm
+            let ha := (Ltl.All_of_find hfaM).imp fun a h => by simpa using h
+            let A₀ : Formula → Prop := fun f' => (md.fairness.foldl .and f').All fun a => valsOk? Rs a.2 = true ∧
+              propAtomMOk? θ O' Rs m.vars defs a.2 a.1 = true
+            let holds := fun r h hx => pick_calm (A := A₀)
+              (model_property_holds_modelM.{0} h3 hsub hw hmd hord hok hspec (r := r) (x := x) h hx) hu hf ha
+            if hc : md.constraints.isEmpty ∧ md.actionConstraints.isEmpty then
+              claim (P := _ ∧ _) ⟨holds, fun r h hx => pick_violated (A := A₀) (model_property_violated_modelM.{0}
+                (hcon := List.isEmpty_iff.1 hc.1) (hacon := List.isEmpty_iff.1 hc.2) h3 hsub hw hmd hord hok hspec
+                (r := r) (x := x) h hx) hu hf ha⟩ s!"property {x} proved"
+            else s!"{claim holds s!"property {x} proved"} where it holds"
+          | some _ => s!"property {x} not proved: " ++
+            if valsOk? Rs ρ then s!"{shortly (atomWhy θ defs O' Rs e')} is not of the fragment"
+            else "a value it is evaluated with is not of the fragment"
       | .error (.undef why) | .error (.undefBool why) | .error (.unknown why) => s!"property {x} not proved: {why}"
       -- `F -+-> G`, as `While.solve` answers it
       match While.arrow md.c 100 [] e with

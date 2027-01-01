@@ -29,6 +29,13 @@ MUTANTS = [
       '  obtain ⟨cfs, ca⟩ := ht'],
      ['  | .record fs => fs.all (fun fe => lazyB? θ O R d fe.2) && core? θ O R a && d == 0',
       '  obtain ⟨⟨cfs, ca⟩, -⟩ := ht']),
+    ("a function literal applied, with a function kept unevaluated as its value, read only at depth 0", 'Manyanlib/Ref/Spec/LazyRep.lean',
+     ['lazyB? θ O R d b && core? θ O R a\n  | _ => false',
+      '  obtain ⟨⟨⟨⟨cs, hx⟩, hxR⟩, hb⟩, ca⟩ := ht\n'],
+     ['lazyB? θ O R d b && core? θ O R a && d == 0\n  | _ => false',
+      '  obtain ⟨⟨⟨⟨⟨cs, hx⟩, hxR⟩, hb⟩, ca⟩, -⟩ := ht\n']),
+    ("`e = e` read of a function literal only, not of a tuple or a record", 'Manyanlib/Ref/Spec/LazyRep.lean',
+     '  | .op "<<>>" _ => true\n  | .record _ => true\n  | _ => false', '  | _ => false'),
     ("each definition's LETs named from the same place, so two definitions' LETs of one name share it", 'Manyanlib/Ref/Spec/UniqModule.lean',
      'q.2.2.uniqAt m.uniqBound id q.1', 'q.2.2.uniqAt m.uniqBound id ""'),
     ("a line that says its subject is not of the fragment kept where the model answers unknown", 'Manyanlib/Ref/Spec/Report.lean',
@@ -97,6 +104,17 @@ MUTANTS = [
      '| none => pure ((← go t ρ a) ++ (← go t ρ b))', '| none => go t ρ a'),
     ("enumeration skips CASE's OTHER where no guard is decided", 'Manyanlib/Ref/Gen.lean',
      'if guards.contains (some true) then', 'if guards.any (· != some false) then'),
+    ("A \\cdot B's second action enumerated from the current state, not the one the first leaves", 'Manyanlib/Ref/Gen.lean',
+     'fun m => go (some m) t ρ b', 'fun m => go (some s) t ρ b'),
+    ("A \\cdot B's states `A` leaves open given the current state's values", 'Manyanlib/Ref/Gen.lean',
+     'fillStates g.c (some s) false (← go (some s) [] ρ a)', 'fillStates g.c (some s) true (← go (some s) [] ρ a)'),
+    ("A \\cdot B's second action checked from the current state, not the one the first leaves", 'Manyanlib/Ref/Check.lean',
+     'c.ev (.mk t (some u) false) ρ b >>= asBool else pure false', 'c.ev (.mk s (some u) false) ρ b >>= asBool else pure false'),
+    ("A \\cdot B checked as B \\cdot A", 'Manyanlib/Ref/Check.lean',
+     'def cdotBy (c : Ctx) (s u : State) (ρ : Env) (a b : Expr) : M Bool := do\n  let ts ← genStates c (some s) ρ a',
+     'def cdotBy (c : Ctx) (s u : State) (ρ : Env) (b a : Expr) : M Bool := do\n  let ts ← genStates c (some s) ρ a'),
+    ("A \\cdot B taken to hold where some state `A` allows is found, whatever `B` says", 'Manyanlib/Ref/Check.lean',
+     'c.ev (.mk t (some u) false) ρ b >>= asBool else pure false', 'pure true else pure false'),
     ("a set kept unevaluated at an unfinished state", 'Manyanlib/Ref/Sem.lean',
      'c.whole σ "a set or function kept unevaluated where the next state is not complete yet" fun σ => pure (.lazy (l σ))',
      'pure (.lazy (l σ))'),
@@ -419,6 +437,19 @@ MUTANTS = [
      '| some (s, false) => some (s, false, .bool true)', '| some (s, false) => some (s, false, .bool false)'),
     ("an unbounded quantifier over x \\in S read as one over {S}, and x = e as one over e", 'Manyanlib/Ref/Sem.lean',
      '(if el then s else .op "{}" [s]) p', '(if el then .op "{}" [s] else s) p'),
+    ("an instance's marked ENABLED of an atom of a property found never of the fragment (the proofs read it under a connective)", 'Manyanlib/Ref/Spec/Report.lean',
+     '''              (fun a => !(valsOk? Rs a.2 && propAtomMOk? θ O' Rs m.vars defs a.2 a.1)) with
+          | none =>
+            let hu''', '''              (fun a => !(valsOk? Rs a.2 && propAtomMOk? θ O' Rs m.vars defs a.2 a.1 && false)) with
+          | none =>
+            let hu'''),
+    ("an instance's marked ENABLED named by a definition read in the values the atom binds, not in none", 'Manyanlib/Ref/Spec/Verdict.lean',
+     '    | none, some (xs, t) => markedAtom M ι κ defs [] xs t\n    | _, _ => atomIn M ι κ defs ρ (.name y)\n  | .op o args =>\n    if markedBelow',
+     '    | none, some (xs, t) => markedAtom M ι κ defs ρ xs t\n    | _, _ => atomIn M ι κ defs ρ (.name y)\n  | .op o args =>\n    if markedBelow'),
+    ("a name that is an instance's marked ENABLED through another name not followed", 'Manyanlib/Ref/Spec/Verdict.lean',
+     "    | some ([], .name y') => nameMark defs k y'", "    | some ([], .name _) => none"),
+    ("a module not of the fragment whose model answer is unknown proved not", 'Manyanlib/Ref/Spec/Report.lean',
+     '| .error (.unknown why) => [s!"unknown: {why}"]\n', '| .error (.unknown _) => [s!"not proved: {fragmentWhy m cfg w (some md)} is not of the fragment"]\n'),
 ]
 
 def failing():

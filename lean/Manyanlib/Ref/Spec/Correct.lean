@@ -1006,7 +1006,8 @@ theorem eval_rep {n N : _root_.Nat}
     simp only [Ctx.eval, List.isEmpty_nil, ↓reduceIte] at ev
     rw [den]; simp only [List.isEmpty_nil, ↓reduceIte]
     exact ih σ m hs _ _ body v (.setExpr hx hxR cd hr hr) cb ev
-  | enabled hfl ce => exact hE hfl hs hr ce ev
+  | enabled hfl ce => exact hE.1 hfl hs hr ce ev
+  | cdot hfl ca cb => exact hE.2 hfl hs hr ca cb ev
   | letFcn hx hfc hxR hy hyk hyR cs cd hself cb =>
     rename_i x y s' e' body
     simp only [Ctx.eval, List.isEmpty_nil, ↓reduceIte] at ev
