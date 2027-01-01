@@ -74,7 +74,8 @@ for h in $hs; do
   grep -E '^(#guard|example)' "$c" 2>/dev/null | grep -qw "$h" || { echo "$m: no witness of $h in $c"; fail=1; }
 done
 out=$({ cat "$l"; [ -f "$c" ] && cat tests/prove/premise.lean "$c"; grep -oE '^theorem [A-Za-z0-9_]*_(spec|toLtl)' "$l" | sed "s/^theorem /#print axioms $m./"; } |
-  python3 -I tests/prove/rss.py "$tmp/$m.rss" lake env lean -M "$mem" --stdin 2>&1)
+  python3 -I tests/prove/rss.py "$tmp/$m.rss" lake env lean -M "$mem" --stdin 2>&1) ||
+  { echo "$m: lean exited $?: $out" | head -5; fail=1; }
 echo "$out" | grep -q 'error' && { echo "$m: $out" | grep -A5 error; fail=1; }
 open=$(echo "$out" | sed -n 's/^<stdin>:\([0-9]*\):.*declaration uses .sorry.*/\1/p' |
   while read -r n; do sed -n "${n}p" "$l" | awk '{print $2}'; done | tr '\n' ' ' | sed 's/ $//')
