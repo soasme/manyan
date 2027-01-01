@@ -38,6 +38,8 @@ MUTANTS = [
      '  | .op "<<>>" _ => true\n  | .record _ => true\n  | _ => false', '  | _ => false'),
     ("each definition's LETs named from the same place, so two definitions' LETs of one name share it", 'Manyanlib/Ref/Spec/UniqModule.lean',
      'q.2.2.uniqAt m.uniqBound id q.1', 'q.2.2.uniqAt m.uniqBound id ""'),
+    ("a line that says its subject is not of the fragment kept where the model answers unknown", 'Manyanlib/Ref/Spec/Report.lean',
+     '|| line.endsWith " is not of the fragment" then', 'then'),
     ("the proof route not run on the module with each LET its own name", 'Manyanlib/Ref/Spec/Report.lean',
      '(uniqInvariant m cfg md hmd hxe).getD', '(none : Option _root_.String).getD'),
     ("a recursive function over Nat applied at x - 0", 'Manyanlib/Ref/Sem.lean',
@@ -439,6 +441,8 @@ MUTANTS = [
      '    | none, some (xs, t) => markedAtom M ι κ defs ρ xs t\n    | _, _ => atomIn M ι κ defs ρ (.name y)\n  | .op o args =>\n    if markedBelow'),
     ("a name that is an instance's marked ENABLED through another name not followed", 'Manyanlib/Ref/Spec/Verdict.lean',
      "    | some ([], .name y') => nameMark defs k y'", "    | some ([], .name _) => none"),
+    ("a module not of the fragment whose model answer is unknown proved not", 'Manyanlib/Ref/Spec/Report.lean',
+     '| .error (.unknown why) => [s!"unknown: {why}"]\n', '| .error (.unknown _) => [s!"not proved: {fragmentWhy m cfg w (some md)} is not of the fragment"]\n'),
 ]
 
 def failing():
