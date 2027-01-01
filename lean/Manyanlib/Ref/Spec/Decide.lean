@@ -297,6 +297,7 @@ def core? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
         ((o == "=" || o == "#") && partL? θ O R a && partL? θ O R b) ||
         ((o == "\\in" || o == "\\notin") && partE? θ O R a && partMem? θ O R b) ||
         ((o == "=" || o == "#") && setsE? θ O R a && setsE? θ O R b) ||
+        (o == "\\cdot" && θ.flat && core? θ O R a && core? θ O R b) ||
         match a with
         | .name f => o == "app" && decide (f ∈ O) && decide (f ∈ R) && core? θ O R b
         | .except _ _ => o == "app" && fcnE? θ O R a && core? θ O R b
@@ -765,7 +766,7 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
             · exact .preSet (by rcases ho with (h | h) | h <;> simp [h]) (ihs O R a (by simp at hn; omega) ha)
           · rename_i a b
             simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq] at h
-            rcases h with (((((((⟨⟨ho, ha⟩, hb⟩ | ⟨⟨rfl, ha⟩, hb⟩) | ⟨⟨ho, ha⟩, hb⟩) | ⟨⟨ho, ha⟩, hb⟩) | ⟨⟨ho, ha⟩, hb⟩) | ⟨⟨ho, ha⟩, hb⟩) | ⟨⟨ho, ha⟩, hb⟩) | ⟨⟨ho, ha⟩, hb⟩) | h
+            rcases h with ((((((((⟨⟨ho, ha⟩, hb⟩ | ⟨⟨rfl, ha⟩, hb⟩) | ⟨⟨ho, ha⟩, hb⟩) | ⟨⟨ho, ha⟩, hb⟩) | ⟨⟨ho, ha⟩, hb⟩) | ⟨⟨ho, ha⟩, hb⟩) | ⟨⟨ho, ha⟩, hb⟩) | ⟨⟨ho, ha⟩, hb⟩) | ⟨⟨⟨ho, hfl⟩, ha⟩, hb⟩) | h
             · exact .memSet ho (ihc O R a (by simp at hn; omega) ha) (ihs O R b (by simp at hn; omega) hb)
             · exact .subSet (ihs O R a (by simp at hn; omega) ha) (ihs O R b (by simp at hn; omega) hb)
             · exact .eqSet ho (ihs O R a (by simp at hn; omega) ha) (ihs O R b (by simp at hn; omega) hb)
@@ -783,6 +784,7 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
             · exact .eqPart ho (hpl O R a (by simp at hn; omega) ha) (hpl O R b (by simp at hn; omega) hb)
             · exact .memPart ho (ihp O R a (by simp at hn; omega) ha) (hpm O R b (by simp at hn; omega) hb)
             · exact .eqSets ho (hss O R a (by simp at hn; omega) ha) (hss O R b (by simp at hn; omega) hb)
+            · subst ho; exact .cdot hfl (ihc O R a (by simp at hn; omega) ha) (ihc O R b (by simp at hn; omega) hb)
             · split at h
               · rename_i f
                 simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
@@ -1634,26 +1636,27 @@ theorem constsOf_eq (Γ : List (_root_.String × Val)) (defs : List (_root_.Stri
 
 /-- The world `mkWorld` makes has no universe of states and no `ENABLED` answer. -/
 theorem mkWorld_blind {m : Module} {cfg : Config} {w : World} (h : mkWorld m cfg = .ok w) :
-    w.states = none ∧ w.enabled = none := by
+    w.states = none ∧ (w.enabled = none ∧ w.cdot = none) := by
   unfold mkWorld at h
   obtain ⟨consts, -, h⟩ := bind_ok h
   obtain ⟨substs, -, h⟩ := bind_ok h
   cases h
-  exact ⟨rfl, rfl⟩
+  exact ⟨rfl, rfl, rfl⟩
 
 /-- `mkModel` evaluates in the world `mkWorld` makes, with what ENABLED
 enumerates added, and, of no universe, has none. -/
 theorem mkModel_ctx {m : Module} {cfg : Config} {md : Ref.Model} (h : mkModel m cfg none = .ok md) :
     ∃ w w' : World, mkWorld m cfg = .ok w ∧ md.c = tie Oracle.exec w' fuel ∧ w'.defs = w.defs ∧
       w'.vars = w.vars ∧ md.univ = none ∧ w'.states = none ∧
-      w'.enabled = some (enabledAt (tie Oracle.exec { w with states := none } fuel)) ∧ w.enabled = none := by
+      (w'.enabled = some (enabledAt (tie Oracle.exec { w with states := none } fuel)) ∧
+        w'.cdot = some (cdotBy (tie Oracle.exec { w with states := none } fuel))) ∧ (w.enabled = none ∧ w.cdot = none) := by
   unfold mkModel at h
   obtain ⟨w, hw, h⟩ := bind_ok h
   obtain ⟨states, -, h⟩ := bind_ok h
   simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at h
   split at h
-  · obtain ⟨_, -, h⟩ := bind_ok h; cases h; exact ⟨w, _, hw, rfl, rfl, rfl, rfl, rfl, rfl, (mkWorld_blind hw).2⟩
-  · cases h; exact ⟨w, _, hw, rfl, rfl, rfl, rfl, rfl, rfl, (mkWorld_blind hw).2⟩
+  · obtain ⟨_, -, h⟩ := bind_ok h; cases h; exact ⟨w, _, hw, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, (mkWorld_blind hw).2⟩
+  · cases h; exact ⟨w, _, hw, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, (mkWorld_blind hw).2⟩
   · exfalso; revert h; simp [undef, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
 
 /-- The world `mkModel` evaluates in answers `ENABLED` as every model does (`EnabledOk`). -/
@@ -1663,7 +1666,7 @@ theorem mkModel_enabledOk {m : Module} {cfg : Config} {md : Ref.Model} (hmd : mk
     (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w'.vars) : EnabledOk M ι θ w'.defs w' := by
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
-  exact enabledOk_oracle hM hι (w₀ := { w₁ with states := none }) ⟨hd''.symm, hv''.symm, rfl, hen₁⟩ hv hst hen
+  exact enabledOk_oracle hM hι (w₀ := { w₁ with states := none }) ⟨hd''.symm, hv''.symm, rfl, hen₁.1, hen₁.2⟩ hv hst hen
 
 /-- The world `mkWorld` gives, of a configuration that gives constants
 values and substitutes for constants or definitions `C <- D` only
@@ -2201,11 +2204,11 @@ def kindsOfGen (shadow : Bool) (defs : List (_root_.String × List _root_.String
       (all.any (fun q => q.1 == x && isFcn q) && all.all fun q => (q.1 != x || isFcn q) && !q.2.1.contains x &&
         defs.all fun q' => q'.1 != x) }
 
-/-- Whether the definitions a module's claims reach have an `ENABLED` and no recursive function or operator:
-`ENABLED` is then of the fragment (`Core.enabled`, `Kinds.flat`). A recursive function no claim reaches is
-kept unread (`setsOf`), as a definition outside the fragment is. -/
+/-- Whether the definitions a module's claims reach have an `ENABLED` or an `A \cdot B` and no recursive function
+or operator: they are then of the fragment (`Core.enabled`, `Core.cdot`, `Kinds.flat`). A recursive function no
+claim reaches is kept unread (`setsOf`), as a definition outside the fragment is. -/
 def flatOf (defs reached : List (_root_.String × List _root_.String × Expr)) : Bool :=
-  (reached.any fun q => (subs q.2.2).any fun | .op "ENABLED" _ => true | _ => false) &&
+  (reached.any fun q => (subs q.2.2).any fun | .op "ENABLED" _ | .op "\\cdot" _ => true | _ => false) &&
   defs.all (fun q => !recsOf defs q.1) &&
   reached.all fun q => (subs q.2.2).all fun | .bind .recfcn .. => false | _ => true
 
@@ -2396,7 +2399,7 @@ theorem model_trace_sat {m : Module} {cfg : Config} (h3 : cfg.rows = [])
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   intro V M hM ι hι
   exact trace_sat (modOk?_sound hok) hc hwd hv hst hen hd''.symm hv''.symm rfl hen₁ hM hι (enabledOk_oracle hM hι (w₀ := { w₁ with states := none })
-      ⟨hd''.symm, hv''.symm, rfl, hen₁⟩ (by rw [hv]; exact (modOk?_sound hok).hv) hst hen) ((modOk?_sound hok).wf hM hι)
+      ⟨hd''.symm, hv''.symm, rfl, hen₁.1, hen₁.2⟩ (by rw [hv]; exact (modOk?_sound hok).hv) hst hen) ((modOk?_sound hok).wf hM hι)
     htr hj (hf.imp fun _ ⟨h1, h2⟩ => ⟨valsOk?_sound h1, valsOk?_apart h1, propAtomOk?_sound h2⟩) h
 
 /-- Whether the next-state action `A` (of `[A]_v`) is of `Core`, evaluated
@@ -2618,7 +2621,7 @@ theorem model_value {θ : Kinds} {e : Expr} (hc : core? θ [] [] e = true) {v : 
     unfold St.empty StRep
     exact ⟨fun h => absurd (hm.symm.trans h) Bool.false_ne_true, fun _ _ h => (by simp at h), fun _ _ h => (by cases h)⟩
   have r : Rep M ι v (M.sem [] [] e m) := fragment_rep hM hι mo (fun _ h => by cases h) (w := {})
-    (fun _ => rfl) rfl (enabledOk_blind rfl rfl rfl) hs (core?_sound hc) ev
+    (fun _ => rfl) rfl (enabledOk_blind rfl rfl ⟨rfl, rfl⟩) hs (core?_sound hc) ev
   exact ⟨r.2.1, r.2.2⟩
 
 universe u in
@@ -2636,9 +2639,9 @@ theorem model_same {θ : Kinds} {e₁ e₂ : Expr} (hc₁ : core? θ [] [] e₁ 
     unfold St.empty StRep
     exact ⟨fun h => absurd (hm.symm.trans h) Bool.false_ne_true, fun _ _ h => (by simp at h), fun _ _ h => (by cases h)⟩
   have ra : Rep M ι a (M.sem [] [] e₁ m) := fragment_rep hM hι mo (fun _ h => by cases h) (w := {})
-    (fun _ => rfl) rfl (enabledOk_blind rfl rfl rfl) hs (core?_sound hc₁) ea
+    (fun _ => rfl) rfl (enabledOk_blind rfl rfl ⟨rfl, rfl⟩) hs (core?_sound hc₁) ea
   have rb : Rep M ι b (M.sem [] [] e₂ m) := fragment_rep hM hι mo (fun _ h => by cases h) (w := {})
-    (fun _ => rfl) rfl (enabledOk_blind rfl rfl rfl) hs (core?_sound hc₂) eb
+    (fun _ => rfl) rfl (enabledOk_blind rfl rfl ⟨rfl, rfl⟩) hs (core?_sound hc₂) eb
   rw [ra.2.2, rb.2.2]
   exact eq_sound hM hι {} _ ra.1 rb.1 ra.2.1 rb.2.1 h
 
