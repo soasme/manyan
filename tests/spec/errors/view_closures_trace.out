@@ -1,0 +1,23 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Invariant Cheap is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ price = [n \in Nat |-> <expression line 8, col 33 to line 8, col 37 of module view_closures_trace>]
+/\ day = 1
+/\ big = {n \in Nat : <expression line 8, col 62 to line 8, col 66 of module view_closures_trace> }
+
+State 2: <Step line 9, col 9 to line 9, col 61 of module view_closures_trace>
+/\ price = [n \in Nat |-> <expression line 8, col 33 to line 8, col 37 of module view_closures_trace>]
+/\ day = 2
+/\ big = {n \in Nat : <expression line 8, col 62 to line 8, col 66 of module view_closures_trace> }
+
+State 3: <Step line 9, col 9 to line 9, col 61 of module view_closures_trace>
+/\ price = [n \in Nat |-> <expression line 8, col 33 to line 8, col 37 of module view_closures_trace>]
+/\ day = 3
+/\ big = {n \in Nat : <expression line 8, col 62 to line 8, col 66 of module view_closures_trace> }
+
+Error: Evaluating postcondition _TLCTraceSilent at line 28, col 5 to line 28, col 21 of module _TLCTrace failed.
+Attempted to compute the number of elements in the overridden value Nat.
+3 states generated, 3 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 3.
+exit 12
