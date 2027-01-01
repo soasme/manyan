@@ -229,7 +229,7 @@ definitions bound as operator constants (`opSubsts?`): where `writtenOk?`
 holds of `e` and of each of their definitions, `e` means in `m` as
 written with `writtenScope`, and bindings `P` above, what it means in `D`
 with `Γ`. -/
-theorem written_ops_in {ι : _root_.String → U} {val : Expr → Option Val}
+theorem written_ops_in (hM : M.Axioms) {ι : _root_.String → U} {val : Expr → Option Val}
     {mods : List Module} {m fm : Module} {D D' D'' ops : List (_root_.String × List _root_.String × Expr)}
     {Γ vs : List (_root_.String × Val)} {Ns : List _root_.String} {O S : List (_root_.String × _root_.String)}
     (hval : ∀ d v, val d = some v → ∀ m, M.den (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) D) d m = M.ofVal ι v)
@@ -276,14 +276,13 @@ theorem written_ops_in {ι : _root_.String → U} {val : Expr → Option Val}
       List.Nodup.sublist (List.filter_sublist.map _) hnd
     have hw := h
     simp only [writtenOk?, Bool.and_eq_true] at hw
-    obtain ⟨⟨hap, hfo⟩, hav⟩ := hw
-    have hκ : ValScope (M.writtenScope ι (Γ ++ vs) mods m (D'.filter fun q => (substNamesOf S D').contains q.1))
-        ((Γ ++ vs).map (·.1)) ((D'.filter fun q => (substNamesOf S D').contains q.1).map (·.1)) ∨
-        (m.instances = [] ∧ splicesWritten? mods m = false) :=
-      .inl <| valScope_writtenScope fun q hq h' => by
+    obtain ⟨⟨⟨hap, hfm⟩, hfo⟩, hav⟩ := hw
+    have hκ' : ValScope (M.writtenScope ι (Γ ++ vs) mods m (D'.filter fun q => (substNamesOf S D').contains q.1))
+        ((Γ ++ vs).map (·.1)) ((D'.filter fun q => (substNamesOf S D').contains q.1).map (·.1)) :=
+      valScope_writtenScope fun q hq h' => by
         have := List.all_eq_true.1 hΓ q.1 ((hops' q).1 hq).2
         rw [List.contains_iff_mem.2 h'] at this; cases this
-    rw [writtenFlat?_at hκ hfl hfo P]
+    rw [writtenFlat?_at (.inl hκ') hfl hfo P]
     -- the `LET`s of the instances' substitutions mean nothing new in ref's definitions
     obtain ⟨hndu, hfmD, hlu⟩ := writtenFlat?_defs hfo
     simp only [List.all_eq_true] at hfmD
@@ -312,7 +311,8 @@ theorem written_ops_in {ι : _root_.String → U} {val : Expr → Option Val}
       (fun p hp q hq hm => by
         have := hlb2 p (List.mem_filter.1 hp).1 q (List.mem_filter.1 hq).1
         rw [mentions?_complete hm] at this; cases this)
-      (fun p hp => hP p (List.mem_filter.1 hp).1), ← scopeOf_unapart hap]
+      (fun p hp => hP p (List.mem_filter.1 hp).1),
+      ← scopeOf_forms hM (onePointFree_val hκ' (Bool.and_eq_true _ _ ▸ hfm).1) hap (Bool.and_eq_true _ _ ▸ hfm).2]
     refine den_agree e (Agree.append (fun z hz => ?_) P)
     rw [hs z (hav z hz)]
     refine (scopeOf_ops (substNamesOf S D') (M.scopeOf (M.constScope ι (Γ ++ vs) ++ M.preludeScope)
@@ -331,7 +331,9 @@ theorem written_ops_in {ι : _root_.String → U} {val : Expr → Option Val}
           (D'.filter fun q => !(substNamesOf S D').contains q.1)) q.2.2 := fun P => by
       have hw' := List.all_eq_true.1 hob q hqo
       simp only [writtenOk?, Bool.and_eq_true] at hw'
-      rw [writtenFlat?_at (.inl constScope_val) hfl hw'.1.2 P, ← scopeOf_unapart hap]
+      have hfm' := Bool.and_eq_true _ _ ▸ hw'.1.1.2
+      rw [writtenFlat?_at (.inl constScope_val) hfl hw'.1.2 P,
+        ← scopeOf_forms hM (onePointFree_val constScope_val hfm'.1) hap hfm'.2]
     refine ⟨hnm q.1 hqN, ?_, fun w hw => ?_⟩
     · have hqΓ : q.1 ∉ (M.constScope ι (Γ ++ vs)).map (·.1) := by
         rw [hκ0]; intro hm

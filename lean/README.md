@@ -161,10 +161,16 @@ is (`\E x \in {e} : P`, `TRUE`, `e`, `\E x \in S : P`; `Expr.onePoint`, with `e`
 `x`, `P` reading `x` as a constant: `x'` is `x`), so the proofs of the bounded forms apply;
 `den_onePoint` says it means the same in every model (Specifying Systems §16.1).
 `CHOOSE x : x \in S /\ P`, which has several values, and any other quantifier over all
-values stay `unknown`. A module's definitions and assumptions are read so (`Module.rewriteForms`,
-in `checked`), and its lines are `proved`, not `proved as written`: nothing yet says the module
-read so means what the module as written does, so they are of the module with the forms
-written as their bounded forms, as `Module.uniq`'s are (`tests/ref/OnePointForms`). An
+values stay `unknown`, but a `\E` or `\A` over all values of another form is a Boolean whatever
+it is, so a `\/` or `/\` that another side decides is proved (`Core.unread`: `\E y : y = y + 1 /\ P`
+never has a value). A `LET F(p, ...) == b IN e` whose every application of `F` in `e`, reached through the arguments of
+operators, has an argument that is a function over all of `Nat`, `Int` or `STRING` is read as `e` with each
+application `F(a, ...)` written as `LET p == a IN ... b` (`Expr.pushCall`), which the walk of functions kept
+unevaluated reads. A module's definitions and assumptions are read so (`Module.rewriteForms`,
+in `checked`), and a line of such a module is `proved as written`: the
+definitions as written mean what they do read so (`scopeOf_forms`), where no definition or
+parameter is named as an operator the forms are read by. An assumption written so is `proved`,
+not `as written`, as `Module.uniq`'s are (`tests/ref/OnePointForms`). An
 expression on standard input is `proved` of the expression as written
 (`model_value_forms`, `model_same_forms`). It has no `-timeout` or `-memory`, as
 Manyan has: a run is bounded from outside. With `TRACE`, a

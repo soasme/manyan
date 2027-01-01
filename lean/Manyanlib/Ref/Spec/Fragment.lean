@@ -460,7 +460,8 @@ operators), the operators `coreOps`, operators defined by `LET` applied
 to expressions, and the binders over a set but recursive functions and
 `SelectSeq`; `\A`, `\E`, `CHOOSE` and `{e : x \in S}` over set
 expressions too; recursive functions `f[x \in S] == e`, `f` applied in
-`e`; `\A`, `\E` and `CHOOSE` over all values, whose body opens with `x \in S` or `x = e` (`unbound`, as
+`e`; `\A` and `\E` over all values of any other body of the fragment (`unread`: `ref` reads no
+value of them, so what it finds of a connective of them, another side decides); `\A`, `\E` and `CHOOSE` over all values, whose body opens with `x \in S` or `x = e` (`unbound`, as
 `unbindParts?` reads it: the quantifier over `S`, or `{e}`); `=` and `#` of tuples, records and functions of set expressions (`PartL`), and `\in`, `\notin` of one in
 `{p1, ..., pn}` of them, a `\cup`, `\cap` or `\` of such sets (`PartSetE`), or `[A -> B]` of a set `B` of sets (`PartMemE`). A name bound is no recursive function's, as TLA⁺ has no
 name bound twice. -/
@@ -489,6 +490,8 @@ inductive Core (θ : Kinds) : List _root_.String → List _root_.String → Expr
       (b = .all ∨ b = .ex ∨ b = .choose) → x ∉ reserved → x ∉ R → unbindParts? b x body = some (S, el, P) →
       (el = true → SetE θ O R S) → (el = false → Core θ O R S) → Core θ O R P → Core θ O R body →
       Core θ O R (.bind b x (.name "$any") body)
+  | unread {O R} {b : Binder} {x : _root_.String} {body : Expr} : (b = .all ∨ b = .ex) → x ∉ reserved → x ∉ R →
+      unbindParts? b x body = none → Core θ O R body → Core θ O R (.bind b x (.name "$any") body)
   | fcnX {O R} {x : _root_.String} {Ss : List Expr} {body : Expr} : x ∉ reserved → x ∉ R →
       (∀ s ∈ Ss, Core θ O R s) → Core θ O R body → Core θ O R (.bind .fcn x (.op "\\X" Ss) body)
   | letIn {O R} {x : _root_.String} {d body : Expr} : x ∉ reserved → x ∉ R → Core θ O R d → Core θ O R body →
@@ -1840,6 +1843,13 @@ theorem den_pred {O R : List _root_.String} {e : Expr} (ce : Core θ O R e) {k f
       have hB : ∀ u : U, M.den ((y, .exp fun _ => u) :: ρ) body = M.den ((y, .exp fun _ => u) :: ρ') body :=
         fun u => den_pred cb hb (a.cons _ h1 h2 (nr hy).1 (nr hy).2)
       rcases hb' with rfl | rfl | rfl <;> (simp only [den, ↓reduceIte]; simp only [hB])
+  | @Core.unread _ _ _ b y body hb' hy _ _ cb =>
+    cases hp with
+    | recfcn => rcases hb' with h | h <;> cases h
+    | bind h1 h2 hs hb =>
+      have hB : ∀ u : U, M.den ((y, .exp fun _ => u) :: ρ) body = M.den ((y, .exp fun _ => u) :: ρ') body :=
+        fun u => den_pred cb hb (a.cons _ h1 h2 (nr hy).1 (nr hy).2)
+      rcases hb' with rfl | rfl <;> (simp only [den, ↓reduceIte]; simp only [hB])
   | @Core.fcnX _ _ _ y Ss body hy _ cs cb =>
     cases hp with
     | bind h1 h2 hs hb =>

@@ -1,6 +1,7 @@
 ---- MODULE QuantNear ----
 \* Unbounded quantifiers read as bounded ones only where the body opens with
-\* `x \in S` or `x = e`, `x` not in `e`: the rest stay unknown.
+\* `x \in S` or `x = e`, `x` not in `e`: the rest stay unknown, and do not
+\* decide a disjunction that another disjunct decides.
 EXTENDS Naturals
 VARIABLE x
 Init == x = 0

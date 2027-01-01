@@ -14,12 +14,6 @@ namespace Manyanlib.Ref.Spec.Model
 open Manyanlib.Ref
 variable {U : Type _} {M : Model U}
 
-/-- The prelude binds none of the operators the forms are read by. -/
-theorem onePointFree_prelude : OnePointFree (M.preludeScope : Scope U) := fun o ho => by
-  apply preludeScope_none
-  simp [onePointOps, prelude] at ho ⊢
-  rcases ho with rfl | rfl | rfl | rfl | rfl <;> decide
-
 universe u in
 /-- `model_value` of an expression with the forms written as their bounded form or value. -/
 theorem model_value_forms {θ : Kinds} (hk : fuel + 1000 ≤ θ.depth) {e : Expr} (hc : core? θ [] [] e.rewriteForms = true) {v : Val}
