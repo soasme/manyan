@@ -45,8 +45,8 @@ directory and to the npm package
 
 **0.40.0** ([milestone](https://github.com/soasme/manyan/milestone/40)) is
 `-jit`, still opt-in: actions, invariants and `Init` lowered to packed states
-and C code. It is faster than the default engine but not yet first on the
-[arena](https://tlaplus-arena.julin.ai/report/); that stays the goal
+and C code. On the [arena](https://tlaplus-arena.julin.ai/report/) it is
+still slower than tiger-tla; first place stays the goal
 ([#1645](https://github.com/soasme/manyan/issues/1645)).
 
 **0.40.1** ([milestone](https://github.com/soasme/manyan/milestone/45)) is

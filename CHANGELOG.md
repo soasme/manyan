@@ -6,7 +6,7 @@ Manyan 0.40.0 brings -jit, still opt-in: actions, invariants and Init lowered to
 
 Added:
 
-- `-jit` (`-comp` is its alias) lowers actions, invariants and `Init` to packed states and C code: a variable's layout is inferred from the states found, constants are folded, shared functions are compiled once, and `Init`'s states are counted and checked as packed words. What it cannot lower is evaluated as before. It is opt-in, and a check without it runs as in 0.39.3. It is faster than the default engine but not yet first on the arena (#2090, #1645).
+- `-jit` (`-comp` is its alias) lowers actions, invariants and `Init` to packed states and C code: a variable's layout is inferred from the states found, constants are folded, shared functions are compiled once, and `Init`'s states are counted and checked as packed words. What it cannot lower is evaluated as before. It is opt-in, and a check without it runs as in 0.39.3. On the arena it is still slower than tiger-tla; that gap is tracked in #1645 (#2090).
 
 Changed:
 
