@@ -21883,7 +21883,7 @@ static Value *permute(Value *v, Value *perm) {
     return v;
 }
 
-/* v with each model value mapped by perm. */
+/* v with each model value mapped by perm; v itself where none moves. */
 static Value *permute_value(Value *v, Value *perm) {
     switch (v->kind) {
     case V_MODEL: return permute(v, perm);
@@ -21891,13 +21891,24 @@ static Value *permute_value(Value *v, Value *perm) {
         if (v->kind == V_LAZY && set_is_infinite(v)) return v;
         Value *s = enumerate(v);
         List l = {0};
-        for (int i = 0; i < s->n; i++) list_add(&l, permute_value(s->u.set.elems[i], perm));
-        return list_set(&l);
+        for (int i = 0; i < s->n; i++) {
+            Value *e = s->u.set.elems[i], *w = permute_value(e, perm);
+            if (w != e && !l.n) for (int j = 0; j < i; j++) list_add(&l, s->u.set.elems[j]);
+            if (l.n || w != e) list_add(&l, w);
+        }
+        return l.n ? list_set(&l) : s;
     }
     case V_TUPLE: {
-        Value *t = mk_tuple(v->n);
-        for (int i = 0; i < v->n; i++) t->u.fcn.vals[i] = permute_value(v->u.fcn.vals[i], perm);
-        return t;
+        Value *t = NULL;
+        for (int i = 0; i < v->n; i++) {
+            Value *e = v->u.fcn.vals[i], *w = permute_value(e, perm);
+            if (w != e && !t) {
+                t = mk_tuple(v->n);
+                for (int j = 0; j < i; j++) t->u.fcn.vals[j] = v->u.fcn.vals[j];
+            }
+            if (t) t->u.fcn.vals[i] = w;
+        }
+        return t ? t : v;
     }
     case V_LAMBDA:
         if (set_is_infinite(v->u.l.a)) return v;
@@ -21905,9 +21916,13 @@ static Value *permute_value(Value *v, Value *perm) {
     case V_FCN: {
         List keys = {0}, vals = {0};
         for (int i = 0; i < v->n; i++) {
-            list_add(&keys, permute_value(v->u.fcn.keys[i], perm));
-            list_add(&vals, permute_value(v->u.fcn.vals[i], perm));
+            Value *k = v->u.fcn.keys[i], *x = v->u.fcn.vals[i];
+            Value *pk = permute_value(k, perm), *px = permute_value(x, perm);
+            if ((pk != k || px != x) && !keys.n)
+                for (int j = 0; j < i; j++) { list_add(&keys, v->u.fcn.keys[j]); list_add(&vals, v->u.fcn.vals[j]); }
+            if (keys.n || pk != k || px != x) { list_add(&keys, pk); list_add(&vals, px); }
         }
+        if (!keys.n) return v;
         Value *f = mk_fcn_from(&keys, &vals);
         f->made = v->made;
         f->range = v->range;
@@ -22071,7 +22086,7 @@ static Value **least_permutation(Value **st) {
     for (int p = 0; p < nsymmetry; p++) {
         Value **t = NEWN(Value *, nvars);
         int c = 0;
-        for (int i = 0; i < nvars; i++) {
+        for (int i = 0; i < nvars && c <= 0; i++) {
             t[i] = permute_value(st[i], symmetry[p]);
             if (!c) c = vcmp(t[i], best[i]);
         }
