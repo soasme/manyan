@@ -429,6 +429,8 @@ MUTANTS = [
      'assumes := m.assumes.map Expr.rewriteForms', 'assumes := m.assumes'),
     ("an assumption written another way proved as written", 'Manyanlib/Ref/Spec/Report.lean',
      'if (m₀.assumes ++ mods₀.flatMap (·.assumes)).any (·.same a) then', 'if true then'),
+    ("an invariant outside the fragment, which ref model answers nothing of, not said unknown", 'Manyanlib/Ref/Spec/Report.lean',
+     '{(noInvariant x).getD s!"{shortly (atomWhy θ defs O\' Rs e)} is not of the fragment"}', '{shortly (atomWhy θ defs O\' Rs e)} is not of the fragment'),
 ]
 
 def failing():

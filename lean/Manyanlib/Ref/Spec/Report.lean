@@ -363,7 +363,7 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
            fun d h => model_invariant_violatedM.{0} h3 hsub hw hmd hord hok hspec (d := d) h hinv'⟩
           s!"invariant {x} proved"
       else (uniqInvariant m cfg md hmd hxe).getD
-        s!"invariant {x} not proved: {shortly (atomWhy θ defs O' Rs e)} is not of the fragment") ++
+        s!"invariant {x} not proved: {(noInvariant x).getD s!"{shortly (atomWhy θ defs O' Rs e)} is not of the fragment"}") ++
     (if hdl : md.deadlock then
       [answeredOnly noDeadlock "deadlock" <| match hna : md.next with
       | none => "deadlock not proved: there is no next-state action"

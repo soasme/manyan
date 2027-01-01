@@ -83,7 +83,7 @@ scope/Deep
 invariant Three proved as written
 deadlock proved as written
 localstd/LocalStd
-invariant Inv not proved: CS is not of the fragment
+invariant Inv not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
 deadlock not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
 recprimed/RecFrame
 undefined: argument 1 of the recursive operator Frame is primed, which SANY rejects
@@ -1233,7 +1233,7 @@ OnePointFormsBad
 invariant Inv proved
 deadlock proved
 OnePointNear
-invariant Inv not proved: CHOOSE v : v \in 0 .. 2 /\ v >= x is not of the fragment
+invariant Inv not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
 deadlock not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
 OnePointAssume
 assumption 1 proved
