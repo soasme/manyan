@@ -21914,11 +21914,11 @@ static inline Value *permute_value(Value *v, Value *perm) {
    permutation maps the domain to itself (as Server), the keys stay sorted:
    nothing to sort. */
 static Value **permute_atoms(Value *f, Value *perm) {
-    if (typed_models) return NULL;
-    for (int i = 0; i < f->n; i++) if (f->u.fcn.keys[i]->kind > V_MODEL) return NULL;
-    Value **vals = NEWN(Value *, f->n);
+    if (typed_models || (f->n && f->u.fcn.keys[0]->kind > V_MODEL)) return NULL;
+    Value **vals = alloc_raw(sizeof(Value *) * (size_t)f->n);
     for (int i = 0; i < f->n; i++) {
         Value *k = f->u.fcn.keys[i], *pk = permute(k, perm);
+        if (k->kind > V_MODEL) return NULL;
         int j = i;
         if (pk != k) for (j = 0; j < f->n && !(f->u.fcn.keys[j]->kind == V_MODEL && f->u.fcn.keys[j]->u.i == pk->u.i); j++) {}
         if (j == f->n) return NULL;
@@ -21936,14 +21936,14 @@ static Value **permute_atoms(Value *f, Value *perm) {
    are not atoms, of which permute_atoms takes care. */
 typedef struct { Value **keys, *perm, **image; int n, *pos, *from; unsigned frees, closes; int depth; } KeysMemo;
 #define KEYS_MEMO (1 << 12)
-static KeysMemo keys_memo[KEYS_MEMO], keys_base[64];
+static KeysMemo keys_memo[KEYS_MEMO], keys_base[1024];
 
 static int keys_kept(KeysMemo *m) { return m->frees == value_frees && m->depth <= nregions && m->closes == closes_below(m->depth); }
 
 /* Into image and from, those of keys made of base's, which has all but a few
    of the keys; 0 if it has not. */
 static int keys_patched(KeysMemo *base, Value **keys, int n, Value *perm, Value **image, int *from) {
-    int n0 = base->n, *to = NEWN(int, n0), add[8], nadd = 0, m = 0;
+    int n0 = base->n, *to = alloc_raw(sizeof(int) * (size_t)n0), add[8], nadd = 0, m = 0;
     /* The keys in both are in the same order, so each is found within a few places. */
     for (int i = 0, j = 0, cut = 0; i < n || j < n0;) {
         if (i < n && j < n0 && keys[i] == base->keys[j]) { to[j++] = i++; continue; }
@@ -21974,9 +21974,9 @@ static KeysMemo *keys_permuted(Value *f, Value *perm) {
     int n = f->n;
     KeysMemo *m = &keys_memo[(((uintptr_t)keys >> 4) * 31 + ((uintptr_t)perm >> 4)) & (KEYS_MEMO - 1)];
     if (m->keys == keys && m->perm == perm && m->n == n && keys_kept(m)) return m;
-    KeysMemo *base = &keys_base[((uintptr_t)perm >> 4) & 63];
-    Value **image = NEWN(Value *, n);
-    int *pos = NEWN(int, n), *from = NEWN(int, n), same = 1;
+    KeysMemo *base = &keys_base[((uintptr_t)perm >> 4) & 1023];
+    Value **image = alloc_raw(sizeof(Value *) * (size_t)n);
+    int *pos = alloc_raw(sizeof(int) * (size_t)n), *from = alloc_raw(sizeof(int) * (size_t)n), same = 1;
     if (!(base->perm == perm && keys_kept(base) && keys_patched(base, keys, n, perm, image, from))) {
         for (int i = 0; i < n; i++) {   /* by insertion: the images are often nearly in order */
             Value *pk = permute_value(keys[i], perm);
@@ -22033,7 +22033,7 @@ static Value *permute_build(Value *v, Value *perm) {
             return f;
         }
         KeysMemo m = *keys_permuted(v, perm);   /* the values' own may take its place */
-        Value **vals = NEWN(Value *, v->n);
+        Value **vals = alloc_raw(sizeof(Value *) * (size_t)v->n);
         int changed = m.image != v->u.fcn.keys;
         for (int i = 0; i < v->n; i++) vals[m.pos[i]] = permute_value(v->u.fcn.vals[i], perm);
         for (int i = 0; i < v->n; i++) changed |= vals[i] != v->u.fcn.vals[i];
