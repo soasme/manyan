@@ -489,6 +489,9 @@ namespace Manyanlib.Ref
 -- as `t \notin R(a)` holds in every model where `ref` finds its expansion TRUE (`Neg.fold`, `mono_assume_neg`,
 -- `model_assume_holds_unfoldN`; `Manyanlib/Ref/Spec/MonoNeg.lean`).
 #assert_axioms Spec.Model.Pos.fold Spec.Model.Neg.fold Spec.Model.mono_assume_neg Spec.Model.model_assume_holds_unfoldN
+-- An assumption that denies a claim of a recursive set that only grows is FALSE where the claim's expansion is TRUE
+-- (`model_assume_fails_unfold`; `Manyanlib/Ref/Spec/MonoAssume.lean`).
+#assert_axioms Spec.Model.mono_assume_fails Spec.Model.model_assume_fails_unfold
 
 
 -- A module that extends one with an instance of a module of its own, as written: read with that module in its place.
@@ -548,6 +551,10 @@ namespace Manyanlib.Ref
 -- unevaluated where its set is, `PartRep` (`Manyanlib/Ref/Spec/PartRep.lean`); where nothing is, it is `Rep`.
 #assert_axioms Spec.Model.PartRep.eq Spec.Model.PartRep.canon Spec.Model.PartRep.tuple Spec.Model.partRep_iff_rep
 #assert_axioms Spec.Model.partE_rep Spec.Model.ev_part_sound
+-- `[f EXCEPT ![k] = e]` of one of them (`PartE.except`), `e` a set expression that does not name `@` (`plain`), and its
+-- value at a key (`SetE.exceptApp`): ref writes the function out, its value at `k` replaced by a set (`update_partRep`),
+-- and no `@` is bound, as `den_plain` says the meaning of `e` does not read it (`Manyanlib/Ref/Spec/PartUpdate.lean`).
+#assert_axioms Spec.Model.update_partRep Spec.Model.plain_ev Spec.Model.den_plain
 
 -- A whole function `[x \in S |-> e]` with `e` a set expression, `S` of `Core` (`PartE.fcn`): `mkFcn_part`, in `partE_rep`.
 -- `\in` of a tuple, record or function of set expressions in `{p1, ..., pn}` of them (`Core.memPart`): the set's members

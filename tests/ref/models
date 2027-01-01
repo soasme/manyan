@@ -269,6 +269,7 @@ LetLive
 OpGuard
 OpGuard2
 FragFcnLazy
+ExceptSet
 FragLetFcn
 FragPart
 FragPartFcn
@@ -324,10 +325,12 @@ RecursiveUnfixedNotVia
 RecursiveUnfixedGuarded
 RecursiveUnfixedKept
 RecursiveUnfixedKeptBad
+RecursiveUnfixedKeptNeg
 RecursiveUnfixedMutual
 RecursiveUnfixedFcn
 RecursiveFiniteDomain
 RecursiveUnfixedDomain
 CfgRowsSubst
+ExceptPart
 FragSetCase
 FragSetOpArg
