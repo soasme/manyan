@@ -1454,40 +1454,6 @@ theorem lookup_none_of' {α : Type _} {l : List (_root_.String × α)} {y : _roo
     simp only [List.lookup, beq_false_of_ne hne]
     exact ih fun hm => h (List.mem_cons_of_mem _ hm)
 
-/-- Every name `e` mentions is one it names (`namesIn`). -/
-theorem mentions_namesIn {z : _root_.String} {e : Expr} (h : Mentions z e) : z ∈ namesIn e := by
-  induction h with
-  | name => rw [namesIn]; simp
-  | op => rw [namesIn]; simp
-  | arg ha _ ih => rw [namesIn]; exact List.mem_cons_of_mem _ (List.mem_flatMap.2 ⟨⟨_, ha⟩, List.mem_attach _ _, ih⟩)
-  | bindSet _ ih => rw [namesIn]; simp [ih]
-  | bindBody _ _ ih => rw [namesIn]; simp [ih]
-  | select e => rw [namesIn]; simp [e]
-  | param hp => rw [namesIn]; simp [hp]
-  | letDef _ ih => rw [namesIn]; simp [ih]
-  | letBody _ _ ih => rw [namesIn]; simp [ih]
-  | field hf _ ih =>
-    rw [namesIn]; exact List.mem_flatMap.2 ⟨⟨_, hf⟩, List.mem_attach _ _, ih⟩
-  | fieldSet hf _ ih =>
-    rw [namesIn]; exact List.mem_flatMap.2 ⟨⟨_, hf⟩, List.mem_attach _ _, ih⟩
-  | exceptFcn _ ih => rw [namesIn]; simp [ih]
-  | exceptKey hq hk _ ih =>
-    rw [namesIn]; refine List.mem_append_right _ (List.mem_flatMap.2 ⟨⟨_, hq⟩, List.mem_attach _ _, ?_⟩)
-    exact List.mem_append_left _ (List.mem_flatMap.2 ⟨⟨_, hk⟩, List.mem_attach _ _, ih⟩)
-  | exceptVal hq _ ih =>
-    rw [namesIn]; refine List.mem_append_right _ (List.mem_flatMap.2 ⟨⟨_, hq⟩, List.mem_attach _ _, ?_⟩)
-    exact List.mem_append_right _ ih
-  | guard ha _ ih =>
-    unfold namesIn; refine List.mem_append_left _ (List.mem_flatMap.2 ⟨⟨_, ha⟩, List.mem_attach _ _, ?_⟩)
-    exact List.mem_append_left _ ih
-  | arm ha _ ih =>
-    unfold namesIn; refine List.mem_append_left _ (List.mem_flatMap.2 ⟨⟨_, ha⟩, List.mem_attach _ _, ?_⟩)
-    exact List.mem_append_right _ ih
-  | other _ ih => rw [namesIn]; simp [ih]
-  | lamParam hp => rw [namesIn]; simp [hp]
-  | lamBody _ ih => rw [namesIn]; simp [ih]
-
-
 /-- `y` names, in `ρ`, a closure whose expression is temporal wherever it is read. -/
 def visTemE (ρ : Env) (y : _root_.String) : Bool :=
   match ρ.lookup y with

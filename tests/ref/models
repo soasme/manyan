@@ -241,6 +241,9 @@ OpArgRecursive
 ActCdot
 ActCdotOrder
 ActCdotBad
+ActCdotBadInline
+ActCdotBadFact
+ActCdotBadLet
 ActCdotRec
 ActCdotRecIn
 ActCdotOpen
