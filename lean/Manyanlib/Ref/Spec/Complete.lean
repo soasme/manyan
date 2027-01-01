@@ -2167,7 +2167,13 @@ theorem enabledOk_oracle (hM : M.Axioms) {ι : _root_.String → U} (hι : M.Fre
   refine ⟨fun hfl n N O R σ m hs ρ ρ' A v hr ce ev => ?_, cdotOk_oracle hM hι hb hv hcd⟩
   have hl := hr.lookup_op (show "ENABLED" ∈ reserved by simp [reserved]) (by decide) (by decide)
   have hl' : (tie Oracle.exec w n).lookup ρ "ENABLED" = none := by rw [lookup_eq]; exact hl.1
-  have hrk : EnvRep M ι θ w.defs w₀ (k + 1000) O R ρ ρ' := (hr.raise hfl (k + 1000)).blind hb
+  -- the search runs in `w₀`, which has no oracle (`EnabledOk` of it is `enabledOk_blind`), so `ev_sound` there is the
+  -- soundness `EnvRep.raiseFcn` reads: the environment, recursive functions in it too, is raised to the search's depth
+  have hrk : EnvRep M ι θ w.defs w₀ (k + 1000) O R ρ ρ' :=
+    EnvRep.raiseFcn hM (θ.recs_enab hfl)
+      (fun j N' hj' {_ _} σ m hs ρ ρ' e v hr ce ev => ev_sound hM hι (w := w₀) hb.defs
+        (fun x hx => by rw [hb.vars]; exact hv x hx) (enabledOk_blind hb.defs hb.states ⟨hb.enabled, hb.cdot⟩) hs hr hj' ce ev)
+      (hr.blind hb) (k + 1000)
   have hden : M.den ρ' (.op "ENABLED" [A]) m = M.ofProp (∃ t, M.holds (M.den ρ' A { cur := m.cur, nxt := t })) := by
     rw [den, hl.2]; rfl
   -- the answer of the search from the state `s`, which `m.cur` stands for

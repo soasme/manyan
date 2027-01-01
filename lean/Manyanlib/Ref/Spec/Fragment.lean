@@ -29,6 +29,9 @@ structure Kinds where
   `ENABLED` and `A \cdot B` are of the fragment (`Core.enabled`, `Core.cdot`), as ref answers them from a search at a
   depth of its own. -/
   flat : Bool := false
+  /-- The module has no recursive operator, and an `ENABLED` (or `\cdot`) is read: `ENABLED` is then of the fragment
+  (`Core.enabled`) beside recursive functions too, which `EnvRep.raiseFcn` carries to the search's depth. -/
+  enab : Bool := false
   /-- The operator parameters (`kindAt`) a set-valued operator may be passed for (`LAMBDA a : SUBSET a`, `F(SUBSET)`):
   the parameter's own name is then a set (`sets`), and its calls are set expressions. -/
   setPar : _root_.String → List Bool := fun _ => []
@@ -36,7 +39,10 @@ structure Kinds where
 instance : CoeFun Kinds (fun _ => _root_.String → List Bool) := ⟨Kinds.params⟩
 
 /-- The recursive operators: none where the module has none (`flat`). -/
-def Kinds.recs (θ : Kinds) (x : _root_.String) : Bool := !θ.flat && θ.recursive x
+def Kinds.recs (θ : Kinds) (x : _root_.String) : Bool := !θ.flat && !θ.enab && θ.recursive x
+
+theorem Kinds.recs_enab {θ : Kinds} (h : θ.enab = true) (x : _root_.String) : θ.recs x = false := by
+  simp [Kinds.recs, h]
 
 theorem Kinds.recs_flat {θ : Kinds} (h : θ.flat = true) (x : _root_.String) : θ.recs x = false := by
   simp [Kinds.recs, h]
@@ -447,7 +453,7 @@ inductive Core (θ : Kinds) : List _root_.String → List _root_.String → Expr
       y ∉ exceptNames → y ∉ R → SetE θ O R s → Core θ O R e → ¬ Mentions "$self" e → Core θ (x :: O) (x :: R) body →
       Core θ O R (.letIn x [] (.bind .fcn y s e) body)
   | prime {O R e} : Core θ O R e → Core θ O R (.op "'" [e])
-  | enabled {O R y} : θ.flat = true → Core θ O R y → Core θ O R (.op "ENABLED" [y])
+  | enabled {O R y} : θ.enab = true → Core θ O R y → Core θ O R (.op "ENABLED" [y])
   | unchanged {O R e} : Core θ O R e → Core θ O R (.op "UNCHANGED" [e])
   | cdot {O R a b} : θ.flat = true → Core θ O R a → Core θ O R b → Core θ O R (.op "\\cdot" [a, b])
   | boxAct {O R a v} : Core θ O R a → Core θ O R v → Core θ O R (.op "[A]_" [a, v])
@@ -974,7 +980,7 @@ omit h in
 answer is the search of a world with no answer of its own, at a depth of its own (`enabledAt`, `cdotBy`): not one
 `eval_rep`'s induction on depth reaches, so `eval_rep` asks it of the world (`enabledOk_oracle`). -/
 def EnabledOk (M : Model U) (ι : _root_.String → U) (θ : Kinds) (Δ : Env) (w : World) : Prop :=
-  (θ.flat = true → ∀ {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U},
+  (θ.enab = true → ∀ {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U},
     StRep M ι σ m → ∀ {ρ : Env} {ρ' : Scope U} {A : Expr} {v : Val}, EnvRep M ι θ Δ w N O R ρ ρ' → Core θ O R A →
     (tie Oracle.exec w n).eval σ ρ (.op "ENABLED" [A]) = .ok v → Rep M ι v (M.den ρ' (.op "ENABLED" [A]) m)) ∧
   (θ.flat = true → ∀ {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U},
