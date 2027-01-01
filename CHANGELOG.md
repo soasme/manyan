@@ -1,8 +1,25 @@
 Unreleased:
 
+2027-01-02 0.40.2:
+
+Manyan 0.40.2 checks Raft models with a VIEW and a SYMMETRY in a sixth of the instructions, with the same states, and -jit no longer repacks a state per action. It fixes ENABLED through INSTANCE, -nowarning and -coordinator's memory. Install: https://manyan.julin.ai/install.sh
+
+Added:
+
+- `-jit-check` runs `-jit`'s generated code and the engine's own evaluation on every state and stops at the first difference, naming the action, the state and both results (exit 255). A test tool, 1.4 to 3.6 times `-jit`'s instructions (#2120).
+
 Changed:
 
-- `-jit` decodes a state that its layouts cannot pack once, not once for each action, and stops lowering when they fit almost no state: 3.4 to 4.8 times fewer instructions on counters, symmetry, queue and mutex with `MANYAN_COMP_WAIT=1` (#2135).
+- Under a VIEW and a SYMMETRY, the least permutation of a state is found by permuting a variable only when a comparison reaches it, and a state made again is not fingerprinted again. Instructions, against 0.40.1: PullRaft, PullRaftVariant2, RaftFsync and Raft take 14% to 16%, and RaftWithReconfigJointConsensus 7%. Raft checks in 2.0 seconds where it took 9.7. The state counts are unchanged (#2127).
+- `-jit` decodes a state that its layouts cannot pack once, not once for each action, and stops lowering when they fit almost no state: 3.4 to 4.8 times fewer instructions on counters, symmetry, queue and mutex with `MANYAN_COMP_WAIT=1`, where `-jit` took more than the default engine (#2141, #2135).
+- A LET name or an argument that cannot print, set a register or draw keeps its value where the state being generated changes, as #843 evaluated it again: 1.5% to 3.1% fewer instructions on symmetry, recursion, mutex, counters, marks and walk (#2137, #2121).
+
+Fixed:
+
+- `ENABLED` through an `INSTANCE` whose substitution primes its argument is true where TLC is: a primed parameter is its argument primed. Manyan said false, and failed an invariant TLC holds (#2134, #2107).
+- With `-nowarning`, the initial states and the arguments of an action are evaluated as TLC evaluates them with it, so the states generated and an error's nested positions match TLC's (#2136, #2108).
+- `-coordinator` stores the states workers send with their values interned, as one process does, and frees what it has merged: on a VIEW and SYMMETRY model it peaked at 22.5 MB, as one process does, where it took 1490 MB. A checkpoint it writes is recovered with or without `-coordinator`, and a batch holds 256 states (#2139, #2104).
+- Also: tests/recover_runner.py prints each case's time as it ends (#2133), tests/distributed.py takes a user's own port locks (#2145), docs/jit-profile.md (#2124), and CI's setup-python and cygwin-install-action, and the crate's sha2 0.11 (#2128, #2129, #2130).
 
 2027-01-02 0.40.1:
 
