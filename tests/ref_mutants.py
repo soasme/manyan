@@ -8,7 +8,7 @@ is caught by them; one that breaks its own file is a bad mutant. A
 mutant's text may be a list, each part changed alike.
 The source is restored after each. Arguments keep only the mutants whose
 names hold one of them, MUTANTS_SINCE=REF only those of the lean/ files that
-differ from REF, MUTANTS_SHARD=I/N every Nth from the Ith, and MUTANTS_COUNT=1
+differ from REF, MUTANTS_SHARD=I/N every Nth from the Ith (I from 0 to N-1), and MUTANTS_COUNT=1
 only prints how many that leaves.
 Exits 1 if one survives."""
 import os, pathlib, re, subprocess, sys
@@ -505,7 +505,10 @@ if since:
     MUTANTS = [m for m in MUTANTS if 'lean/' + m[1] in changed]
     print(f'{len(MUTANTS)} mutants of the lean/ files changed since {since}', file=sys.stderr, flush=True)
 shard = os.environ.get('MUTANTS_SHARD')   # I/N: every Nth mutant from the Ith, a job of CI's matrix
-if shard: MUTANTS = MUTANTS[int(shard.split('/')[0])::int(shard.split('/')[1])]
+if shard:
+    i, n = map(int, shard.split('/'))
+    if not 0 <= i < n: sys.exit(f'MUTANTS_SHARD={shard}: I runs from 0 to N-1, so N shards cover every mutant')
+    MUTANTS = MUTANTS[i::n]
 
 if os.environ.get('MUTANTS_COUNT'):   # how many this run would build, for CI's plan
     print(len(MUTANTS)); sys.exit(0)

@@ -219,6 +219,16 @@ LET F(S) == -1 \in S IN F(Nat)
 {{1} \X {2}} = {{<<1, 2>>}}
 {SUBSET {1}} # {{{}, {2}}}
 {SUBSET {1}, {{}, {1}}} = {SUBSET {1}}
+[<<{1} \X {2}>> EXCEPT ![1] = {}]
+[[a |-> {1} \X {2}] EXCEPT !.a = {}]
+[[a |-> [{1} -> {2}]] EXCEPT !.a = {}]
+[[a |-> [b : {1}]] EXCEPT !.a = {}]
+[[x \in {1,2} |-> {x} \X {1}] EXCEPT ![1] = {}]
+[<<{1} \X {2}>> EXCEPT ![1] = {3} \cup {4}]
+[<<{1} \X {2}>> EXCEPT ![2] = {}]
+[<<{1} \X {2}, {3}>> EXCEPT ![2] = {4}][2]
+[<<{1} \X {2}>> EXCEPT ![1] = @]
+[<<{1} \X {2}>> EXCEPT ![1] = {x \in {1, 2} : x > 1}]
 CASE 1 = 1 -> SUBSET {1} [] OTHER -> {}
 CASE 1 = 1 -> SUBSET {1} [] TRUE -> {}
 <<SUBSET {1}>> \notin [Nat -> SUBSET {1}]

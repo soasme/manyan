@@ -1,0 +1,158 @@
+import Manyanlib.Ref.Spec.Binders
+import Manyanlib.Ref.Spec.PartRep
+import Manyanlib.Ref.Spec.FcnLazy
+
+/-!
+# `EXCEPT` of a function ref has written out, whose values are sets, by a value that does not name `@`
+
+`[<<{n} \X {2}>> EXCEPT ![1] = {}]`: the old value at the key is a set ref may keep unevaluated, which
+`EnvRep.val` (it wants a `Rep`) cannot bind to `@`. A new value that does not name `@` never reads it: `plain`
+expressions evaluate, and mean, the same where `@` is bound or not (`plain_ev`, `den_plain`), so no `@` is bound at
+all, and the update keeps each other value as it is and puts a set (`SetRep`) at the key (`update_partRep`).
+-/
+namespace Manyanlib.Ref.Spec.Model
+open Manyanlib.Ref
+
+variable {U : Type _} {M : Model U} {ι : _root_.String → U} {w : World} {K : _root_.Nat}
+
+theorem plain_ops {c : Ctx} {σ ρ o args} (hl : c.lookup ρ o = none) (ho : o ∈ plainOps) :
+    c.op σ ρ o args = Ctx.op.strictOp c σ ρ o args := by
+  simp only [plainOps, List.mem_cons, List.not_mem_nil, or_false] at ho
+  unfold Ctx.op; rw [hl]
+  rcases ho with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  all_goals rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨d, _ | ⟨f, rest⟩⟩⟩⟩ <;> rfl
+
+theorem mapM_congr {f g : Expr → Ref.M Val} : ∀ {args : List Expr}, (∀ a ∈ args, f a = g a) → args.mapM f = args.mapM g
+  | [], _ => rfl
+  | a :: args, h => by
+    rw [List.mapM_cons, List.mapM_cons, h a (.head _), mapM_congr fun b hb => h b (.tail _ hb)]
+
+omit M in
+/-- Where no name of `plainOps` is defined, a plain expression is what ref gives it with `@` bound or not. -/
+theorem plain_ev {w : World} {old : Val} {ρ : Env}
+    (hl : ∀ o ∈ plainOps, (ρ.lookup o <|> w.defs.lookup o) = none) :
+    ∀ (n : _root_.Nat) (e : Expr), plain e = true → ∀ σ,
+      (tie Oracle.exec w n).ev σ (("@", .val old) :: ρ) e = (tie Oracle.exec w n).ev σ ρ e := by
+  intro n
+  induction n with
+  | zero => intro e _ σ; rfl
+  | succ j ih =>
+    intro e he σ
+    rw [ev_succ, ev_succ]
+    congr 1
+    cases e with
+    | bool _ => rfl
+    | int _ => rfl
+    | str _ => rfl
+    | name x =>
+      have hx : (x == "@") = false := by simpa [plain] using he
+      simp only [Ctx.eval, lookup_eq, List.lookup, hx, Bool.false_eq_true, ↓reduceIte]
+    | op o args =>
+      simp only [plain, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, List.mem_attach, true_implies,
+        Subtype.forall] at he
+      obtain ⟨ho, ha⟩ := he
+      have hn : (o == "@") = false := by
+        simp only [beq_eq_false_iff_ne, ne_eq]; rintro rfl; revert ho; decide
+      have hl1 : (tie Oracle.exec w j).lookup (("@", .val old) :: ρ) o = none := by
+        simp only [lookup_eq, List.lookup, hn, Bool.false_eq_true, ↓reduceIte]; exact hl o ho
+      have hl2 : (tie Oracle.exec w j).lookup ρ o = none := by rw [lookup_eq]; exact hl o ho
+      simp only [Ctx.eval]
+      rw [plain_ops hl1 ho, plain_ops hl2 ho]
+      unfold Ctx.op.strictOp
+      have : args.mapM (fun a => operand o ((tie Oracle.exec w j).ev σ (("@", .val old) :: ρ) a)) =
+          args.mapM (fun a => operand o ((tie Oracle.exec w j).ev σ ρ a)) :=
+        mapM_congr fun a ha' => by rw [ih a (ha a ha') σ]
+      rw [this]
+    | _ => simp [plain] at he
+
+theorem plain_mentions {e : Expr} (he : plain e = true) {x : _root_.String} (hm : Mentions x e) : x ≠ "@" := by
+  induction hm with
+  | name => simpa [plain] using he
+  | @op args =>
+    simp only [plain, Bool.and_eq_true, decide_eq_true_eq] at he
+    rintro rfl; exact absurd he.1 (by decide)
+  | arg ha _ ih =>
+    simp only [plain, Bool.and_eq_true, List.all_eq_true, List.mem_attach, true_implies, Subtype.forall] at he
+    exact ih (he.2 _ ha)
+  | _ => simp [plain] at he
+
+/-- A plain expression means the same under `@`. -/
+theorem den_plain {e : Expr} (he : plain e = true) {u : U} {ρ : Scope U} {m : Moment U} :
+    M.den (("@", .exp fun _ => u) :: ρ) e m = M.den ρ e m := by
+  refine congrFun (den_agree e (ρ' := ρ) fun x hx => ?_) m
+  have : (x == "@") = false := by simpa using plain_mentions he hx
+  simp [List.lookup, this]
+
+/-- `[F EXCEPT ![k] = C]` at `k`, in `F`'s domain. -/
+theorem fapply_update_at (h : M.Axioms) {F k C : U} (hk : M.holds (M.mem k (M.DOMAIN F))) :
+    M.fapply (M.update F [k] fun _ => C) k = C := by
+  show M.fapply (M.Fcn _ _) k = _
+  rw [Fcn_apply h hk]; exact cond_pos (holds_eq.2 rfl) _ _
+
+/-- Elsewhere in the domain, `F`'s value. -/
+theorem fapply_update_other (h : M.Axioms) {F k x C : U} (hx : M.holds (M.mem x (M.DOMAIN F))) (ne : x ≠ k) :
+    M.fapply (M.update F [k] fun _ => C) x = M.fapply F x := by
+  show M.fapply (M.Fcn _ _) x = _
+  rw [Fcn_apply h hx]; exact cond_neg (fun e => ne (holds_eq.1 e)) _ _
+
+/-- `[f EXCEPT ![k] = e]` of a function ref has written out, standing for `F`, whose values are sets kept
+unevaluated or not, and of an `e` whose value is a set `C` wherever `@` is bound. -/
+theorem update_partRep (h : M.Axioms) (hι : M.Fresh ι) {n : _root_.Nat} {c : Ctx} (hc : c = tie Oracle.exec w n)
+    {σ : St} {ρ : Env} {e : Expr} {C : U}
+    (hE : ∀ old r, part (c.ev σ (("@", .val old) :: ρ) e) = .ok r → SetRep M ι w K r C)
+    {k f r : Val} {F : U} (hk : Ground k ∧ M.Wf ι k) (rf : PartRep M ι w K f F)
+    (ev : c.update σ ρ f [k] e = .ok r) : PartRep M ι w K r (M.update F [M.ofVal ι k] fun _ => C) := by
+  obtain ⟨g, rfl, wf, gk, hF, hd, hv⟩ := rf
+  rw [Ctx.update] at ev
+  change Val.fcn <$> g.mapM (updStep c σ ρ k [] e) = .ok r at ev
+  obtain ⟨g', eg', ev⟩ := bind_ok (show (g.mapM (updStep c σ ρ k [] e) >>= fun g' => pure (Val.fcn g')) = .ok r
+    from ev)
+  cases ev
+  obtain ⟨hlen, hst⟩ := mapM_getElem eg'
+  obtain ⟨wk, nd⟩ := wf_fcn.1 wf
+  have hdom : ∀ i (hi : i < g.length), M.holds (M.mem (M.ofVal ι g[i].1) (M.DOMAIN F)) := fun i hi => by
+    rw [hd]; exact (holds_mem_enum h).2 (List.mem_map_of_mem (List.getElem_mem hi))
+  -- each pair: its key kept, its value `C`'s where the key is `k`, as it was elsewhere
+  have step : ∀ i (hi : i < g.length), (g'[i]'(hlen ▸ hi)).1 = g[i].1 ∧
+      SetRep M ι w K (g'[i]'(hlen ▸ hi)).2 (M.fapply (M.update F [M.ofVal ι k] fun _ => C) (M.ofVal ι g[i].1)) :=
+    fun i hi => by
+    have hgi := hst i hi
+    unfold updStep at hgi
+    obtain ⟨b, eb, hgi⟩ := bind_ok hgi
+    have hb := eq_sound h hι w n hk.1 (gk _ (List.getElem_mem hi)) hk.2 (wk _ (List.getElem_mem hi)).1 (hc ▸ eb)
+    cases b
+    · simp only [Bool.false_eq_true, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at hgi
+      rw [← hgi]
+      refine ⟨rfl, ?_⟩
+      rw [fapply_update_other h (hdom i hi) (fun e' => absurd (hb.2 e'.symm) Bool.false_ne_true)]
+      exact hv _ (List.getElem_mem hi)
+    · simp only [↓reduceIte] at hgi
+      obtain ⟨r', er', hgi⟩ := bind_ok hgi
+      simp only [pure, Except.pure, Except.ok.injEq] at hgi
+      rw [← hgi]
+      refine ⟨rfl, ?_⟩
+      have ek : M.ofVal ι k = M.ofVal ι g[i].1 := hb.1 rfl
+      rw [← ek, fapply_update_at h (ek ▸ hdom i hi)]
+      exact hE _ r' er'
+  have hkeys : g'.map Prod.fst = g.map Prod.fst :=
+    List.ext_getElem (by simp [hlen]) fun i h1 h2 => by simpa using (step i (by simpa using h2)).1
+  have hkeys' : (g'.map fun p => M.ofVal ι p.1) = g.map fun p => M.ofVal ι p.1 := by
+    rw [show (fun p : Val × Val => M.ofVal ι p.1) = M.ofVal ι ∘ Prod.fst from rfl, ← List.map_map,
+      hkeys, List.map_map]
+  have mem' : ∀ p ∈ g', ∃ i, ∃ hi : i < g.length, p = g'[i]'(hlen ▸ hi) := fun p hp => by
+    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hp
+    exact ⟨i, hlen ▸ hi, rfl⟩
+  have nd' : (g'.map fun p => M.ofVal ι p.1).Nodup := hkeys' ▸ nd
+  refine ⟨g', rfl, wf_fcn.2 ⟨fun p hp => ?_, nd'⟩, fun p hp => ?_, h.fcnIsAFcn _ _, ?_, fun p hp => ?_⟩
+  · obtain ⟨i, hi, rfl⟩ := mem' p hp
+    rw [(step i hi).1]
+    exact ⟨(wk _ (List.getElem_mem hi)).1, setRep_wf (step i hi).2⟩
+  · obtain ⟨i, hi, rfl⟩ := mem' p hp
+    rw [(step i hi).1]
+    exact gk _ (List.getElem_mem hi)
+  · rw [show M.DOMAIN (M.update F [M.ofVal ι k] fun _ => C) = M.DOMAIN F from DOMAIN_Fcn h _ _, hd, hkeys']
+  · obtain ⟨i, hi, rfl⟩ := mem' p hp
+    rw [(step i hi).1]
+    exact (step i hi).2
+
+end Manyanlib.Ref.Spec.Model
