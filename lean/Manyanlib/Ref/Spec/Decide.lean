@@ -1636,49 +1636,124 @@ theorem propAtomOk?_sound {O R vars : List _root_.String} {defs : List (_root_.S
     · cases h
   · cases h
 
+/-- Whether `o` applied to `args`, with `ρ` bound, is of `PropAtomK.call`: `o` is a definition of parameters, one for each
+argument, whose body is an instance's marked `ENABLED`, its twin and arguments of the fragment. -/
+def propCallOk? (θ : Kinds) (O R vars : List _root_.String)
+    (defs : List (_root_.String × List _root_.String × Expr)) (ρ : Env) (o : _root_.String) (args : List Expr) : Bool :=
+  (ρ.lookup o).isNone && match defs.lookup o with
+  | some (ps, .op "ENABLED" [y]) => !ps.isEmpty && ps.length == args.length && args.all (core? θ O R) &&
+      match enabledMarks y with
+      | some (xs, t) => core? θ O R t && xs.all fun p => core? θ O R (.name p.2) && !decide (p.1 ∈ vars) &&
+          !decide (p.1 ∈ ["BOOLEAN", "Nat", "Int", "STRING", "$any"])
+      | none => false
+  | _ => false
+
+theorem propCallOk?_sound {O R vars : List _root_.String} {defs : List (_root_.String × List _root_.String × Expr)}
+    {ρ : Env} {o : _root_.String} {args : List Expr} (k : _root_.Nat)
+    (h : propCallOk? θ O R vars defs ρ o args = true) : PropAtomK θ O R vars defs k ρ (.op o args) := by
+  unfold propCallOk? at h
+  simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at h
+  obtain ⟨hρ, h⟩ := h
+  split at h
+  · rename_i ps y hl
+    simp only [Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff, beq_iff_eq, List.all_eq_true] at h
+    obtain ⟨⟨⟨hps, hlen⟩, hargs⟩, h⟩ := h
+    split at h
+    · rename_i xs t hm
+      simp only [Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at h
+      exact .call hρ (mem_of_lookup hl) hm hps hlen (core?_sound h.1)
+        (fun a ha => core?_sound (hargs a ha))
+        fun p hp => ⟨core?_sound (h.2 p hp).1.1, (h.2 p hp).1.2, (h.2 p hp).2⟩
+    · cases h
+  · cases h
+
+/-- Whether a property's atom, evaluated with `ρ`, is of `PropAtomK`, through `k` names of definitions. -/
+def propAtomKOk? (θ : Kinds) (O R vars : List _root_.String)
+    (defs : List (_root_.String × List _root_.String × Expr)) : _root_.Nat → Env → Expr → Bool
+  | k, ρ, e => propAtomOk? θ O R vars defs ρ e || match h : e with
+  | .op "~" [a] => propAtomKOk? θ O R vars defs k ρ a
+  | .op "<=>" [a, b] => propAtomKOk? θ O R vars defs k ρ a && propAtomKOk? θ O R vars defs k ρ b
+  | .op o [a, b] => ((o == "/\\" || o == "\\/" || o == "=>") && propAtomKOk? θ O R vars defs k ρ a &&
+      propAtomKOk? θ O R vars defs k ρ b) || propCallOk? θ O R vars defs ρ o [a, b]
+  | .op o args => propCallOk? θ O R vars defs ρ o args
+  | .name y => (ρ.lookup y).isNone && match k, defs.lookup y with
+    | k + 1, some ([], d) => propAtomKOk? θ O R vars defs k [] d
+    | _, _ => false
+  | .bind b x s body => (b matches .all || b matches .ex) && !decide (x ∈ reserved) && !decide (x ∈ R) &&
+      setE? θ O R s && markedBelow defs k ρ (.bind b x s body) &&
+      propAtomKOk? θ O R vars defs k ((x, .val (.bool true)) :: ρ) body
+  | _ => false
+termination_by k ρ e => (k, sizeOf e)
+decreasing_by
+  all_goals first
+    | exact Prod.Lex.left _ _ (Nat.lt_succ_self _)
+    | (subst h; refine Prod.Lex.right _ ?_; simp_wf; omega)
+
+/-- What `propAtomKOk?` says of an expression of at most `n` nodes, where it says it of a name. -/
+theorem propAtomKOk?_sound_of {O R vars : List _root_.String} {defs : List (_root_.String × List _root_.String × Expr)}
+    (k : _root_.Nat) (nm : ∀ (ρ : Env) (y : _root_.String), ((ρ.lookup y).isNone && match k, defs.lookup y with
+      | k + 1, some ([], d) => propAtomKOk? θ O R vars defs k [] d
+      | _, _ => false) = true → PropAtomK θ O R vars defs k ρ (.name y)) :
+    ∀ (n : _root_.Nat) {ρ : Env} {e : Expr}, sizeOf e < n → propAtomKOk? θ O R vars defs k ρ e = true →
+      PropAtomK θ O R vars defs k ρ e := by
+  intro n
+  induction n with
+  | zero => intro ρ e he; omega
+  | succ n ih =>
+    intro ρ e he h
+    rw [propAtomKOk?.eq_def] at h
+    dsimp only at h
+    rcases Bool.or_eq_true_iff.1 h with h | h
+    · exact (propAtomOk?_sound h).toM
+    split at h
+    · rename_i a
+      exact .not (ih (by simp at he; omega) h)
+    · rename_i a b
+      simp only [Bool.and_eq_true] at h
+      exact .iff (ih (by simp at he; omega) h.1) (ih (by simp at he; omega) h.2)
+    · rename_i o a b _
+      rcases Bool.or_eq_true_iff.1 h with h | h
+      · simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at h
+        obtain ⟨⟨ho, ha⟩, hb⟩ := h
+        exact .conn (by rcases ho with (h | h) | h <;> simp [h]) (ih (by simp at he; omega) ha) (ih (by simp at he; omega) hb)
+      · exact propCallOk?_sound k h
+    · rename_i o args _ _ _ _
+      exact propCallOk?_sound k h
+    · rename_i y _
+      exact nm ρ y h
+    · rename_i b x s body h'
+      simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at h
+      obtain ⟨⟨⟨⟨⟨hb, hx⟩, hxR⟩, hs⟩, hmb⟩, hbody⟩ := h
+      exact .quant (by cases b <;> simp_all) hx hxR (setE?_sound hs) hmb fun u =>
+        (ih (by simp at he; omega) hbody).congr _ (isNone_lookup_cons (fun _ => rfl) _ _ _)
+    · cases h
+
+theorem propAtomKOk?_sound {O R vars : List _root_.String} {defs : List (_root_.String × List _root_.String × Expr)} :
+    ∀ (k : _root_.Nat) {ρ : Env} {e : Expr}, propAtomKOk? θ O R vars defs k ρ e = true →
+      PropAtomK θ O R vars defs k ρ e := by
+  intro k
+  induction k with
+  | zero => exact fun {ρ e} h => propAtomKOk?_sound_of 0 (fun ρ y h => by simp at h) (sizeOf e + 1) (Nat.lt_succ_self _) h
+  | succ k ih =>
+    refine fun {ρ e} h => propAtomKOk?_sound_of (k + 1) (fun ρ y h => ?_) (sizeOf e + 1) (Nat.lt_succ_self _) h
+    simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at h
+    obtain ⟨hρ, h⟩ := h
+    rcases hlk : defs.lookup y with _ | ⟨ps, d⟩
+    · simp [hlk] at h
+    cases ps with
+    | nil =>
+      simp only [hlk] at h
+      exact .defName hρ (mem_of_lookup hlk) (ih h)
+    | cons p ps => simp [hlk] at h
+
 /-- Whether a property's atom, evaluated with `ρ`, is of `PropAtomM`. -/
 def propAtomMOk? (θ : Kinds) (O R vars : List _root_.String)
     (defs : List (_root_.String × List _root_.String × Expr)) (ρ : Env) (e : Expr) : Bool :=
-  propAtomOk? θ O R vars defs ρ e || match e with
-  | .op "~" [a] => propAtomMOk? θ O R vars defs ρ a
-  | .op "<=>" [a, b] => propAtomMOk? θ O R vars defs ρ a && propAtomMOk? θ O R vars defs ρ b
-  | .op o [a, b] => (o == "/\\" || o == "\\/" || o == "=>") && propAtomMOk? θ O R vars defs ρ a &&
-      propAtomMOk? θ O R vars defs ρ b
-  | .name y => (ρ.lookup y).isNone && match nameMark defs defs.length y with
-    | some (xs, t) => core? θ O R t && xs.all fun p => core? θ O R (.name p.2) && !decide (p.1 ∈ vars) &&
-        !decide (p.1 ∈ ["BOOLEAN", "Nat", "Int", "STRING", "$any"])
-    | none => false
-  | .bind b x s body => (b matches .all || b matches .ex) && !decide (x ∈ reserved) && !decide (x ∈ R) &&
-      setE? θ O R s && markedBelow defs ρ (.bind b x s body) &&
-      propAtomMOk? θ O R vars defs ((x, .val (.bool true)) :: ρ) body
-  | _ => false
+  propAtomKOk? θ O R vars defs defs.length ρ e
 
 theorem propAtomMOk?_sound {O R vars : List _root_.String} {defs : List (_root_.String × List _root_.String × Expr)}
-    {ρ : Env} {e : Expr} (h : propAtomMOk? θ O R vars defs ρ e = true) : PropAtomM θ O R vars defs ρ e := by
-  unfold propAtomMOk? at h
-  rcases Bool.or_eq_true_iff.1 h with h | h
-  · exact (propAtomOk?_sound h).toM
-  split at h
-  · exact .not (propAtomMOk?_sound h)
-  · simp only [Bool.and_eq_true] at h
-    exact .iff (propAtomMOk?_sound h.1) (propAtomMOk?_sound h.2)
-  · simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at h
-    obtain ⟨⟨ho, ha⟩, hb⟩ := h
-    exact .conn (by rcases ho with (h | h) | h <;> simp [h]) (propAtomMOk?_sound ha) (propAtomMOk?_sound hb)
-  · simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at h
-    obtain ⟨hρ, h⟩ := h
-    split at h
-    · rename_i hm
-      simp only [Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at h
-      exact .markedName hρ hm (core?_sound h.1) fun p hp =>
-        ⟨core?_sound (h.2 p hp).1.1, (h.2 p hp).1.2, (h.2 p hp).2⟩
-    · cases h
-  · rename_i b x s body h
-    simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at h
-    obtain ⟨⟨⟨⟨⟨hb, hx⟩, hxR⟩, hs⟩, hmb⟩, hbody⟩ := h
-    exact .quant (by cases b <;> simp_all) hx hxR (setE?_sound hs) hmb fun u =>
-      (propAtomMOk?_sound hbody).congr _ (isNone_lookup_cons (fun _ => rfl) _ _ _)
-  · cases h
+    {ρ : Env} {e : Expr} (h : propAtomMOk? θ O R vars defs ρ e = true) : PropAtomM θ O R vars defs ρ e :=
+  propAtomKOk?_sound _ h
 
 /-- Whether an invariant is of `InvE`. -/
 def invOk? (θ : Kinds) (O R : List _root_.String)
@@ -1703,33 +1778,11 @@ theorem invOk?_sound {O R : List _root_.String} {defs : List (_root_.String × L
 /-- Whether an invariant is of `InvM`. -/
 def invMOk? (θ : Kinds) (O R vars : List _root_.String)
     (defs : List (_root_.String × List _root_.String × Expr)) (e : Expr) : Bool :=
-  invOk? θ O R defs e || match e with
-  | .name y => match nameMark defs defs.length y with
-    | some (xs, t) => core? θ O R t && xs.all fun p => core? θ O R (.name p.2) && !decide (p.1 ∈ vars) &&
-        !decide (p.1 ∈ ["BOOLEAN", "Nat", "Int", "STRING", "$any"])
-    | none => match quantBody defs y with
-      | some d => propAtomMOk? θ O R vars defs [] d
-      | none => false
-  | _ => false
+  propAtomMOk? θ O R vars defs [] e
 
 theorem invMOk?_sound {O R vars : List _root_.String} {defs : List (_root_.String × List _root_.String × Expr)} {e : Expr}
-    (h : invMOk? θ O R vars defs e = true) : InvM θ O R vars defs e := by
-  unfold invMOk? at h
-  rcases Bool.or_eq_true_iff.1 h with h | h
-  · cases invOk?_sound h with
-    | atom ae => exact .atom ae
-    | name hq ae => exact .name hq ae
-  split at h
-  · split at h
-    · rename_i hm
-      simp only [Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at h
-      exact .markedName hm (core?_sound h.1) fun p hp =>
-        ⟨core?_sound (h.2 p hp).1.1, (h.2 p hp).1.2, (h.2 p hp).2⟩
-    · split at h
-      · rename_i hq
-        exact .quantName hq (propAtomMOk?_sound h)
-      · cases h
-  · cases h
+    (h : invMOk? θ O R vars defs e = true) : InvM θ O R vars defs e :=
+  propAtomMOk?_sound h
 
 /-- Whether a part of the initial predicate is of the fragment. -/
 def initOk? (θ : Kinds) (O R : List _root_.String) : Formula → Bool
@@ -1969,8 +2022,8 @@ theorem model_invariant_violatedM {m : Module} {cfg : Config}
         (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md).init (p 0) ∧
       (∀ i < k, (specSys M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)
         (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md).step (p i) (p (i + 1))) ∧
-      ¬ M.holds (atomN M ι (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length))
-        (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) e (M.moment ι (p k) (p k))) := by
+      ¬ M.holds (atomM M ι (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length))
+        (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) [] e (M.moment ι (p k) (p k))) := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world hsub hw hmd hord
   obtain ⟨w₁, w'', hw₁, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
@@ -2003,8 +2056,8 @@ theorem model_invariant_holdsM {m : Module} {cfg : Config}
         (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b 0) →
       (∀ i, b (i + 1) = b i ∨ modelStep M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)
         (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) →
-      ∀ k, M.holds (atomN M ι (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length))
-        (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) e ⟨b k, b k, false⟩) := by
+      ∀ k, M.holds (atomM M ι (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length))
+        (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) [] e ⟨b k, b k, false⟩) := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world hsub hw hmd hord
   obtain ⟨w₁, w'', hw₁, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
