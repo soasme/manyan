@@ -35,7 +35,7 @@ MUTANTS = [
      ['lazyB? θ O R d b && core? θ O R a && d == 0\n  | _ => false',
       '  obtain ⟨⟨⟨⟨⟨cs, hx⟩, hxR⟩, hb⟩, ca⟩, -⟩ := ht\n']),
     ("`e = e` read of a function literal only, not of a tuple or a record", 'Manyanlib/Ref/Spec/LazyRep.lean',
-     '  | .op "<<>>" _ => true\n  | .record _ => true\n  | _ => false', '  | _ => false'),
+     '  | .op "<<>>" _ => true\n  | .record _ => true\n  | .name _ => true\n', '  | .name _ => true\n'),
     ("each definition's LETs named from the same place, so two definitions' LETs of one name share it", 'Manyanlib/Ref/Spec/UniqModule.lean',
      'q.2.2.uniqAt m.uniqBound id q.1', 'q.2.2.uniqAt m.uniqBound id ""'),
     ("the proof route not run on the module with each LET its own name", 'Manyanlib/Ref/Spec/Report.lean',
