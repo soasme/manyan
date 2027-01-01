@@ -3787,7 +3787,13 @@ static Value *mk_fcn_from(List *keys, List *vals) {
     int n = keys->n;
     Pair *p = NEWN(Pair, n);
     for (int i = 0; i < n; i++) { p[i].k = keys->v[i]; p[i].v = vals->v[i]; }
-    if (n > 1) qsort(p, (size_t)n, sizeof(Pair), cmp_pair);
+    if (n > 32) qsort(p, (size_t)n, sizeof(Pair), cmp_pair);
+    else for (int i = 1; i < n; i++) {   /* by insertion, as set_normalize: pairs are often nearly in order */
+        Pair x = p[i];
+        int j = i;
+        for (; j > 0 && vcmp(p[j - 1].k, x.k) > 0; j--) p[j] = p[j - 1];
+        p[j] = x;
+    }
     Value *f = mk_fcn(n);
     for (int i = 0; i < n; i++) { f->u.fcn.keys[i] = p[i].k; f->u.fcn.vals[i] = p[i].v; }
     return f;
