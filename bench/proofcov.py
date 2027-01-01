@@ -185,7 +185,6 @@ def construct(e):
 
 
 FIXED = [  # where the fragment stops, as Report and fragmentWhy say it: (pattern, key or None for the part's form)
-    (r"an operator the configuration defines by rows", "configuration: an operator defined by rows"),
     (r"the substitution .* <- .*", "configuration: a substitution"),
     (r"the override of .*", "the override of a standard operator"),
     (r"the constant .*", "a constant's value"),
@@ -332,7 +331,6 @@ KEYS = [
     ("the substitution Plus <- + is not of the fragment", "configuration: a substitution"),
     ("the substitution $cfg!OverLib!Size <- Len is not of the fragment", "configuration: a substitution"),
     ("the override of IsFiniteSet is not of the fragment", "the override of a standard operator"),
-    ("an operator the configuration defines by rows is not of the fragment", "configuration: an operator defined by rows"),
     ("a CASE in a temporal formula whose guards are not constant, or of several TRUE", "CASE in a temporal formula"),
     ("a value it is evaluated with is not of the fragment", "a value it is evaluated with"),
     ("{x \\in S : x > 1} is not of the fragment", "{x \\in S : p}"),

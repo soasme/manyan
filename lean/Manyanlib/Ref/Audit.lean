@@ -30,7 +30,7 @@ import Manyanlib.Ref.Behavior
 import Manyanlib.Ref.GenComplete
 import Manyanlib.Ref.Tableau
 import Manyanlib.Ref.Spec.Frame
-import Manyanlib.Ref.Spec.LazyRep
+import Manyanlib.Ref.Spec.LazyWalk
 import Manyanlib.Ref.Spec.LazyFcn
 import Manyanlib.Ref.Graph
 import Manyanlib.Ref.OpenCheck
@@ -81,6 +81,8 @@ import Manyanlib.Ref.Spec.Recursive
 import Manyanlib.Ref.Spec.TypeRows
 import Manyanlib.Ref.Spec.Laws
 import Manyanlib.Ref.Spec.Pointwise
+import Manyanlib.Ref.Spec.OnePoint
+import Manyanlib.Ref.Spec.OnePointValue
 
 /-!
 # What is proved, and on what
@@ -234,6 +236,11 @@ namespace Manyanlib.Ref
 -- A recursive function over `Nat` by strong recursion, `IF x < c THEN a ELSE b` with `f` applied at `x - j`, `1 <= j <= c`
 -- (`fib`); `IF x = 0` is `c = 1` (`natRec_fix`).
 #assert_axioms Spec.Model.natRecK_fix Spec.Model.natRec_fix Spec.Model.den_pred Spec.Model.natRec_rep Spec.Model.natRec_eval
+-- Two functions that apply each other, `f1[n \in Nat] == f2[n]` before `f2[y \in Nat] == IF y = 0 THEN a ELSE b` (or `IF y < c`),
+-- `f1` applied in `a` and `b` only at `y - j`, `1 <= j <= c`: the run `knot` of `Den.lean` has a function that satisfies both
+-- definitions (`fixRun_exists`), each run of a module that applies its own definitions is of operators, or that pair
+-- (`span_runs`, `runsBy_conn`; `Manyanlib/Ref/Spec/FixRun.lean`).
+#assert_axioms Spec.Model.fixRun_exists Spec.Model.fixData_exists Spec.Model.runsBy_conn Spec.Model.span_runs
 -- Of a set expression (`SetE`: `Nat`, `Int`, `SUBSET`, `Seq`, `[A -> B]`, `\X`, record sets, `\cup`, `\cap`, `\`), what ref gives,
 -- enumerated or kept unevaluated, stands for the set (`Manyanlib/Ref/Spec/Lazy.lean`, `Manyanlib/Ref/Spec/Correct.lean`).
 #assert_axioms Spec.Model.memRep_filter Spec.Model.ev_set_sound Spec.Model.subseteq_memRep Spec.Model.cup_setRep Spec.Model.cap_setRep Spec.Model.setminus_setRep Spec.Model.subset_setRep Spec.Model.seq_setRep Spec.Model.funSet_setRep Spec.Model.product_setRep Spec.Model.recordSet_setRep
@@ -273,6 +280,9 @@ namespace Manyanlib.Ref
 -- fragment in an environment as `EnvRep` has it, is what `den` has it mean (`Manyanlib/Ref/Spec/Complete.lean`, `EnabledOk`).
 #assert_axioms sem_blind sem_blind_ok app_blind_ok Spec.Model.EnvRep.blind
 #assert_axioms Spec.Model.enabled_rep Spec.Model.enabledOk_oracle Spec.Model.enabledOk_blind Spec.Model.EnvRep.raise
+-- A recursive function's `FcnRep` at a depth holds at every greater one, from the data `EnvRep.fcn` keeps; so does an environment
+-- with no recursive operator (`Manyanlib/Ref/Spec/Fragment.lean`, `LazyFcn.lean`).
+#assert_axioms Spec.Model.FcnRep.raise Spec.Model.EnvRep.raiseFcn Spec.Model.FcnRep.raise_sound Spec.Model.EnvRep.raise_sound
 -- `ENABLED A` an instance marks, where ref answers it so, is Specifying Systems' `I!(ENABLED A)` (`atomIn`)
 #assert_axioms Spec.Model.enabledAt_marked
 -- `A \cdot B` of a step, where ref answers it from the states `A` allows (`cdotBy`), is what `den` has it mean: some
@@ -297,9 +307,13 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.nextOk?_sound Spec.Model.model_deadlock_reached Spec.Model.model_deadlock_free
 #assert_axioms Spec.Model.model_property_holds_model
 #assert_axioms Spec.Model.model_property_violated_model
--- Where an instance's marked `ENABLED` is in an atom, under `~`, `/\`, `\/`, `=>` and `<=>` or by the name of a
--- definition that is one or names one (`atomM`, `PropAtomM`, `InvM`), a property ref reports, and an invariant,
--- are as `atomM` reads them, in every model (`Manyanlib/Ref/Spec/Complete.lean`, `Decide.lean`).
+-- Where an instance's marked `ENABLED` is in an atom, under `~`, `/\`, `\/`, `=>` and `<=>`, under a bounded `\A` or
+-- `\E` over an enumerated set, or by the name of a definition that is one or names one, or is such a quantifier
+-- (`atomM`, `atomN`, `PropAtomM`, `InvM`), a property ref reports, and an invariant, are as `atomM` and `atomN` read
+-- them, in every model (`Manyanlib/Ref/Spec/Complete.lean`, `Decide.lean`).
+#assert_axioms Spec.Model.markedBelow_congr Spec.Model.atomM_congr Spec.Model.quantM_rep Spec.Model.PropAtomM.congr
+#assert_axioms Spec.Model.quantBody_core Spec.Model.quantBody_spec Spec.Model.InvM.cases' Spec.Model.atomN_of_none
+#assert_axioms Spec.Model.atomN_of_some
 #assert_axioms Spec.Model.markedBelow_core Spec.Model.markedBelow_atomE Spec.Model.nameMark_core Spec.Model.nameMark_atomE
 #assert_axioms Spec.Model.atomM_of_clean Spec.Model.atomM_op Spec.Model.propAtomM_den Spec.Model.propAtomM_holds
 #assert_axioms Spec.Model.propertyM_holds_model Spec.Model.propertyM_violated_model Spec.Model.invariantM_den
@@ -318,12 +332,19 @@ namespace Manyanlib.Ref
 -- model (`Manyanlib/Ref/Spec/Decide.lean`).
 #assert_axioms Spec.Model.mkWorld_defs Spec.Model.model_assume_holds
 -- The same of an assumption of functions kept unevaluated (applied, `EXCEPT`ed, compared, as `[[i \in Nat |-> [j \in Nat |-> i + j]] EXCEPT ![1][2] = 0][1][3] = 4`), where `lazyE?` reads it
--- and not the fragment (`Manyanlib/Ref/Spec/LazyRep.lean`); with the soundness of `lazyE?` and the premise of `=` of a function kept
+-- and not the fragment (`Manyanlib/Ref/Spec/LazyWalk.lean`); with the soundness of `lazyE?` and the premise of `=` of a function kept
 -- unevaluated against one written out.
 -- The same of an invariant `lazyE?` reads: functions kept unevaluated, a recursive function over `Nat`
--- (`Manyanlib/Ref/Spec/LazyRep.lean`).
+-- (`Manyanlib/Ref/Spec/LazyWalk.lean`).
 #assert_axioms Spec.Model.model_invariant_lazy Spec.Model.invariant_holds_lazy Spec.Model.invariant_den_lazy Spec.Model.natRec_lrep
 #assert_axioms Spec.Model.model_assume_lazy Spec.Model.lazyE_sound Spec.Model.LRep.eq_fcn Spec.Model.LRep.eq_lazy_ground
+-- A set literal, and `UNION` of a set literal of such sets, each with an element whatever its elements are (functions kept
+-- unevaluated, sets kept unevaluated), against `{}`: ref writes the value out with an element, and every model has a member
+-- of it (`UNION {{[i \in Nat |-> i]}} # {}`).
+#assert_axioms Spec.Model.hasE_rep Spec.Model.eq_set_empty
+-- A record or a tuple a module defines, whose elements are functions kept unevaluated (`KRep`), applied and read through its name.
+#assert_axioms Spec.Model.KRep.canon Spec.Model.KRep.app Spec.Model.record_krep Spec.Model.tuple_krep Spec.Model.lazyE_keyed_rep
+#assert_axioms Spec.Model.defsKRep_of_check Spec.Model.defsLRep_lazyDefs Spec.Model.LRep.eq_any Spec.Model.KRep.eq Spec.Model.kOp_krep Spec.Model.KRep.update Spec.Model.keyedF_krep
 -- The same where the assumption calls an operator whose arguments are functions kept unevaluated (`At(Id, 3) = 3`, `At(f, k) == f[k]`):
 -- the operators `lazyOps` lists, each read at the depths its body reads (`opL?`), are `OpsLRep` by induction over the list,
 -- from the operator's meaning in the module's scope (`ModOk.lookup_op`).
@@ -348,6 +369,9 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.model_next_follows Spec.Model.model_next_all
 -- What `ref` gives an expression read on standard input, and `same` or not of two.
 #assert_axioms Spec.Model.model_value Spec.Model.model_same
+-- An unbounded `\E`, `\A` or `CHOOSE` whose body opens with `x \in S` or `x = e` means the quantifier over `S` or `{e}`,
+-- in every model of TLAPS's axioms (`Manyanlib/Ref/Spec/Unbound.lean`).
+#assert_axioms Spec.Model.den_unbind
 -- What `ref proof` reports proved meets those premises; a verdict of a search cut short is covered too.
 #assert_axioms Spec.Model.fragmentOf?_sound Model.reports_invariant Model.reports_deadlock
 -- What a module means as written (`modSem`, `Manyanlib/Ref/Spec/Instance.lean`): `sem` of its definitions where it has
@@ -526,7 +550,7 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.model_property_holds_model Spec.Model.CalmIn.never
 -- A function, a tuple, a record whose values are set expressions, applied: ref's value, kept unevaluated or not.
 #assert_axioms Spec.Model.map_app_setRep Spec.Model.app_keyed_setRep Spec.Model.mkFcn_nodup Spec.Model.record_fapply
--- The rows of a configuration, where closed, are leading definitions, so the model theorems' `cfg.rows = []` holds of them.
+-- The rows of a configuration, but those of an operator it substitutes, are leading definitions: none are left for `mkWorld`.
 #assert_axioms Spec.Model.rowsAsDefs_rows
 -- A row that names a model value reads it as the constant `$row!a`; and the module as written, with the operator constants
 -- of the configuration, is a `ValScope` of them (so a module with an INSTANCE is proved as written: no `hio`).
@@ -554,7 +578,9 @@ namespace Manyanlib.Ref
 -- `[f EXCEPT ![k] = e]` of one of them (`PartE.except`), `e` a set expression that does not name `@` (`plain`), and its
 -- value at a key (`SetE.exceptApp`): ref writes the function out, its value at `k` replaced by a set (`update_partRep`),
 -- and no `@` is bound, as `den_plain` says the meaning of `e` does not read it (`Manyanlib/Ref/Spec/PartUpdate.lean`).
-#assert_axioms Spec.Model.update_partRep Spec.Model.plain_ev Spec.Model.den_plain
+#assert_axioms Spec.Model.update_partRep Spec.Model.plain_ev_gen Spec.Model.plain_ev Spec.Model.den_plain Spec.Model.setlit_ev
+-- `[f EXCEPT ![k] = @]` (`PartE.exceptAt`, `SetE.exceptAtApp`, and `lazyE?`'s `EXCEPT`): the old component stands for itself, so no `@` is bound to a non-`Rep`.
+#assert_axioms Spec.Model.eq_at
 
 -- A whole function `[x \in S |-> e]` with `e` a set expression, `S` of `Core` (`PartE.fcn`): `mkFcn_part`, in `partE_rep`.
 -- `\in` of a tuple, record or function of set expressions in `{p1, ..., pn}` of them (`Core.memPart`): the set's members
@@ -617,5 +643,14 @@ namespace Manyanlib.Ref
 -- A closure may name its own name where `wrapEnv` wraps it (`safeOrder`: no `LET` captures a name of an earlier one), so an
 -- operator applied to an argument that calls an operator on it is read through nested closures.
 #assert_axioms Spec.Model.safeOrder_pairwise
+
+-- A quantifier over all values that TLC refuses, `\E x : x = e /\ P`, `\A x : x = e => P`, `\E x : x = e`,
+-- `CHOOSE x : x = e`, `\E x : x \in S /\ P` and `\A x : x \in S => P`, written as the bounded form or the
+-- value it is (`Expr.onePoint`) means the same in every model of TLAPS's axioms, under any scope that binds none of
+-- `=`, `/\`, `=>`, `\in` and `{}` (`Manyanlib/Ref/Spec/OnePoint.lean`).
+#assert_axioms Spec.Model.den_onePoint Spec.Model.den_rewriteForms
+-- an expression on standard input with those forms, which `manyan-sem` evaluates written as their bounded form or value, is
+-- the value it finds in every model (`model_value`, `model_same`)
+#assert_axioms Spec.Model.model_value_forms Spec.Model.model_same_forms
 
 end Manyanlib.Ref

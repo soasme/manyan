@@ -530,6 +530,38 @@ decreasing_by
     | (have := List.sizeOf_lt_of_mem ‹_ ∈ us›; cases q; simp at *; omega)
     | (have := List.sizeOf_lt_of_mem ‹_ ∈ arms›; cases a; simp at *; omega)
 
+/-- Whether `e` is the name `x`. -/
+def isVar (x : String) : Expr → Bool
+  | .name y => y == x
+  | _ => false
+
+/-- What a conjunct says `x` ranges over, `x` not in it: `S` of `x \in S` (`true`),
+or the value `e` of `x = e` or `e = x` (`false`). -/
+def pointOf? (x : String) : Expr → Option (Expr × Bool)
+  | .op "\\in" [.name y, s] => if y == x && !mentions? x s then some (s, true) else none
+  | .op "=" [a, b] =>
+    if isVar x a && !mentions? x b then some (b, false)
+    else if isVar x b && !mentions? x a then some (a, false) else none
+  | _ => none
+
+/-- The parts of an unbounded `\E x : x \in S /\ p`, `\A x : x \in S => p` or
+`CHOOSE x : x \in S /\ p`: its set, whether `x \in S` or `x = S`, and `p`; of `\E x : x = e`
+and `CHOOSE x : x = e`, `p` is `TRUE`. -/
+def unbindParts? : Binder → String → Expr → Option (Expr × Bool × Expr)
+  | .ex, x, .op "/\\" [m, p] | .choose, x, .op "/\\" [m, p] | .all, x, .op "=>" [m, p] =>
+    (pointOf? x m).map fun (s, el) => (s, el, p)
+  | .ex, x, m | .choose, x, m => match pointOf? x m with
+    | some (s, false) => some (s, false, .bool true)
+    | _ => none
+  | _, _, _ => none
+
+/-- The quantifier over a set an unbounded one is: `x = e` is `x \in {e}`. -/
+def unbind? (b : Binder) (x : String) (s body : Expr) : Option Expr :=
+  match b, s with
+  | .all, .name "$any" | .ex, .name "$any" | .choose, .name "$any" =>
+    (unbindParts? b x body).map fun (s, el, p) => .bind b x (if el then s else .op "{}" [s]) p
+  | _, _ => none
+
 /-- The names `e` has, bound or not: all `mentions?` finds, and more. -/
 def namesIn : Expr → List String
   | .bool _ | .int _ | .str _ => []
@@ -1016,6 +1048,13 @@ def arg (ρ : Env) : Expr → Def
 /-- What a name stands for, or `none` for a variable or a built-in. -/
 def lookup (ρ : Env) (x : String) : Option Def := ρ.lookup x <|> c.w.defs.lookup x
 
+/-- The bounded quantifier an unbounded one is, where `$any` is no definition's name nor a variable's. -/
+def unbind (ρ : Env) (b : Binder) (x : String) (s body : Expr) : Option Expr :=
+  match b with
+  | .all | .ex | .choose =>
+    if (c.lookup ρ "$any").isNone && !c.w.vars.contains "$any" then unbind? b x s body else none
+  | _ => none
+
 /-- The operators `strict` knows. Of any other, ref knows no value,
 whatever its arguments' are. -/
 def strictOps : List String :=
@@ -1134,7 +1173,9 @@ def eval (σ : St) (ρ : Env) : Expr → M Val
     | none => if c.w.vars.contains x then var σ x else constant x
   | .op o args => c.op σ ρ o args
   | .lambda .. => unknown "LAMBDA where a value is needed: an operator manyan-sem does not know"
-  | .bind b x s body => do c.binder σ ρ b x (← c.ev σ ρ s >>= c.force) body
+  | .bind b x s body => match c.unbind ρ b x s body with
+    | some e => c.ev σ ρ e
+    | none => do c.binder σ ρ b x (← c.ev σ ρ s >>= c.force) body
   | .record fields => do c.mkFcn (← fields.mapM fun (f, e) => do pure (.str f, ← part (c.ev σ ρ e)))
   | .recordSet fields => do recordSet (← fields.mapM fun (f, e) => do pure (f, ← c.ev σ ρ e))
   | .except f updates => do
@@ -1299,7 +1340,6 @@ def tie (O : Oracle) (w : World) : Nat → Ctx
     { O, w, ev := fun σ ρ e => Val.canon <$> c.eval σ ρ e, mem := c.member, eq := c.equal, app := c.apply }
 
 def sem (O : Oracle) (w : World) (n : Nat) (σ : St) (ρ : Env) (e : Expr) : M Val := (tie O w n).ev σ ρ e
-
 
 /-- Each two of `l`, `=` finds apart. -/
 def pairsApart (c : Ctx) : List Val → Bool

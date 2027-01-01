@@ -3,6 +3,7 @@ import Manyanlib.Ref.Spec.PartRep
 import Manyanlib.Ref.Spec.PartLazy
 import Manyanlib.Ref.Spec.PartUpdate
 import Manyanlib.Ref.Spec.PartMem
+import Manyanlib.Ref.Spec.Unbound
 
 
 /-!
@@ -46,7 +47,7 @@ variable {U : Type _} {M : Model U} {ι : _root_.String → U} {θ : Kinds} {Δ 
 include h
 
 section
-variable {w : World} (hι : M.Fresh ι) (hw : w.defs = Δ) (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars)
+variable {w : World} (hι : M.Fresh ι) (hw : w.defs = Δ) (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING", "$any"], x ∉ w.vars)
 include hι hw hv
 variable (hE : EnabledOk M ι θ Δ w)
 
@@ -361,8 +362,8 @@ theorem partE_rep {N : _root_.Nat} (n : _root_.Nat)
     have hpl0 : ∀ o ∈ plainOps, (ρ.lookup o <|> w.defs.lookup o) = none := fun o ho => by
       have hc : o ∈ coreOps := by revert o; decide
       rw [hw]; exact (hr.lookup_op (reserved_of_core hc) (core_not_prelude o hc) (core_ne_self hc)).1
-    have rF' := update_partRep h hι (K := K) hc.symm (C := M.den ρ' c m) (σ := σ) (ρ := ρ) (e := c)
-      (fun old r e' => ihj σ m hs ρ ρ' c r hr cc (by rw [← plain_ev hpl0 j c hpl σ (old := old)]; exact soft_ok (hc ▸ e')))
+    have rF' := update_partRep h hι (K := K) hc.symm (E := fun _ => M.den ρ' c m) (σ := σ) (ρ := ρ) (e := c)
+      (fun old _ _ r e' => ihj σ m hs ρ ρ' c r hr cc (by rw [← plain_ev hpl0 j c hpl σ (old := old)]; exact soft_ok (hc ▸ e')))
       ⟨rk.1, rk.2.1⟩ rF e1
     refine PartRep.canon h ?_
     simp only [den_plain hpl]
@@ -379,6 +380,44 @@ theorem partE_rep {N : _root_.Nat} (n : _root_.Nat)
     exact PartRep.canon h (partE_rep j (fun j' hj => ihSLow j' (by omega)) (fun j' hj => ihLow j' (by omega))
       (by omega) hKN sb hs
       (.op hx hps hp hpR (ks := θ x) (kf := θ x) (fun _ h => ⟨h, h⟩) hfo hsl (.inl fun _ _ => rfl) (.mk cd cr cs) hr hr) cb e5)
+  | @exceptAt _ _ f' k cf ck =>
+    change Val.canon <$> (tie Oracle.exec w j).eval σ ρ (.except f' [([k], .name "@")]) = .ok v at ev
+    rcases e5 : (tie Oracle.exec w j).eval σ ρ (.except f' [([k], .name "@")]) with _ | v₀
+    · rw [e5] at ev; cases ev
+    rw [e5] at ev; cases ev
+    have ihC : ∀ σ m, StRep M ι σ m → ∀ ρ ρ' e v, EnvRep M ι θ Δ w N O R ρ ρ' → Core θ O R e →
+        (tie Oracle.exec w j).ev σ ρ e = .ok v → Rep M ι v (M.den ρ' e m) :=
+      fun σ m hs ρ ρ' e v hr ce ev => ihLow j (by omega) N (by omega) σ m hs ρ ρ' e v hr ce ev
+    simp only [Ctx.eval] at e5
+    obtain ⟨F, eF, ev'⟩ := bind_ok e5
+    obtain ⟨F₀, eF₀, ef⟩ := bind_ok eF
+    have rF := partE_rep j (fun i hi => ihSLow i (by omega)) (fun i hi => ihLow i (by omega)) (by omega) hKN sb hs hr cf eF₀
+    generalize hc : tie Oracle.exec w j = c' at ihC ef ev' eF₀
+    rw [rF.force c'] at ef; cases ef
+    simp only [den, denUpdates_eq, List.map_cons, List.map_nil, List.foldl_cons, List.foldl_nil]
+    rw [List.foldlM_cons] at ev'
+    obtain ⟨F', e1, ev'⟩ := bind_ok ev'
+    obtain ⟨ks, eks, e1⟩ := bind_ok e1
+    cases ev'
+    obtain ⟨hlen, hget⟩ := mapM_getElem eks
+    obtain ⟨k1, rfl⟩ : ∃ k1, ks = [k1] := by
+      rcases ks with _ | ⟨a, _ | ⟨b, t⟩⟩ <;> simp at hlen
+      exact ⟨a, rfl⟩
+    have rk := ihC σ m hs ρ ρ' k k1 hr ck (hc ▸ hget 0 (by simp))
+    have rF' := update_partRep h hι (K := K) hc.symm (E := fun u => u) (σ := σ) (ρ := ρ) (e := .name "@")
+      (fun old u ro r e' => by
+        obtain ⟨j', rfl⟩ : ∃ j', j = j' + 1 := by
+          cases j with
+          | zero => rw [← hc] at e'; simp [tie, soft, unknown, throw, throwThe, MonadExceptOf.throw] at e'
+          | succ j' => exact ⟨j', rfl⟩
+        rw [← hc, ev_succ] at e'
+        simp [Ctx.eval, lookup_eq, List.lookup] at e'
+        cases soft_ok e'; exact ro.canon h)
+      ⟨rk.1, rk.2.1⟩ rF e1
+    refine PartRep.canon h ?_
+    simp only [den, List.lookup, beq_self_eq_true, ↓reduceIte]
+    rw [rk.2.2]
+    exact rF'
 termination_by n
 decreasing_by all_goals omega
 
@@ -932,7 +971,8 @@ theorem eval_rep {n N : _root_.Nat}
       exact rep_ofBool (connective_rep ho' (side a (by simp)) (side b (by simp)) ec)
   | bind hr1 hr2 hx hxR cs cb =>
     rename_i b x s body
-    simp only [Ctx.eval] at ev
+    have hany : s ≠ .name "$any" := by rintro rfl; have := cs.not_any; simp at this
+    simp only [Ctx.eval, Ctx.unbind_of_ne _ ρ b x body hany] at ev
     obtain ⟨S, eS, ev⟩ := bind_ok ev
     obtain ⟨S₀, es, ef⟩ := bind_ok eS
     have rS := ih σ m hs ρ ρ' s S₀ hr cs es
@@ -940,7 +980,7 @@ theorem eval_rep {n N : _root_.Nat}
     exact binder_rep h hι ih hs hr hr1 hr2 hx hxR cs.not_any cb rS ev
   | select hx hxR cs cb =>
     rename_i x s body
-    simp only [Ctx.eval] at ev
+    simp only [Ctx.eval, Ctx.unbind] at ev
     obtain ⟨S, eS, ev⟩ := bind_ok ev
     obtain ⟨S₀, es, ef⟩ := bind_ok eS
     have rS := ih σ m hs ρ ρ' s S₀ hr cs es
@@ -960,7 +1000,8 @@ theorem eval_rep {n N : _root_.Nat}
     exact select_rep h hB hl ev
   | quant hb hx hxR cs cb =>
     rename_i b x s body
-    simp only [Ctx.eval] at ev
+    have hany : s ≠ .name "$any" := by rintro rfl; have := cs.not_any; simp at this
+    simp only [Ctx.eval, Ctx.unbind_of_ne _ ρ b x body hany] at ev
     obtain ⟨S, eS, ev⟩ := bind_ok ev
     obtain ⟨S₀, es, ef⟩ := bind_ok eS
     have rS := ihS σ m hs ρ ρ' s S₀ hr cs es
@@ -972,10 +1013,32 @@ theorem eval_rep {n N : _root_.Nat}
     · rcases hb with rfl | rfl | rfl | rfl <;> cases L <;>
         simp [Ctx.binder, Ctx.all, Ctx.any, Val.isSet, asSet, boolean, unknown, undef, throw, throwThe,
           MonadExceptOf.throw, Functor.map, Except.map, bind, Except.bind, tie_O, Oracle.exec] at ev
+  | unbound hb hx hxR hu cS cS' cP cb =>
+    rename_i b x body S P el
+    have hS : SetE θ O R (if el then S else .op "{}" [S]) := by
+      cases el
+      · exact .core (.op (by simp [coreOps]) (by simpa using cS' rfl))
+      · exact cS rfl
+    have ce' : Core θ O R (.bind b x (if el then S else .op "{}" [S]) P) :=
+      .quant (by rcases hb with rfl | rfl | rfl <;> simp) hx hxR hS cP
+    have hSne : (if el then S else .op "{}" [S]) ≠ .name "$any" := fun e => by
+      have := hS.not_any; rw [e] at this; simp at this
+    have hxn : x ∉ ["/\\", "=>", "=", "\\in", "{}"] := fun hm => hx (reserved_of_core (by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
+      rcases hm with rfl | rfl | rfl | rfl | rfl <;> simp [coreOps]))
+    have lk : ∀ o ∈ ["/\\", "=>", "=", "\\in", "{}"], ρ'.lookup o = none := fun o ho =>
+      (hr.lookup_core (by
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at ho
+        rcases ho with rfl | rfl | rfl | rfl | rfl <;> simp [coreOps])).2
+    have hany := hr.anyFree hw hv n
+    rw [den_unbind h hu hSne lk hxn]
+    rcases hb with rfl | rfl | rfl <;>
+      · simp only [Ctx.eval, Ctx.unbind, hany, ↓reduceIte, unbind?, hu, Option.map_some] at ev
+        exact ih σ m hs ρ ρ' _ v hr ce' ev
   | fcnX hx hxR cs cb =>
     rename_i x Ss body
     have cS : SetE θ O R (.op "\\X" Ss) := .product fun s hs => .core (cs s hs)
-    simp only [Ctx.eval] at ev
+    simp only [Ctx.eval, Ctx.unbind] at ev
     obtain ⟨S, eS, ev⟩ := bind_ok ev
     obtain ⟨S₀, es, ef⟩ := bind_ok eS
     have rS := ihS σ m hs ρ ρ' _ S₀ hr cS es
@@ -2710,6 +2773,27 @@ theorem eval_set_rep {n N : _root_.Nat}
     have ra := ih σ m hs ρ ρ' a va hr ca ea
     simp only [List.map_cons, List.map_nil]
     have rF := partE_rep h hι hw hv n ihSLow ihLow (by omega) hKN sb hs hr (.except cf ck cc hpl) ef
+    obtain ⟨g, rfl⟩ : ∃ g, vf = .fcn g := by obtain ⟨g, hg, -⟩ := rF; exact ⟨g, hg⟩
+    rw [ra.2.2]
+    exact PartRep.app h hι rF ra.1 ra.2.1 e4
+  | @exceptAtApp _ _ f k a cf ck ca =>
+    have ⟨l1, l2⟩ := hr.lookup_core (show "app" ∈ coreOps by decide)
+    have hl : (tie Oracle.exec w n).lookup ρ "app" = none := by rw [lookup_eq, hw, l1]
+    simp only [Ctx.eval] at ev
+    rw [den_coreOp (show "app" ∈ coreOps by decide) l2]
+    rcases op_shape (tie Oracle.exec w n) (σ := σ) (args := [.except f [([k], .name "@")], a]) hl (by decide) with
+      e1 | ⟨_, _, _, h', -⟩ | ⟨_, _, h', -⟩ | ⟨_, _, h', -⟩
+    rotate_left
+    · exact absurd h' (by decide)
+    · rcases h' with h' | h' <;> exact absurd h' (by decide)
+    · rcases h' with h' | h' | h' <;> exact absurd h' (by decide)
+    rw [e1] at ev
+    obtain ⟨vs, e2, e3⟩ := strictOp_app ev
+    obtain ⟨vf, va, ef, ea, rfl⟩ := mapM_two e2
+    have e4 : (tie Oracle.exec w n).app vf va = .ok v := by rw [← e3]; unfold Ctx.strict Ctx.strict2; rfl
+    have ra := ih σ m hs ρ ρ' a va hr ca ea
+    simp only [List.map_cons, List.map_nil]
+    have rF := partE_rep h hι hw hv n ihSLow ihLow (by omega) hKN sb hs hr (.exceptAt cf ck) ef
     obtain ⟨g, rfl⟩ : ∃ g, vf = .fcn g := by obtain ⟨g, hg, -⟩ := rF; exact ⟨g, hg⟩
     rw [ra.2.2]
     exact PartRep.app h hι rF ra.1 ra.2.1 e4

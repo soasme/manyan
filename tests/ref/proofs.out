@@ -123,7 +123,11 @@ deadlock proved as written
 PrimedEnabledRec
 deadlock proved as written
 PrimedEnabledRecBad
-not proved: ENABLED A in the next-state action is not of the fragment
+deadlock proved as written
+PrimedEnabledRecIn
+deadlock proved as written
+PrimedEnabledRecCall
+deadlock proved as written
 Undecided
 invariant Inv proved as written
 deadlock proved as written
@@ -838,10 +842,28 @@ property NotE proved
 property Impl proved
 property Iff proved
 InstEnabledAtomBad
-invariant Some not proved: I!E is not of the fragment
+invariant Some proved
 deadlock proved
-property Quant not proved: I!E is not of the fragment
-property Nested not proved: I!E is not of the fragment
+property Quant proved
+property Nested proved
+InstEnabledQuant
+invariant All proved
+invariant Reads proved
+invariant Weak proved
+invariant None proved
+invariant Nest proved
+deadlock proved
+property Box proved
+InstEnabledQuantFalse
+invariant Never proved
+deadlock proved
+property Dia proved
+InstEnabledQuantOpen
+invariant Inf not proved: manyan-sem model says unknown: a quantifier over a set not enumerated
+deadlock not proved: manyan-sem model says unknown: a quantifier over a set not enumerated
+InstEnabledQuantParam
+invariant Par not proved: manyan-sem model says unknown: the name y^2.InstEnabledN
+deadlock not proved: manyan-sem model says unknown: the name y^2.InstEnabledN
 CaseAgree
 deadlock proved as written
 property Agree proved as written (tsem)
@@ -863,7 +885,11 @@ FragUnion
 invariant OfSubset proved as written
 invariant OfDef proved as written
 invariant OfUnion proved as written
-invariant Outside not proved: [i \in Nat |-> i] is not of the fragment
+invariant Outside proved
+invariant Flip proved
+invariant Equal proved
+invariant OfSets proved
+invariant Gap proved
 CaseGuard
 deadlock proved as written
 property Cycle proved as written (tsem, spec)
@@ -978,7 +1004,7 @@ invariant Excepted proved
 invariant Twice proved
 invariant InDomain proved
 invariant OutsideDomain proved
-invariant AtOld not proved: [i \in Nat |-> SUBSET {i}] is not of the fragment
+invariant AtOld proved
 FragLetFcn
 assumption 1 proved as written
 invariant Applied proved as written
@@ -995,6 +1021,8 @@ invariant OtherTuple proved as written
 invariant Unevaluated proved as written
 invariant OutsideMember proved
 invariant OutsideIn proved as written
+invariant OutsideNested proved
+invariant OutsideRecord proved
 FragPartFcn
 assumption 1 proved as written
 assumption 2 proved as written
@@ -1119,7 +1147,15 @@ assumption 1 proved
 assumption 2 proved
 assumption 3 proved
 MutualFcn
-not proved: fact1, which mentions fact defined after it is not of the fragment
+invariant Inv proved
+deadlock proved
+MutualFib
+invariant Inv proved
+deadlock proved
+MutualFcnBad
+unknown: an expression nested too deep
+MutualFcnFar
+unknown: two values TLA⁺ leaves open, which may be one
 FragLetFcn
 assumption 1 proved as written
 invariant Applied proved as written
@@ -1180,26 +1216,26 @@ FcnLazyCall
 assumption 1 proved
 assumption 2 proved
 assumption 3 proved
-assumption 4 not proved: [i \in Nat |-> i] is not of the fragment
+assumption 4 proved
 FcnLazyCallBad
 assumption 1 proved
 FcnLazyEq
 assumption 1 proved as written
 assumption 2 proved as written
-assumption 3 not proved: [i \in Nat |-> i] is not of the fragment
+assumption 3 proved
 FcnLazyEqBad
-assumption 1 not proved: [i \in Nat |-> i] is not of the fragment
+assumption 1 proved
 FcnLazyEqOpen
 assumption 1 not proved: manyan-sem model says unknown: the equality of a set not enumerated
 FcnLazyRcd
-assumption 1 not proved: [i \in Nat |-> i] is not of the fragment
-assumption 2 not proved: [i \in Nat |-> i] is not of the fragment
-assumption 3 not proved: [i \in Nat |-> i] is not of the fragment
-assumption 4 not proved: [i \in Nat |-> i] is not of the fragment
-assumption 5 not proved: [i \in Nat |-> i] is not of the fragment
-assumption 6 not proved: [i \in Nat |-> i] is not of the fragment
+assumption 1 proved
+assumption 2 proved
+assumption 3 proved
+assumption 4 proved
+assumption 5 proved
+assumption 6 proved
 FcnLazyRcdBad
-assumption 1 not proved: [i \in Nat |-> i] is not of the fragment
+assumption 1 proved
 InstAssumeUndef
 undefined: K!Nope, which InstAssumeUndefK does not define
 InstAssumeUndefEmpty
@@ -1240,8 +1276,36 @@ assumption 1 proved as written
 assumption 2 proved as written
 RecursiveUnfixedDomain
 unknown: RECURSIVE R, whose fixed point is not shown to exist
+OnePointForms
+invariant Inv proved
+deadlock proved
+OnePointFormsBad
+invariant Inv proved
+deadlock proved
+OnePointNear
+invariant Inv not proved: manyan-sem model says unknown: CHOOSE among several values: that is the choice function's
+deadlock not proved: manyan-sem model says unknown: CHOOSE among several values: that is the choice function's
+OnePointAssume
+assumption 1 proved
+deadlock proved as written
+OnePointAssumeBad
+assumption 1 proved
+deadlock not proved: an assumption is FALSE, so manyan-sem model answers no more
+QuantPoint
+invariant InSet proved
+invariant AllIn proved
+invariant Point proved
+invariant Every proved
+invariant Exists proved
+invariant Pick proved
+invariant Sole proved
+deadlock proved
+QuantNear
+invariant Inv not proved: \E y : y = y + 1 /\ x >= 0 is not of the fragment
+deadlock proved
 CfgRowsSubst
-not proved: an operator the configuration defines by rows is not of the fragment
+invariant Inv proved as written
+deadlock proved as written
 ExceptPart
 invariant Tuple proved as written
 invariant Record proved as written
@@ -1250,5 +1314,19 @@ invariant RecSet proved as written
 invariant Fcn proved as written
 invariant Kept proved as written
 invariant Other proved as written
-invariant AtOld not proved: <<{n} \X {2}>> is not of the fragment
-invariant Filter not proved: <<{n} \X {2}>> is not of the fragment
+invariant AtOld proved as written
+invariant Filter proved as written
+CfgRowsSubstWins
+invariant Inv proved as written
+deadlock proved as written
+FragSetCase
+assumption 1 proved as written
+invariant Case1 proved as written
+invariant Case2 proved as written
+invariant Case3 proved as written
+FragSetOpArg
+assumption 1 proved as written
+assumption 2 proved as written
+invariant Arg1 proved as written
+invariant Arg2 proved as written
+invariant Arg3 proved as written
