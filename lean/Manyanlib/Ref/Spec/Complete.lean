@@ -63,7 +63,7 @@ theorem EnvRep.self_val {ι : _root_.String → U} {Δ : Env} {w : World} {N O R
   | op hx _ _ _ _ _ _ _ _ _ _ _ ih => simp only [List.lookup, ne hx] at e; exact ih e
   | setExpr hx _ _ _ _ _ ih => simp only [List.lookup, ne hx] at e; exact ih e
   | self _ ih => simp only [List.lookup, beq_self_eq_true] at e; cases e; exact ⟨_, rfl⟩
-  | fcn hf _ _ _ _ _ _ ih => simp only [List.lookup, ne hf] at e; exact ih e
+  | fcn hf _ _ _ _ _ _ _ _ _ _ _ _ _ _ ih => simp only [List.lookup, ne hf] at e; exact ih e
   | recNat hn _ _ _ ih => simp only [List.lookup, ne hn.hf] at e; exact ih e
   | fcnLit hf _ _ _ _ _ _ ih => simp only [List.lookup, ne hf] at e; exact ih e
   | hide hx _ _ ih => simp only [List.lookup, ne hx] at e; exact ih e
@@ -1957,7 +1957,7 @@ theorem EnvRep.blind {ι : _root_.String → U} {Δ : Env} {w₀ w : World} (hb 
   | op hx hps hp hpR hks hfo hsl hG cd _ _ ih0 ih => exact .op hx hps hp hpR hks hfo hsl hG cd ih0 ih
   | setExpr hx hR cd _ _ ih0 ih => exact .setExpr hx hR cd ih0 ih
   | self _ ih => exact .self ih
-  | fcn hf hfc hfl hL hc hF _ ih => exact .fcn hf hfc hfl hL hc (hF.blind hb) ih
+  | fcn hf hfc hfl hL hc hF hx hxR cb hs hLe hFix _ _ ihc ih => exact .fcn hf hfc hfl hL hc (hF.blind hb) hx hxR cb hs hLe (fun k a A r ca ra e => hFix k a A r ca ra (app_blind_ok hb e)) ihc ih
   | recNat hn _ _ ih0 ih => exact .recNat hn ih0 ih
   | fcnLit hf hfc hR hl _ _ ih0 ih => exact .fcnLit hf hfc hR hl ih0 ih
   | hide hx hO _ ih => exact .hide hx hO ih

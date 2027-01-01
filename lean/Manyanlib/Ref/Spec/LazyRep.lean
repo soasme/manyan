@@ -483,7 +483,8 @@ theorem recfcn_app' {S : Val} (F : U)
       rw [hd]
       refine ihLow i (by omega) i (Nat.le_refl _) σ m hs _ _ b r₀ ?_ cb e1
       refine .fcn hf hfc hfl (by simp [List.lookup, hsx]) (by unfold Val.canon; rfl)
-        (fun k' hk' a' A' r' _ ra' ev' => hF k' a' A' r' ra' ev' (IH k' (by omega) (by omega) a' A' r' ra' ev')) ?_
+        (fun k' hk' a' A' r' _ ra' ev' => hF k' a' A' r' ra' ev' (IH k' (by omega) (by omega) a' A' r' ra' ev'))
+        hx hxR cb hs rfl (fun k a A r _ ra e rb => hF k a A r ra e rb) (hr.mono (by omega)) ?_
       exact .val hx hxR ra (.self (hr.mono (by omega)))
 
 omit hw hv hE in
