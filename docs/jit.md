@@ -14,6 +14,10 @@ name, is the same and will go.
   lowered code cannot take is the engine's, which reports what it reports
   without `-jit`. Each action lowers, or none does: a model of which one
   does not runs as the engine with the JIT below.
+- On a variable that is a subset, `S \cup {...}` and `S \ {...}` (`@ \cup {...}`
+  and `@ \ {...}` in an EXCEPT) set and clear bits in the successor's words,
+  and `\E` and `\A` over `S \ T`, T a variable, run over S and test `\notin T`:
+  the sets themselves are never made.
 - The lowered actions are written as C, which cc builds in the background
   once the check has run 0.2 s (a short check builds nothing); each action
   runs as its code once it is loaded, and before that as its tree. A part
