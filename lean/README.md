@@ -169,7 +169,8 @@ it is, so a `\/` or `/\` that another side decides is proved (`Core.unread`: `\E
 never has a value). A `LET F(p, ...) == b IN e` whose every application of `F` in `e`, reached through the arguments of
 operators and under a binder, in a record, an `EXCEPT`, a `CASE` or a nested `LET` (where no name it binds is
 `F` or one `b` has), has an argument that is a function over all of `Nat`, `Int` or `STRING` is read as `e` with each
-application `F(a, ...)` written as `LET p == a IN ... b` (`Expr.pushCall`, `den_pushCall`), which the walk of functions kept
+application `F(a, ...)` written as `LET p == a IN ... b` (`Expr.pushCall`, `den_pushCall`; an argument may be a name that a
+binder on the way to the call has bound, which no operator is), which the walk of functions kept
 unevaluated reads. A module's definitions and assumptions are read so (`Module.rewriteForms`,
 in `checked`), and a line of such a module is `proved as written`: the
 definitions as written mean what they do read so (`scopeOf_forms`), where no definition or

@@ -111,12 +111,17 @@ def Expr.infFcn : Expr → Bool
   | .bind .fcn _ (.name s) _ => s == "Nat" || s == "Int" || s == "STRING"
   | _ => false
 
+/-- A name among `bs`, the names binders have bound, each to a value and no operator. -/
+def Expr.isBound (bs : List String) : Expr → Bool
+  | .name g => bs.contains g
+  | _ => false
+
 /-- Whether the call `x(args)` of `LET x(ps) == b IN ...` is read as the `LET`s of the parameters: each
-argument is one `den` reads as an expression and mentions no parameter, and one is a function over all of
-`Nat`, `Int` or `STRING`. -/
-def Expr.callOk (ps : List String) (args : List Expr) : Bool :=
+argument is one `den` reads as an expression, or a name a binder (`bs`) has bound, and mentions no parameter, and
+one is a function over all of `Nat`, `Int` or `STRING`. -/
+def Expr.callOk (bs : List String) (ps : List String) (args : List Expr) : Bool :=
   !ps.isEmpty && ps.length == args.length &&
-    args.all (fun a => a.argLike && ps.all fun p => !(Spec.Model.allNames a).contains p) && args.any Expr.infFcn
+    args.all (fun a => (a.argLike || a.isBound bs) && ps.all fun p => !(Spec.Model.allNames a).contains p) && args.any Expr.infFcn
 
 /-- The binders whose body `den` reads in the scope of the name alone: not `f[x \in S] == e`, which binds `f` too,
 nor `SelectSeq`'s. -/
@@ -131,28 +136,29 @@ def Expr.pushFree (x : String) (b : Expr) (y : String) : Bool :=
 
 /-- `e` with each call `x(args)` that `callOk` accepts written as `Expr.letCall`, where `e` reaches it along its
 operators' arguments (each one `den` reads as an expression), and under a binder, a record, an `EXCEPT`, a `CASE`
-and a `LET`, each of whose names is `pushFree`. -/
-def Expr.pushCall (x : String) (ps : List String) (b : Expr) : Expr → Expr
-  | .op y args =>
-    if y == x then (if Expr.callOk ps args then Expr.letCall ps args b else .op y args)
-    else .op y (args.attach.map fun ⟨a, _⟩ => Expr.pushCall x ps b a)
-  | .bind k y s body =>
-    if k.plain && Expr.pushFree x b y then .bind k y (Expr.pushCall x ps b s) (Expr.pushCall x ps b body)
+and a `LET`, each of whose names is `pushFree`; `bs` are the names the binders on the way have bound to a value. -/
+def Expr.pushCall (x : String) (ps : List String) (b : Expr) : List String → Expr → Expr
+  | bs, .op y args =>
+    if y == x then (if Expr.callOk bs ps args then Expr.letCall ps args b else .op y args)
+    else .op y (args.attach.map fun ⟨a, _⟩ => Expr.pushCall x ps b bs a)
+  | bs, .bind k y s body =>
+    if k.plain && Expr.pushFree x b y then .bind k y (Expr.pushCall x ps b bs s) (Expr.pushCall x ps b (y :: bs) body)
     else .bind k y s body
-  | .record fs => .record (fs.attach.map fun ⟨fe, _⟩ => (fe.1, Expr.pushCall x ps b fe.2))
-  | .except f us =>
+  | bs, .record fs => .record (fs.attach.map fun ⟨fe, _⟩ => (fe.1, Expr.pushCall x ps b bs fe.2))
+  | bs, .except f us =>
     if Expr.pushFree x b "@" then
-      .except (Expr.pushCall x ps b f) (us.attach.map fun ⟨q, _⟩ =>
-        (q.1.attach.map fun ⟨k, _⟩ => Expr.pushCall x ps b k, Expr.pushCall x ps b q.2))
+      .except (Expr.pushCall x ps b bs f) (us.attach.map fun ⟨q, _⟩ =>
+        (q.1.attach.map fun ⟨k, _⟩ => Expr.pushCall x ps b bs k, Expr.pushCall x ps b bs q.2))
     else .except f us
-  | .letIn y qs d body =>
+  | bs, .letIn y qs d body =>
     if Expr.pushFree x b y && qs.all (Expr.pushFree x b) then
-      .letIn y qs (Expr.pushCall x ps b d) (Expr.pushCall x ps b body)
+      .letIn y qs (Expr.pushCall x ps b (bs.filter (!qs.contains ·)) d)
+        (Expr.pushCall x ps b (if qs.isEmpty then y :: bs else bs.filter (· != y)) body)
     else .letIn y qs d body
-  | .case arms other => .case (arms.attach.map fun ⟨a, _⟩ => (Expr.pushCall x ps b a.1, Expr.pushCall x ps b a.2))
-      (match other with | some o => some (Expr.pushCall x ps b o) | none => none)
-  | e => e
-termination_by e => sizeOf e
+  | bs, .case arms other => .case (arms.attach.map fun ⟨a, _⟩ => (Expr.pushCall x ps b bs a.1, Expr.pushCall x ps b bs a.2))
+      (match other with | some o => some (Expr.pushCall x ps b bs o) | none => none)
+  | _, e => e
+termination_by bs e => sizeOf e
 decreasing_by
   all_goals simp_wf
   all_goals first
@@ -191,8 +197,8 @@ def Expr.onePointNode : Expr → Expr
   | e@(.bind .choose x (.name "$any") (.op "=" [.name y, d])) =>
     if x == y && !(Spec.Model.allNames d).contains x then (if d.argLike then d else .letIn x [] d (.name x)) else e
   | e@(.letIn x ps b body) =>
-    if Expr.inlinable x ps b (Expr.pushCall x ps b body) && (Spec.Model.allNames body).contains x
-    then Expr.pushCall x ps b body else e
+    if Expr.inlinable x ps b (Expr.pushCall x ps b [] body) && (Spec.Model.allNames body).contains x
+    then Expr.pushCall x ps b [] body else e
   | e => e
 
 /-- `e` with each of the forms written as its bounded form or its value. -/
@@ -266,58 +272,58 @@ theorem Expr.onePoint_letIn (x : String) (ps : List String) (d body : Expr) :
 /-- `pushCall` of an expression that is none of the others. -/
 macro "push_leaf" : tactic => `(tactic| (rw [Expr.pushCall] <;> first | rfl | (intros; contradiction)))
 
-theorem Expr.pushCall_bool (x : String) (ps : List String) (b : Expr) (n : Bool) :
-    Expr.pushCall x ps b (.bool n) = .bool n := by push_leaf
+theorem Expr.pushCall_bool (x : String) (ps : List String) (b : Expr) (bs : List String) (n : Bool) :
+    Expr.pushCall x ps b bs (.bool n) = .bool n := by push_leaf
 
-theorem Expr.pushCall_int (x : String) (ps : List String) (b : Expr) (n : Int) :
-    Expr.pushCall x ps b (.int n) = .int n := by push_leaf
+theorem Expr.pushCall_int (x : String) (ps : List String) (b : Expr) (bs : List String) (n : Int) :
+    Expr.pushCall x ps b bs (.int n) = .int n := by push_leaf
 
-theorem Expr.pushCall_str (x : String) (ps : List String) (b : Expr) (n : String) :
-    Expr.pushCall x ps b (.str n) = .str n := by push_leaf
+theorem Expr.pushCall_str (x : String) (ps : List String) (b : Expr) (bs : List String) (n : String) :
+    Expr.pushCall x ps b bs (.str n) = .str n := by push_leaf
 
-theorem Expr.pushCall_name (x : String) (ps : List String) (b : Expr) (n : String) :
-    Expr.pushCall x ps b (.name n) = .name n := by
+theorem Expr.pushCall_name (x : String) (ps : List String) (b : Expr) (bs : List String) (n : String) :
+    Expr.pushCall x ps b bs (.name n) = .name n := by
   push_leaf
 
-theorem Expr.pushCall_lambda (x : String) (ps : List String) (b : Expr) (qs : List String) (e : Expr) :
-    Expr.pushCall x ps b (.lambda qs e) = .lambda qs e := by
+theorem Expr.pushCall_lambda (x : String) (ps : List String) (b : Expr) (bs : List String) (qs : List String) (e : Expr) :
+    Expr.pushCall x ps b bs (.lambda qs e) = .lambda qs e := by
   push_leaf
 
-theorem Expr.pushCall_record (x : String) (ps : List String) (b : Expr) (fs : List (String × Expr)) :
-    Expr.pushCall x ps b (.record fs) = .record (fs.map fun fe => (fe.1, Expr.pushCall x ps b fe.2)) := by
+theorem Expr.pushCall_record (x : String) (ps : List String) (b : Expr) (bs : List String) (fs : List (String × Expr)) :
+    Expr.pushCall x ps b bs (.record fs) = .record (fs.map fun fe => (fe.1, Expr.pushCall x ps b bs fe.2)) := by
   rw [Expr.pushCall]
-  exact congrArg Expr.record (List.attach_map_val (f := fun fe : String × Expr => (fe.1, Expr.pushCall x ps b fe.2)))
+  exact congrArg Expr.record (List.attach_map_val (f := fun fe : String × Expr => (fe.1, Expr.pushCall x ps b bs fe.2)))
 
-theorem Expr.pushCall_recordSet (x : String) (ps : List String) (b : Expr) (fs : List (String × Expr)) :
-    Expr.pushCall x ps b (.recordSet fs) = .recordSet fs := by push_leaf
+theorem Expr.pushCall_recordSet (x : String) (ps : List String) (b : Expr) (bs : List String) (fs : List (String × Expr)) :
+    Expr.pushCall x ps b bs (.recordSet fs) = .recordSet fs := by push_leaf
 
-theorem Expr.pushCall_except (x : String) (ps : List String) (b : Expr) (f : Expr) (us : List (List Expr × Expr)) :
-    Expr.pushCall x ps b (.except f us) =
+theorem Expr.pushCall_except (x : String) (ps : List String) (b : Expr) (bs : List String) (f : Expr) (us : List (List Expr × Expr)) :
+    Expr.pushCall x ps b bs (.except f us) =
       if Expr.pushFree x b "@" then
-        .except (Expr.pushCall x ps b f) (us.map fun q => (q.1.map (Expr.pushCall x ps b), Expr.pushCall x ps b q.2))
+        .except (Expr.pushCall x ps b bs f) (us.map fun q => (q.1.map (Expr.pushCall x ps b bs), Expr.pushCall x ps b bs q.2))
       else .except f us := by
   rw [Expr.pushCall]
   split
   · refine congrArg (Expr.except _) ?_
-    rw [← List.attach_map_val (l := us) (f := fun q : List Expr × Expr => (q.1.map (Expr.pushCall x ps b), Expr.pushCall x ps b q.2))]
+    rw [← List.attach_map_val (l := us) (f := fun q : List Expr × Expr => (q.1.map (Expr.pushCall x ps b bs), Expr.pushCall x ps b bs q.2))]
     refine List.map_congr_left fun q _ => ?_
-    rw [← List.attach_map_val (l := q.1.1) (f := Expr.pushCall x ps b)]
+    rw [← List.attach_map_val (l := q.1.1) (f := Expr.pushCall x ps b bs)]
   · rfl
 
-theorem Expr.pushCall_case (x : String) (ps : List String) (b : Expr) (arms : List (Expr × Expr)) (other : Option Expr) :
-    Expr.pushCall x ps b (.case arms other) =
-      .case (arms.map fun a => (Expr.pushCall x ps b a.1, Expr.pushCall x ps b a.2)) (other.map (Expr.pushCall x ps b)) := by
-  have h1 := congrArg (fun l => Expr.case l (other.map (Expr.pushCall x ps b)))
-    (List.attach_map_val (l := arms) (f := fun a : Expr × Expr => (Expr.pushCall x ps b a.1, Expr.pushCall x ps b a.2)))
+theorem Expr.pushCall_case (x : String) (ps : List String) (b : Expr) (bs : List String) (arms : List (Expr × Expr)) (other : Option Expr) :
+    Expr.pushCall x ps b bs (.case arms other) =
+      .case (arms.map fun a => (Expr.pushCall x ps b bs a.1, Expr.pushCall x ps b bs a.2)) (other.map (Expr.pushCall x ps b bs)) := by
+  have h1 := congrArg (fun l => Expr.case l (other.map (Expr.pushCall x ps b bs)))
+    (List.attach_map_val (l := arms) (f := fun a : Expr × Expr => (Expr.pushCall x ps b bs a.1, Expr.pushCall x ps b bs a.2)))
   refine Eq.trans ?_ h1
   cases other
   · rw [Expr.pushCall]; rfl
   · rw [Expr.pushCall]; rfl
 
-theorem Expr.pushCall_op (x : String) (ps : List String) (b : Expr) (y : String) (args : List Expr) :
-    Expr.pushCall x ps b (.op y args) =
-      if y == x then (if Expr.callOk ps args then Expr.letCall ps args b else .op y args)
-      else .op y (args.map (Expr.pushCall x ps b)) := by
+theorem Expr.pushCall_op (x : String) (ps : List String) (b : Expr) (bs : List String) (y : String) (args : List Expr) :
+    Expr.pushCall x ps b bs (.op y args) =
+      if y == x then (if Expr.callOk bs ps args then Expr.letCall ps args b else .op y args)
+      else .op y (args.map (Expr.pushCall x ps b bs)) := by
   rw [Expr.pushCall]; simp
 
 /-- `e` with the forms written as their bounded form or value, unless a name it
@@ -439,15 +445,55 @@ theorem isAny_false {S : Expr} (h : S.isAny = false) : S ≠ .name "$any" := by
 theorem mem_enum1_iff (h : M.Axioms) (D u : U) : M.holds (M.mem u (M.enum [D])) ↔ M.holds (M.eq u D) := by
   rw [holds_mem_enum h, holds_eq]; simp
 
+/-- `g` is not an operator of the scope. -/
+def NotOp (ρ : Scope U) (g : _root_.String) : Prop := ∀ f, ρ.lookup g ≠ some (Meaning.op f)
+
+theorem NotOp.cons {ρ : Scope U} {g y : _root_.String} (h : g = y ∨ NotOp ρ g) (e : Exp U) :
+    NotOp ((y, Meaning.exp e) :: ρ) g := fun f hf => by
+  by_cases hg : g = y
+  · subst hg; simp [List.lookup] at hf
+  · simp only [List.lookup, beq_false_of_ne hg] at hf; exact h.resolve_left hg f hf
+
+theorem NotOp.cons_ne {ρ : Scope U} {g y : _root_.String} (h : NotOp ρ g) (hg : g ≠ y) (w : Meaning U) :
+    NotOp ((y, w) :: ρ) g := fun f hf => by
+  simp only [List.lookup, beq_false_of_ne hg] at hf; exact h f hf
+
+theorem NotOp.append {ρ : Scope U} {g : _root_.String} (h : NotOp ρ g) (l : Scope U) (hg : g ∉ l.map (·.1)) :
+    NotOp (l ++ ρ) g := fun f hf => by
+  rw [lookup_app_not hg] at hf; exact h f hf
+
+/-- Arguments each `den` reads as an expression, or a name that is not an operator. -/
+def ArgPlain (ρ : Scope U) (a : Expr) : Prop := a.argLike = true ∨ ∃ g, a = .name g ∧ NotOp ρ g
+
+theorem argPlain_of_bound {bs : List _root_.String} {ρ : Scope U} (hbs : ∀ g ∈ bs, NotOp ρ g) {a : Expr}
+    (h : (a.argLike || a.isBound bs) = true) : ArgPlain ρ a := by
+  rcases Bool.or_eq_true_iff.1 h with h | h
+  · exact .inl h
+  · cases a with
+    | name g => exact .inr ⟨g, rfl, hbs g (List.contains_iff_mem.1 (by simpa [Expr.isBound] using h))⟩
+    | _ => simp [Expr.isBound] at h
+
 theorem denArgs_cons_plain {ρ : Scope U} {e : Expr} (h : e.argLike = true) (es : List Expr) :
     M.denArgs ρ (e :: es) = .exp (M.den ρ e) :: M.denArgs ρ es := by
   cases e <;> first | (simp [Expr.argLike] at h; done) | (rw [denArgs]; all_goals (intros; contradiction))
 
-theorem denArgs_plain {ρ : Scope U} : ∀ {args : List Expr}, (∀ a ∈ args, a.argLike = true) →
+theorem denArgs_cons_name {ρ : Scope U} {g : _root_.String} (h : NotOp ρ g) (es : List Expr) :
+    M.denArgs ρ (.name g :: es) = .exp (M.den ρ (.name g)) :: M.denArgs ρ es := by
+  rw [denArgs]
+  cases hl : ρ.lookup g with
+  | none => rfl
+  | some w => cases w with
+    | exp e => rfl
+    | op f => exact absurd hl (h f)
+
+theorem denArgs_plain {ρ : Scope U} : ∀ {args : List Expr}, (∀ a ∈ args, ArgPlain ρ a) →
     M.denArgs ρ args = args.map fun a => .exp (M.den ρ a)
   | [], _ => by simp [denArgs]
   | a :: args, h => by
-    rw [denArgs_cons_plain (h a (.head _)), denArgs_plain (fun b hb => h b (.tail _ hb))]; rfl
+    rw [List.map_cons, ← denArgs_plain (fun b hb => h b (.tail _ hb))]
+    rcases h a (.head _) with ha | ⟨g, rfl, hg⟩
+    · rw [denArgs_cons_plain ha]
+    · rw [denArgs_cons_name hg]
 
 theorem den_letCall : ∀ (ps : List _root_.String) (args : List Expr) (b : Expr) (ρ : Scope U),
     args.length = ps.length → ps.Nodup → (∀ a ∈ args, ∀ p ∈ ps, p ∉ allNames a) →
@@ -488,8 +534,8 @@ theorem letCall_argLike {ps : List _root_.String} {args : List Expr} {b : Expr} 
     | nil => simp at hl
     | cons a args => rfl
 
-theorem pushCall_argLike {x : _root_.String} {ps : List _root_.String} {b : Expr} {e : Expr} (h : e.argLike = true) :
-    (Expr.pushCall x ps b e).argLike = true := by
+theorem pushCall_argLike {x : _root_.String} {ps : List _root_.String} {b : Expr} {bs : List _root_.String} {e : Expr} (h : e.argLike = true) :
+    (Expr.pushCall x ps b bs e).argLike = true := by
   cases e with
   | op y args =>
     rw [Expr.pushCall_op]
@@ -510,9 +556,9 @@ theorem pushCall_argLike {x : _root_.String} {ps : List _root_.String} {b : Expr
   | letIn y qs d body => rw [Expr.pushCall]; split <;> rfl
   | case arms other => rw [Expr.pushCall_case]; rfl
 
-theorem denArgs_pushCall {x : _root_.String} {ps : List _root_.String} {b : Expr} (ρ : Scope U) :
-    ∀ args : List Expr, (∀ a ∈ args, M.den ρ (Expr.pushCall x ps b a) = M.den ρ a) →
-    M.denArgs ρ (args.map (Expr.pushCall x ps b)) = M.denArgs ρ args
+theorem denArgs_pushCall {x : _root_.String} {ps : List _root_.String} {b : Expr} {bs : List _root_.String} (ρ : Scope U) :
+    ∀ args : List Expr, (∀ a ∈ args, M.den ρ (Expr.pushCall x ps b bs a) = M.den ρ a) →
+    M.denArgs ρ (args.map (Expr.pushCall x ps b bs)) = M.denArgs ρ args
   | [], _ => rfl
   | a :: args, h => by
     have ih := denArgs_pushCall (x := x) (ps := ps) (b := b) ρ args fun a ha => h a (.tail _ ha)
@@ -523,8 +569,8 @@ theorem denArgs_pushCall {x : _root_.String} {ps : List _root_.String} {b : Expr
       · rw [Expr.pushCall_name, denArgs, denArgs, ih]
       · rw [Expr.pushCall_lambda, denArgs, denArgs, ih]
 
-theorem pushCall_any {x : _root_.String} {ps : List _root_.String} {b : Expr} {s : Expr} :
-    Expr.pushCall x ps b s = .name "$any" ↔ s = .name "$any" := by
+theorem pushCall_any {x : _root_.String} {ps : List _root_.String} {b : Expr} {bs : List _root_.String} {s : Expr} :
+    Expr.pushCall x ps b bs s = .name "$any" ↔ s = .name "$any" := by
   constructor
   · intro h
     cases s with
@@ -548,7 +594,7 @@ theorem pushCall_any {x : _root_.String} {ps : List _root_.String} {b : Expr} {s
     | except f us => rw [Expr.pushCall_except] at h; split at h <;> cases h
     | letIn y qs d body => rw [Expr.pushCall] at h; split at h <;> cases h
     | case arms other => rw [Expr.pushCall_case] at h; cases h
-  · rintro rfl; exact Expr.pushCall_name _ _ _ _
+  · rintro rfl; exact Expr.pushCall_name _ _ _ _ _
 
 /-- A scope of names `pushFree` leaves `x` and what `b` reads as they are. -/
 theorem pushFree_env {x : _root_.String} {ps : List _root_.String} {b : Expr} {ρ₀ ρ₁ σ : Scope U}
@@ -568,22 +614,22 @@ theorem pushFree_env {x : _root_.String} {ps : List _root_.String} {b : Expr} {�
     rw [lookup_app_not hx]; exact hag z hz
 
 theorem den_pushCall {x : _root_.String} {ps : List _root_.String} {b : Expr} {ρ₀ : Scope U} (hnd : ps.Nodup) :
-    ∀ (e : Expr) (ρ₁ : Scope U), ρ₁.lookup x = some (.op fun as => M.den (M.bindParams ps as ++ ρ₀) b) →
-    (∀ z, Mentions z b → ρ₀.lookup z = ρ₁.lookup z) →
-    M.den ρ₁ (Expr.pushCall x ps b e) = M.den ρ₁ e
-  | .op y args, ρ₁, hF, hag => by
+    ∀ (bs : List _root_.String) (e : Expr) (ρ₁ : Scope U), ρ₁.lookup x = some (.op fun as => M.den (M.bindParams ps as ++ ρ₀) b) →
+    (∀ z, Mentions z b → ρ₀.lookup z = ρ₁.lookup z) → (∀ g ∈ bs, NotOp ρ₁ g) →
+    M.den ρ₁ (Expr.pushCall x ps b bs e) = M.den ρ₁ e
+  | bs, .op y args, ρ₁, hF, hag, hbs => by
     rw [Expr.pushCall_op]
     by_cases hy : y = x
     · subst hy
       rw [if_pos (beq_self_eq_true _)]
-      by_cases hc : Expr.callOk ps args = true
+      by_cases hc : Expr.callOk bs ps args = true
       · rw [if_pos hc]
         simp only [Expr.callOk, Bool.and_eq_true, beq_iff_eq, List.all_eq_true, List.contains_iff_mem,
           Bool.not_eq_true'] at hc
         obtain ⟨⟨⟨hne, hl⟩, hargs⟩, -⟩ := hc
-        have hfresh : ∀ a ∈ args, a.argLike = true ∧ ∀ p ∈ ps, p ∉ allNames a := fun a ha => by
+        have hfresh : ∀ a ∈ args, ArgPlain ρ₁ a ∧ ∀ p ∈ ps, p ∉ allNames a := fun a ha => by
           have := hargs a ha
-          refine ⟨this.1, fun q hq hm => ?_⟩
+          refine ⟨argPlain_of_bound hbs this.1, fun q hq hm => ?_⟩
           have := this.2 q hq; rw [List.contains_iff_mem.2 hm] at this; cases this
         rw [den_letCall ps args b ρ₁ hl.symm hnd (fun a ha p hp => (hfresh a ha).2 p hp)]
         conv => rhs; rw [den]
@@ -600,26 +646,27 @@ theorem den_pushCall {x : _root_.String} {ps : List _root_.String} {b : Expr} {�
           exact (hag z hz).symm
       · rw [if_neg hc]
     · rw [if_neg (by simpa using hy)]
-      have hD : ∀ a ∈ args, M.den ρ₁ (Expr.pushCall x ps b a) = M.den ρ₁ a := fun a ha => by
+      have hD : ∀ a ∈ args, M.den ρ₁ (Expr.pushCall x ps b bs a) = M.den ρ₁ a := fun a ha => by
         have := List.sizeOf_lt_of_mem ha
-        exact den_pushCall hnd a ρ₁ hF hag
+        exact den_pushCall hnd bs a ρ₁ hF hag hbs
       rw [den, den, denArgs_pushCall ρ₁ args hD, denList_eq, denList_eq, List.map_map, List.isEmpty_map]
-      have e2 : args.map (M.den ρ₁ ∘ Expr.pushCall x ps b) = args.map (M.den ρ₁) :=
+      have e2 : args.map (M.den ρ₁ ∘ Expr.pushCall x ps b bs) = args.map (M.den ρ₁) :=
         List.map_congr_left fun a ha => by simp only [Function.comp, hD a ha]
       simp only [e2]
-  | .bool _, ρ₁, _, _ | .int _, ρ₁, _, _ | .str _, ρ₁, _, _ => by push_leaf
-  | .name n, ρ₁, _, _ => by rw [Expr.pushCall_name]
-  | .lambda qs e, ρ₁, _, _ => by rw [Expr.pushCall_lambda]
-  | .bind k y s body, ρ₁, hF, hag => by
+  | bs, .bool _, ρ₁, _, _, _ | bs, .int _, ρ₁, _, _, _ | bs, .str _, ρ₁, _, _, _ => by push_leaf
+  | bs, .name n, ρ₁, _, _, _ => by rw [Expr.pushCall_name]
+  | bs, .lambda qs e, ρ₁, _, _, _ => by rw [Expr.pushCall_lambda]
+  | bs, .bind k y s body, ρ₁, hF, hag, hbs => by
     rw [Expr.pushCall]
     split
     · next hc =>
       simp only [Bool.and_eq_true] at hc
-      have hS := den_pushCall hnd s ρ₁ hF hag
-      have hB : ∀ u : U, M.den ((y, .exp fun _ => u) :: ρ₁) (Expr.pushCall x ps b body) =
+      have hS := den_pushCall hnd bs s ρ₁ hF hag hbs
+      have hB : ∀ u : U, M.den ((y, .exp fun _ => u) :: ρ₁) (Expr.pushCall x ps b (y :: bs) body) =
           M.den ((y, .exp fun _ => u) :: ρ₁) body := fun u => by
         have h := pushFree_env (σ := [(y, .exp fun _ => u)]) hF hag (by simpa using hc.2)
-        exact den_pushCall hnd body _ h.1 h.2
+        exact den_pushCall hnd (y :: bs) body _ h.1 h.2 fun g hg => NotOp.cons
+          ((List.mem_cons.1 hg).imp id (hbs g)) _
       have hp := hc.1
       cases k <;> simp only [Binder.plain, Bool.false_eq_true] at hp
       all_goals
@@ -629,27 +676,27 @@ theorem den_pushCall {x : _root_.String} {ps : List _root_.String} {b : Expr} {�
           conv => lhs; rw [den]
           conv => rhs; rw [den]
           simp only [hB]
-        · have hs' : Expr.pushCall x ps b s ≠ .name "$any" := fun h => hs (pushCall_any.1 h)
+        · have hs' : Expr.pushCall x ps b bs s ≠ .name "$any" := fun h => hs (pushCall_any.1 h)
           rw [den, den] <;> first | exact hs | exact hs' | simp only [hS, hB]
     · rfl
-  | .record fs, ρ₁, hF, hag => by
+  | bs, .record fs, ρ₁, hF, hag, hbs => by
     rw [Expr.pushCall_record, den, den, denFields_eq, denFields_eq]
-    have hF' : (fs.map fun fe => (fe.1, Expr.pushCall x ps b fe.2)).map (M.den ρ₁ ·.2) = fs.map (M.den ρ₁ ·.2) := by
+    have hF' : (fs.map fun fe => (fe.1, Expr.pushCall x ps b bs fe.2)).map (M.den ρ₁ ·.2) = fs.map (M.den ρ₁ ·.2) := by
       rw [List.map_map]
       refine List.map_congr_left fun (fe : _root_.String × Expr) hfe => ?_
       have : sizeOf fe.2 < sizeOf fe := by cases fe; simp; omega
       have := List.sizeOf_lt_of_mem hfe
-      exact den_pushCall hnd fe.2 ρ₁ hF hag
-    have hK : (fs.map fun fe => (fe.1, Expr.pushCall x ps b fe.2)).map (fun (k, _) => M.str k) =
+      exact den_pushCall hnd bs fe.2 ρ₁ hF hag hbs
+    have hK : (fs.map fun fe => (fe.1, Expr.pushCall x ps b bs fe.2)).map (fun (k, _) => M.str k) =
         fs.map (fun (k, _) => M.str k) := by simp [List.map_map, Function.comp_def]
     simp only [hF', hK]
-  | .recordSet fs, ρ₁, hF, hag => by rw [Expr.pushCall_recordSet]
-  | .except f us, ρ₁, hF, hag => by
+  | bs, .recordSet fs, ρ₁, hF, hag, hbs => by rw [Expr.pushCall_recordSet]
+  | bs, .except f us, ρ₁, hF, hag, hbs => by
     rw [Expr.pushCall_except]
     split
     · next hc =>
-      have hf := den_pushCall hnd f ρ₁ hF hag
-      have hU : (us.map fun q => (q.1.map (Expr.pushCall x ps b), Expr.pushCall x ps b q.2)).map
+      have hf := den_pushCall hnd bs f ρ₁ hF hag hbs
+      have hU : (us.map fun q => (q.1.map (Expr.pushCall x ps b bs), Expr.pushCall x ps b bs q.2)).map
           (fun q => (q.1.map (M.den ρ₁), fun old => M.den (("@", Meaning.exp fun _ => old) :: ρ₁) q.2)) =
           us.map fun q => (q.1.map (M.den ρ₁), fun old => M.den (("@", Meaning.exp fun _ => old) :: ρ₁) q.2) := by
         rw [List.map_map]
@@ -661,36 +708,50 @@ theorem den_pushCall {x : _root_.String} {ps : List _root_.String} {b : Expr} {�
         congr 1
         · exact List.map_congr_left fun k hk => by
             have := List.sizeOf_lt_of_mem hk
-            exact den_pushCall hnd k ρ₁ hF hag
+            exact den_pushCall hnd bs k ρ₁ hF hag hbs
         · funext old
           have h := pushFree_env (σ := [("@", Meaning.exp fun _ => old)]) hF hag (by simpa using hc)
-          exact den_pushCall hnd q.2 _ h.1 h.2
+          exact den_pushCall hnd bs q.2 _ h.1 h.2 fun g hg => NotOp.cons (.inr (hbs g hg)) _
       rw [den, den, denUpdates_eq, denUpdates_eq, hf, hU]
     · rfl
-  | .letIn y qs d body, ρ₁, hF, hag => by
+  | bs, .letIn y qs d body, ρ₁, hF, hag, hbs => by
     rw [Expr.pushCall]
     split
     · next hc =>
       simp only [Bool.and_eq_true, List.all_eq_true] at hc
-      have hB : ∀ m : Meaning U, M.den ((y, m) :: ρ₁) (Expr.pushCall x ps b body) = M.den ((y, m) :: ρ₁) body :=
-        fun m => by
+      have hB : ∀ (bs' : List _root_.String) (m : Meaning U),
+          (∀ g ∈ bs', NotOp ((y, m) :: ρ₁) g) →
+          M.den ((y, m) :: ρ₁) (Expr.pushCall x ps b bs' body) = M.den ((y, m) :: ρ₁) body :=
+        fun bs' m hb' => by
           have h := pushFree_env (σ := [(y, m)]) hF hag (by simpa using hc.1)
-          exact den_pushCall hnd body _ h.1 h.2
+          exact den_pushCall hnd bs' body _ h.1 h.2 hb'
       have hD : ∀ l : Scope U, (∀ k ∈ l.map (·.1), Expr.pushFree x b k = true) →
-          M.den (l ++ ρ₁) (Expr.pushCall x ps b d) = M.den (l ++ ρ₁) d := fun l hl => by
+          (∀ g ∈ bs.filter (!qs.contains ·), NotOp (l ++ ρ₁) g) →
+          M.den (l ++ ρ₁) (Expr.pushCall x ps b (bs.filter (!qs.contains ·)) d) = M.den (l ++ ρ₁) d := fun l hl hb' => by
         have h := pushFree_env hF hag hl
-        exact den_pushCall hnd d _ h.1 h.2
-      have hD0 := hD [] (by simp)
+        exact den_pushCall hnd _ d _ h.1 h.2 hb'
+      have hD0 := hD [] (by simp) (fun g hg => hbs g ((List.mem_filter.1 hg).1))
       simp only [List.nil_append] at hD0
-      have hDf : (fun as => M.den (M.bindParams qs as ++ ρ₁) (Expr.pushCall x ps b d)) =
+      have hDf : (fun as => M.den (M.bindParams qs as ++ ρ₁) (Expr.pushCall x ps b (bs.filter (!qs.contains ·)) d)) =
           fun as => M.den (M.bindParams qs as ++ ρ₁) d := funext fun as =>
-        hD _ (by rw [bindParams_keys]; exact hc.2)
+        hD _ (by rw [bindParams_keys]; exact hc.2) (fun g hg => (hbs g ((List.mem_filter.1 hg).1)).append _ (by
+          rw [bindParams_keys]; intro hm
+          have := List.mem_filter.1 hg
+          have h2 := this.2
+          simp [List.contains_iff_mem.2 hm] at h2
+          exact h2 hm))
       rw [den, den]
-      simp only [hB, hD0, hDf]
+      by_cases hq : qs.isEmpty = true
+      · simp only [hq, ↓reduceIte]
+        simp only [hB (y :: bs) _ (fun g hg => NotOp.cons ((List.mem_cons.1 hg).imp id (hbs g)) _), hD0, hDf]
+      · have hq' : qs.isEmpty = false := by simpa using hq
+        simp only [hq', Bool.false_eq_true, ↓reduceIte]
+        simp only [hB (bs.filter (· != y)) _ (fun g hg => NotOp.cons_ne (hbs g ((List.mem_filter.1 hg).1)) (by
+          have := List.mem_filter.1 hg; simpa using this.2) _), hD0, hDf]
     · rfl
-  | .case arms other, ρ₁, hF, hag => by
+  | bs, .case arms other, ρ₁, hF, hag, hbs => by
     rw [Expr.pushCall_case]
-    have hA : (arms.map fun a => (Expr.pushCall x ps b a.1, Expr.pushCall x ps b a.2)).map
+    have hA : (arms.map fun a => (Expr.pushCall x ps b bs a.1, Expr.pushCall x ps b bs a.2)).map
         (fun a => (M.den ρ₁ a.1, M.den ρ₁ a.2)) = arms.map fun a => (M.den ρ₁ a.1, M.den ρ₁ a.2) := by
       rw [List.map_map]
       refine List.map_congr_left fun q hq => ?_
@@ -698,13 +759,13 @@ theorem den_pushCall {x : _root_.String} {ps : List _root_.String} {b : Expr} {�
       have h2 : sizeOf q.2 < sizeOf q := by cases q; simp; omega
       have := List.sizeOf_lt_of_mem hq
       simp only [Function.comp]
-      rw [den_pushCall hnd q.1 ρ₁ hF hag, den_pushCall hnd q.2 ρ₁ hF hag]
+      rw [den_pushCall hnd bs q.1 ρ₁ hF hag hbs, den_pushCall hnd bs q.2 ρ₁ hF hag hbs]
     cases other with
     | none => simp only [Option.map_none]; rw [den, den, denArms_eq, denArms_eq, hA]
     | some o =>
       simp only [Option.map_some]
-      rw [den, den, denArms_eq, denArms_eq, hA, den_pushCall hnd o ρ₁ hF hag]
-termination_by e => sizeOf e
+      rw [den, den, denArms_eq, denArms_eq, hA, den_pushCall hnd bs o ρ₁ hF hag hbs]
+termination_by bs e => sizeOf e
 decreasing_by all_goals first | (simp_wf; omega) | (decreasing_tactic <;> omega)
 
 theorem inlinable_not_contains {x : _root_.String} {ps : List _root_.String} {b e' : Expr}
@@ -713,8 +774,8 @@ theorem inlinable_not_contains {x : _root_.String} {ps : List _root_.String} {b 
   exact h.2
 
 theorem pushCall_inl_argLike {x : _root_.String} {ps : List _root_.String} {b body : Expr}
-    (h : Expr.inlinable x ps b (Expr.pushCall x ps b body) = true) (h1 : x ∈ allNames body) :
-    (Expr.pushCall x ps b body).argLike = true := by
+    (h : Expr.inlinable x ps b (Expr.pushCall x ps b [] body) = true) (h1 : x ∈ allNames body) :
+    (Expr.pushCall x ps b [] body).argLike = true := by
   have h2 := inlinable_not_contains h
   cases body with
   | name n => rw [Expr.pushCall_name, List.contains_iff_mem.2 h1] at h2; cases h2
@@ -724,8 +785,8 @@ theorem pushCall_inl_argLike {x : _root_.String} {ps : List _root_.String} {b bo
 
 /-- `LET x(ps) == b IN e` is `e` with the calls of `x` read as `LET`s of the parameters, where that leaves none. -/
 theorem den_letPush {x : _root_.String} {ps : List _root_.String} {b e : Expr}
-    (h : Expr.inlinable x ps b (Expr.pushCall x ps b e) = true) (ρ : Scope U) :
-    M.den ρ (.letIn x ps b e) = M.den ρ (Expr.pushCall x ps b e) := by
+    (h : Expr.inlinable x ps b (Expr.pushCall x ps b [] e) = true) (ρ : Scope U) :
+    M.den ρ (.letIn x ps b e) = M.den ρ (Expr.pushCall x ps b [] e) := by
   have hx := inlinable_not_contains h
   simp only [Expr.inlinable, Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] at h
   obtain ⟨⟨⟨hne, hnd⟩, hm⟩, -⟩ := h
@@ -735,8 +796,8 @@ theorem den_letPush {x : _root_.String} {ps : List _root_.String} {b e : Expr}
       have : (z == x) = false := by
         rw [beq_eq_false_iff_ne]; rintro rfl; exact hxb hz
       simp [List.lookup, this]
-  have key := den_pushCall (M := M) (x := x) (ps := ps) (b := b) (ρ₀ := ρ) hnd e
-    ((x, Meaning.op fun as => M.den (M.bindParams ps as ++ ρ) b) :: ρ) (by simp [List.lookup]) hag
+  have key := den_pushCall (M := M) (x := x) (ps := ps) (b := b) (ρ₀ := ρ) hnd [] e
+    ((x, Meaning.op fun as => M.den (M.bindParams ps as ++ ρ) b) :: ρ) (by simp [List.lookup]) hag (by simp)
   rw [den, if_neg (by simpa using hne), ← key]
   exact den_cons_fresh (by simpa [List.contains_iff_mem] using hx)
 
@@ -883,8 +944,8 @@ theorem onePoint_argLike (e : Expr) : e.onePoint.argLike = e.argLike := by
 
 theorem onePointNode_letIn (x : _root_.String) (ps : List _root_.String) (b body : Expr) :
     (Expr.letIn x ps b body).onePointNode =
-      if Expr.inlinable x ps b (Expr.pushCall x ps b body) && (Spec.Model.allNames body).contains x
-      then Expr.pushCall x ps b body else .letIn x ps b body := rfl
+      if Expr.inlinable x ps b (Expr.pushCall x ps b [] body) && (Spec.Model.allNames body).contains x
+      then Expr.pushCall x ps b [] body else .letIn x ps b body := rfl
 
 theorem onePointNode_ne_any (e : Expr) (h : e ≠ .name "$any") : e.onePointNode ≠ .name "$any" := by
   intro hh

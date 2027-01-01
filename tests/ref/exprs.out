@@ -280,3 +280,8 @@ TRUE
 TRUE
 TRUE
 unknown: a value with a part TLA⁺ leaves open (an integer operand that is not an integer)
+TRUE
+FALSE
+FALSE
+unknown: two values TLA⁺ leaves open, which may be one
+undefined: the operator k without its arguments

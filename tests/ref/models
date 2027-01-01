@@ -328,6 +328,7 @@ FcnLazyUnderBad
 ExceptSelf
 ExceptSelfKey
 ExceptSelfBad
+FcnLazyNameFree
 InstAssumeUndef
 InstAssumeUndefEmpty
 InstAssumeDef
