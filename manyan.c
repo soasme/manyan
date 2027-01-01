@@ -14112,8 +14112,8 @@ static int is_noisy(Expr *e) {
 }
 
 static Cov *cov_forced(Def *d);
-static Value *force(Env *b) {
-    if (b->e && !enabled_now && !(b->def && b->def->kind == D_FCN) && is_noisy(b->e)) return force_impure(b);
+static Value *force_slow(Env *b) {
+    if (b->e && (b->e->noisy != 1 && is_noisy(b->e)) && !enabled_now && !(b->def && b->def->kind == D_FCN)) return force_impure(b);
     if (b->v && !b->stateful) return read_again(b, b->v);
     Value *was = kept_value(b);
     if (was) return read_again(b, was);
@@ -14155,6 +14155,12 @@ static Value *force(Env *b) {
     }
     arena = saved;
     return v;
+}
+
+/* A value kept of a binding that prints nothing is returned at once. */
+static inline Value *force(Env *b) {
+    if (__builtin_expect(b->v && !b->stateful && (!b->e || b->e->noisy == 1), 1)) return read_again(b, b->v);
+    return force_slow(b);
 }
 
 static const char *def_name(Def *d) { return S(d->name); }
