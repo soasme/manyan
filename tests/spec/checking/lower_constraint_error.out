@@ -1,0 +1,23 @@
+Finished computing initial states: 1 distinct state generated.
+Error: The first argument of Assert evaluated to FALSE; the second argument was:
+"boom"
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ s = {}
+/\ x = 0
+
+State 2: <Next line 7, col 12 to line 7, col 40 of module lower_constraint_error>
+/\ s = {}
+/\ x = 1
+
+State 3: <Next line 7, col 12 to line 7, col 40 of module lower_constraint_error>
+/\ s = {}
+/\ x = 2
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 9, column 8 to line 9, column 28 in lower_constraint_error
+
+6 states generated, 5 distinct states found, 3 states left on queue.
+The depth of the complete state graph search is 2.
+exit 14

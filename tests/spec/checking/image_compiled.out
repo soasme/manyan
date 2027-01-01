@@ -1,0 +1,31 @@
+Finished computing initial states: 1 distinct state generated.
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a java.lang.RuntimeException
+: Attempted to select nonexistent field "bal" from the record
+[kind |-> "ping"]
+line 21, col 47 to line 21, col 51 of module image_compiled
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+msgs = {}
+
+State 2: <Vote(0) line 18, col 12 to line 18, col 70 of module image_compiled>
+msgs = {[kind |-> "vote", bal |-> 0]}
+
+State 3: <Ping line 19, col 9 to line 19, col 59 of module image_compiled>
+msgs = {[kind |-> "ping"], [kind |-> "vote", bal |-> 0]}
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 21, column 11 to line 21, column 88 in image_compiled
+1. Line 21, column 27 to line 21, column 88 in image_compiled
+2. Line 21, column 27 to line 21, column 70 in image_compiled
+3. Line 21, column 27 to line 21, column 41 in image_compiled
+4. Line 21, column 46 to line 21, column 70 in image_compiled
+5. Line 21, column 46 to line 21, column 65 in image_compiled
+6. Line 21, column 47 to line 21, column 51 in image_compiled
+
+22 states generated, 13 distinct states found, 6 states left on queue.
+The depth of the complete state graph search is 4.
+exit 75

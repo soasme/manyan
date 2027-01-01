@@ -1,4 +1,4 @@
-# safe-c (https://github.com/safe-c-project/safe-c) over manyan-cli.c (#1543).
+# safe-c (https://github.com/safe-c-project/safe-c) over manyan-comp.c and manyan-cli.c (#1543).
 # It is alpha and runs on Linux and Apple Silicon alone: a check for
 # development, not part of the build, pinned to one release.
 name: safe-c
@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [manyan-cli.c, manyan-safec.h, manyan.h, "tests/safec/**", .github/workflows/safec.yml]
+    paths: [manyan-cli.c, manyan-comp.c, manyan-comp.h, manyan-safec.h, manyan.h, "tests/safec/**", .github/workflows/safec.yml]
   pull_request:
-    paths: [manyan-cli.c, manyan-safec.h, manyan.h, "tests/safec/**", .github/workflows/safec.yml]
+    paths: [manyan-cli.c, manyan-comp.c, manyan-comp.h, manyan-safec.h, manyan.h, "tests/safec/**", .github/workflows/safec.yml]
 
 permissions:
   contents: read

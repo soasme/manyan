@@ -18,7 +18,7 @@ RESETS = ("reset_check", "layout_reset", "free_check", "dist_stop", "jit_abandon
 
 KEPT = {
     "tables, never written": "builtin_names cfg_keywords keywords sany_builtins symbols unicode_symbols "
-        "at_def computed_each_time fast_act_none fast_none fast_rec_none in_builtins builtins_module",
+        "ly_api at_def computed_each_time fast_act_none fast_none fast_rec_none in_builtins builtins_module",
     "the caller's, given before the check": "cur_ir defined ndefined library nlibrary quit validate_report "
         "explore_expr explore_exprs nexplore_exprs explore_invs nexplore_invs explored explored_json exploring loading",
     "the executable's command line, which checks once": "fp_width fp_stop vacuity ir_roundtrip jit_on jit_after",
@@ -31,12 +31,13 @@ KEPT = {
         "part_expand.succs part_behavior.chain part_behavior.kept part_behavior.cap part_behavior.found link_poll.fds",
     "set anew by each use before it is read": "assume_arena cp_s1 cp_s2 dump_redo forked graph_seen "
         "jit_built njit_built capjit_built jit_gn njit_gn capjit_gn jit_index jit_index_cap ly_fail_kind ly_fail_line "
-        "ly_real_emit psearch_shared sym_replay_status",
-    "put back by what set them, however the check ends": "cancel_state memory_default limit_hit interrupted hushed limited nrun_files run_path peers call_primes.depth",
+        "ly_real_emit psearch_shared sym_replay_status ly_comp_wait",
+    "a build abandoned by reset_check, with its code": "ly_build",
+    "put back by what set them, however the check ends": "cancel_state memory_default limit_hit interrupted hushed limited nrun_files run_path peers call_primes.depth ly_probing",
     # functions' statics, as function.name
     "rewritten by each call before it is read": "manyan_error_at.module dist_poll.fds",
     "zeros, only read": "sim_alone.none sim_alone.first",
-    "once for the process, which is its meaning": "jit_compile.registered",
+    "once for the process, which is its meaning": "jit_compile.registered ly_compile.registered",
     "of -backend, tlasm and -coordinator, which only the executable runs": "dist_poll.deaf",
 }
 

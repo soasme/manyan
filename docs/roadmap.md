@@ -52,9 +52,9 @@ and error messages.
 The two releases after those are planned. Whichever finishes first is 0.39.0,
 and the other is 0.40.0.
 
-- **`-comp`** ([milestone 0.39.0](https://github.com/soasme/manyan/milestone/39),
-  [tracker](https://github.com/soasme/manyan/issues/1645)): a compile mode that
-  places first on the [arena](https://tlaplus-arena.julin.ai/report/) in timing
+- **`-jit`** ([milestone 0.39.0](https://github.com/soasme/manyan/milestone/39),
+  [tracker](https://github.com/soasme/manyan/issues/1645)): the compile mode, built
+  as `-comp` and now `-jit`'s, that places first on the [arena](https://tlaplus-arena.julin.ai/report/) in timing
   and scaling, with all suites passing and no answer different from the default
   mode's.
 - **Proved safe** ([milestone 0.40.0](https://github.com/soasme/manyan/milestone/40)):
@@ -838,14 +838,16 @@ for tar and zip, and a small TOML parser.
 The issues are the children of #1435. 0.38.0 also carries the `-backend` work,
 built in `manyan-cli.c` too, in C.
 
-### `-compile`
+### `-comp`
 
-A new engine ([#1455](https://github.com/soasme/manyan/issues/1455), Later):
-`manyan -compile` translates a spec's `Init`, `Next`, invariants and
+A new engine ([#1455](https://github.com/soasme/manyan/issues/1455), goal
+[#1645](https://github.com/soasme/manyan/issues/1645), on branch `comp`):
+`manyan -comp` translates a spec's `Init`, `Next`, invariants and
 properties into instructions once, then runs those to explore states. The
-aim is the fastest TLA⁺ checker. It is opt-in: without it Manyan behaves as
+aim is the fastest TLA⁺ checker. It is now `-jit`'s: `-comp` is an
+alias of `-jit`, until it goes. It is opt-in: without it Manyan behaves as
 it does now, and `-jit` stays, the two sharing code where they can. With
-`-compile` the verdicts, state counts and traces must be the same as
+`-comp` the verdicts, state counts and traces must be the same as
 without, checked by the spec tests and the differential sweeps on both
 engines. What the instructions are is open, and so is which constructs
 compile.

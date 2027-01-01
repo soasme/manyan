@@ -1,0 +1,20 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Evaluating invariant Inv failed.
+The first argument of Assert evaluated to FALSE; the second argument was:
+"boom"
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ s = {}
+/\ x = 0
+
+State 2: <Next line 7, col 12 to line 7, col 40 of module lower_check_error>
+/\ s = {}
+/\ x = 1
+
+State 3: <Next line 7, col 12 to line 7, col 40 of module lower_check_error>
+/\ s = {}
+/\ x = 2
+
+6 states generated, 9 distinct states found, 6 states left on queue.
+The depth of the complete state graph search is 3.
+exit 76

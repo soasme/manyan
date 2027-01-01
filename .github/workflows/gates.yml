@@ -81,7 +81,7 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
-      - run: clang -O1 -g -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all -DFUZZING tests/fuzz_ir.c manyan.c manyan-std.c -lm -pthread -o fuzz-ir
+      - run: clang -O1 -g -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all -DFUZZING tests/fuzz_ir.c manyan.c manyan-std.c manyan-comp.c -lm -pthread -o fuzz-ir
       - run: mkdir -p corpus && ulimit -s 65536 && ./fuzz-ir -max_total_time=$((MINUTES * 60)) -rss_limit_mb=4096 -timeout=60 -print_final_stats=1 corpus tests/fuzz_ir
       - if: failure()
         uses: actions/upload-artifact@v4

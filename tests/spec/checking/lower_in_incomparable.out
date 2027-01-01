@@ -1,0 +1,23 @@
+Finished computing initial states: 1 distinct state generated.
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a java.lang.RuntimeException
+: Attempted to compare string "a" with non-string:
+1
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+s = {}
+
+State 2: <Next line 7, col 9 to line 8, col 58 of module lower_in_incomparable>
+s = {1}
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 7, column 9 to line 8, column 58 in lower_in_incomparable
+1. Line 7, column 12 to line 7, column 23 in lower_in_incomparable
+2. Line 7, column 14 to line 7, column 22 in lower_in_incomparable
+
+4 states generated, 4 distinct states found, 2 states left on queue.
+The depth of the complete state graph search is 2.
+exit 75

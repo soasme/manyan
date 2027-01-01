@@ -77,7 +77,7 @@ TLAPS = $(OBJDIR)/tlaps-1.6.0-pre/tlapm/bin/tlapm
 APALACHE_RUN = env $(if $(findstring /,$(JAVA)),JAVA_HOME=$(abspath $(dir $(JAVA))..)) JVM_ARGS=-Xmx2g $(abspath $(APALACHE))
 APALACHE_JAVA = $(JAVA) -cp $(abspath $(dir $(APALACHE))../lib/apalache.jar)
 
-.PHONY: all lib test test-full-disk test-too-deep test-verdicts test-corpus test-metamorphic test-release-sweep test-pyspec test-pyspec-ports pyspec-venv test-ir fuzz-ir test-spec test-jit test-worker-death test-limits test-again test-claims test-decoded test-recover test-mcp test-spec-oracle bless test-symbolic test-symbolic-oracle bless-symbolic test-typecheck test-typecheck-oracle bless-typecheck test-lint test-lint-oracle bless-lint test-fmt test-fmt-oracle bless-fmt test-tla test-tla-slow test-specs test-specs-tlc tla-tools wasm test-javascript test-rust site sanitize sanitize-linux fuzz fuzz-fmt fuzz-fmt-oracle fuzz-lint fuzz-lint-oracle fuzz-typecheck fuzz-sym fuzz-workers fuzz-oracle fuzz-sim fuzz-check fuzz-live fuzz-ltl fuzz-brute fuzz-while fuzz-minimize fuzz-prove test-sem proofs-sem mutants-sem mutants-spec fuzz-sem fuzz-grid fuzz-model fuzz-joints fuzz-model-simulate fuzz-model-symbolic fuzz-modules fuzz-layout fuzz-notation fuzz-config fuzz-traces fuzz-itf bench full-bench full-bench-symbolic etcd-bench install clean lint lint-fix fuzz-types fuzz-lets fuzz-kept test-kept test-vacuity test-tlasm test-tlasm-net test-backends test-backends-net test-proc test-signals test-parser lint-reset test-examples test-examples-slow etcd-example test-fpwidth test-orphans fuzz-tlasm fuzz-tlasm-libfuzzer test-fpstop test-wide test-state-base test-install test-bench-gate test-ftlc bless-ftlc test-docs test-tmpdirs fuzz-unpack-libfuzzer sanitize-net sanitize-cli
+.PHONY: all lib test test-full-disk test-too-deep test-verdicts test-corpus test-metamorphic test-release-sweep test-pyspec test-pyspec-ports pyspec-venv test-ir fuzz-ir test-spec test-jit test-comp fuzz-lower test-worker-death test-limits test-again test-claims test-decoded test-recover test-mcp test-spec-oracle bless test-symbolic test-symbolic-oracle bless-symbolic test-typecheck test-typecheck-oracle bless-typecheck test-lint test-lint-oracle bless-lint test-fmt test-fmt-oracle bless-fmt test-tla test-tla-slow test-specs test-specs-tlc tla-tools wasm test-javascript test-rust site sanitize sanitize-linux fuzz fuzz-fmt fuzz-fmt-oracle fuzz-lint fuzz-lint-oracle fuzz-typecheck fuzz-sym fuzz-workers fuzz-oracle fuzz-sim fuzz-check fuzz-live fuzz-ltl fuzz-brute fuzz-while fuzz-minimize fuzz-prove test-sem proofs-sem mutants-sem mutants-spec fuzz-sem fuzz-grid fuzz-model fuzz-joints fuzz-model-simulate fuzz-model-symbolic fuzz-modules fuzz-layout fuzz-notation fuzz-config fuzz-traces fuzz-itf bench full-bench full-bench-symbolic etcd-bench install clean lint lint-fix fuzz-types fuzz-lets fuzz-kept test-kept test-vacuity test-tlasm test-tlasm-net test-backends test-backends-net test-proc test-signals test-parser lint-reset test-examples test-examples-slow etcd-example test-fpwidth test-orphans fuzz-tlasm fuzz-tlasm-libfuzzer test-fpstop test-wide test-state-base test-install test-bench-gate test-ftlc bless-ftlc test-docs test-tmpdirs fuzz-unpack-libfuzzer sanitize-net sanitize-cli
 
 all: manyan
 
@@ -115,9 +115,9 @@ PGO_TOOLS =
 endif
 
 # The library, libmanyan, and the manyan command over it.
-LIB_SRC = manyan.c manyan-std.c
+LIB_SRC = manyan.c manyan-std.c manyan-comp.c
 SRC = manyan-cli.c $(LIB_SRC)
-HDR = manyan.h manyan-std.h manyan-safec.h
+HDR = manyan.h manyan-std.h manyan-safec.h manyan-comp.h
 
 manyan: $(SRC) $(HDR)
 ifeq ($(PGO_TOOLS),)
@@ -163,7 +163,7 @@ test-verdicts: manyan
 # What a check found (ManyanOptions.result) is what it printed.
 $(OBJDIR)/manyan-result: tests/result.c $(SRC) $(HDR)
 	mkdir -p $(OBJDIR)
-	$(CC) $(CFLAGS) $(LDFLAGS) tests/result.c manyan-std.c $(LDLIBS) -o $@
+	$(CC) $(CFLAGS) $(LDFLAGS) tests/result.c manyan-std.c manyan-comp.c $(LDLIBS) -o $@
 
 $(OBJDIR)/manyan-cancel: tests/cancel.c $(SRC) $(HDR)
 	mkdir -p $(OBJDIR)
@@ -213,7 +213,7 @@ fuzz-ir: $(OBJDIR)/fuzz-ir
 FUZZ_TIME ?= 60
 $(OBJDIR)/fuzz-manifest $(OBJDIR)/fuzz-lock: tests/fuzz_tlasm.c $(SRC) $(HDR)
 	mkdir -p $(OBJDIR)
-	$(CC) $(CFLAGS) -O1 -g -fsanitize=$(SANITIZERS) -fno-sanitize-recover=all $(SANITIZE_DEFS) $(if $(filter %lock,$@),-DFUZZ_LOCK) tests/fuzz_tlasm.c manyan-std.c $(LDLIBS) -o $@
+	$(CC) $(CFLAGS) -O1 -g -fsanitize=$(SANITIZERS) -fno-sanitize-recover=all $(SANITIZE_DEFS) $(if $(filter %lock,$@),-DFUZZ_LOCK) tests/fuzz_tlasm.c manyan-std.c manyan-comp.c $(LDLIBS) -o $@
 
 fuzz-tlasm: $(OBJDIR)/fuzz-manifest $(OBJDIR)/fuzz-lock
 	$(SANITIZE_ENV) $(OBJDIR)/fuzz-manifest tests/fuzz_tlasm/manifest/*
@@ -223,14 +223,14 @@ fuzz-tlasm-libfuzzer:
 	mkdir -p $(OBJDIR)/corpus-manifest $(OBJDIR)/corpus-lock
 	set -e; for t in manifest lock; do \
 	  flag=; [ $$t = lock ] && flag=-DFUZZ_LOCK; \
-	  clang $(CFLAGS) -O1 -g -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all -DFUZZING $$flag tests/fuzz_tlasm.c manyan-std.c $(LDLIBS) -o $(OBJDIR)/libfuzz-$$t; \
+	  clang $(CFLAGS) -O1 -g -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all -DFUZZING $$flag tests/fuzz_tlasm.c manyan-std.c manyan-comp.c $(LDLIBS) -o $(OBJDIR)/libfuzz-$$t; \
 	  ASAN_OPTIONS=detect_leaks=0 $(OBJDIR)/libfuzz-$$t -max_total_time=$(FUZZ_TIME) -timeout=20 -rss_limit_mb=4096 -close_fd_mask=2 -print_final_stats=1 -artifact_prefix=$(OBJDIR)/$$t- $(OBJDIR)/corpus-$$t tests/fuzz_tlasm/$$t; \
 	done
 
 # A second check in one process prints what a first does, every global reset.
 $(OBJDIR)/manyan-again: tests/again.c $(SRC) $(HDR)
 	mkdir -p $(OBJDIR)
-	$(CC) $(CFLAGS) $(LDFLAGS) tests/again.c manyan-std.c $(LDLIBS) -o $@
+	$(CC) $(CFLAGS) $(LDFLAGS) tests/again.c manyan-std.c manyan-comp.c $(LDLIBS) -o $@
 
 test-again: lint-reset $(OBJDIR)/manyan-again
 	python3 tests/spec_runner.py $(OBJDIR)/manyan-again --strict
@@ -249,7 +249,7 @@ $(OBJDIR)/manyan-parallel: $(SRC) $(HDR)
 # The decoded states' slots do not run together (tests/decoded.c).
 $(OBJDIR)/manyan-decoded: tests/decoded.c $(SRC) $(HDR)
 	mkdir -p $(OBJDIR)
-	$(CC) $(CFLAGS) $(LDFLAGS) tests/decoded.c manyan-std.c $(LDLIBS) -o $@
+	$(CC) $(CFLAGS) $(LDFLAGS) tests/decoded.c manyan-std.c manyan-comp.c $(LDLIBS) -o $@
 
 test-decoded: $(OBJDIR)/manyan-decoded
 	$(OBJDIR)/manyan-decoded
@@ -259,11 +259,11 @@ test-decoded: $(OBJDIR)/manyan-decoded
 # process finds them.
 $(OBJDIR)/manyan-claims: tests/claims.c $(SRC) $(HDR)
 	mkdir -p $(OBJDIR)
-	$(CC) $(CFLAGS) $(LDFLAGS) tests/claims.c manyan-std.c $(LDLIBS) -o $@
+	$(CC) $(CFLAGS) $(LDFLAGS) tests/claims.c manyan-std.c manyan-comp.c $(LDLIBS) -o $@
 
 $(OBJDIR)/manyan-orphans: tests/orphans.c $(SRC) $(HDR)
 	mkdir -p $(OBJDIR)
-	$(CC) $(CFLAGS) $(LDFLAGS) tests/orphans.c manyan-std.c $(LDLIBS) -o $@
+	$(CC) $(CFLAGS) $(LDFLAGS) tests/orphans.c manyan-std.c manyan-comp.c $(LDLIBS) -o $@
 
 test-orphans: $(OBJDIR)/manyan-orphans
 	$(OBJDIR)/manyan-orphans
@@ -437,6 +437,16 @@ test-pyspec-ports: manyan $(LIB) pyspec-venv $(PYSPEC_EXAMPLES) $(PYSPEC_LIBRARY
 # The suite with -jit, each check compiled as it starts: the same reports.
 test-jit: manyan
 	MANYAN_JIT_AFTER=0 python3 tests/spec_runner.py "./manyan -jit" --strict
+	MANYAN_COMP_WAIT=1 MANYAN_JIT_AFTER=0 python3 tests/spec_runner.py "./manyan -jit" --strict --memory 3000
+	python3 tests/lowered.py "./manyan -jit"
+	cd specs/init-enum && MANYAN_COMP_WAIT=1 MANYAN_JIT_AFTER=0 ../../manyan -jit -config InitEnum.cfg InitEnum | grep -q 'No error has been found'
+
+# -jit's suite by its old name, until -comp goes.
+test-comp: test-jit
+
+# Lowered code against the engine, step for step, on random models.
+fuzz-lower: manyan
+	python3 tests/lower_diff.py ./manyan --runs $(RUNS) --seed $(SEED)
 
 test-spec-oracle: manyan $(TLA_JAR) $(COMMUNITY)
 	python3 tests/spec_runner.py ./manyan --strict --oracle "$(TLC)"
@@ -886,7 +896,7 @@ test-javascript: javascript/manyan.mjs manyan
 	cd javascript && node test.mjs
 	cd javascript && MANYAN=$(abspath manyan) node test-tlasm.mjs
 
-# The Rust crates (crates/): manyan-sys builds the library, manyan.c and manyan-std.c,
+# The Rust crates (crates/): manyan-sys builds the library, manyan.c, manyan-std.c and manyan-comp.c,
 # from source; manyan wraps it.
 test-rust:
 	@broken=$$(find -L crates -type l); if [ -n "$$broken" ]; then echo "links to nothing: $$broken"; exit 1; fi
@@ -982,7 +992,8 @@ $(OBJDIR)/libmanyan.a: $(LIB_SRC) $(HDR)
 	@mkdir -p $(OBJDIR)
 	$(CC) $(CFLAGS) -fPIC -c manyan.c -o $(OBJDIR)/libmanyan.o
 	$(CC) $(CFLAGS) -fPIC -c manyan-std.c -o $(OBJDIR)/libmanyan-std.o
-	rm -f $@ && $(AR) rcs $@ $(OBJDIR)/libmanyan.o $(OBJDIR)/libmanyan-std.o
+	$(CC) $(CFLAGS) -fPIC -c manyan-comp.c -o $(OBJDIR)/libmanyan-comp.o
+	rm -f $@ && $(AR) rcs $@ $(OBJDIR)/libmanyan.o $(OBJDIR)/libmanyan-std.o $(OBJDIR)/libmanyan-comp.o
 
 # The manyan command, the library and its headers.
 install: manyan $(LIB) $(OBJDIR)/libmanyan.a

@@ -1,6 +1,6 @@
 /* A model built in memory and checked with no TLA+ text, through manyan.h's
    IR: x counts up from 0, and Inv says x < 3. docs/frontend.md walks
-   through it. Build: cc -I. examples/ir/counter.c manyan.c manyan-std.c
+   through it. Build: cc -I. examples/ir/counter.c manyan.c manyan-std.c manyan-comp.c
    -DMANYAN_NO_MAIN -lm -lpthread */
 #include <stdio.h>
 #include "manyan.h"

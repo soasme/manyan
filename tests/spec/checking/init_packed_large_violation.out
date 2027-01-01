@@ -1,0 +1,5 @@
+Error: Invariant Inv is violated by the initial state:
+/\ x = 127
+/\ y = 127
+/\ z = 61
+exit 12
