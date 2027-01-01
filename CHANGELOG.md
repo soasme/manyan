@@ -1,5 +1,17 @@
 Unreleased:
 
+2027-01-01 0.40.0:
+
+Manyan 0.40.0 brings -jit, still opt-in: actions, invariants and Init lowered to packed states and compiled C, with the same answers as the default engine. The default engine is unchanged, and checks set operations faster. Install: https://manyan.julin.ai/install.sh
+
+Added:
+
+- `-jit` (`-comp` is its alias) lowers actions, invariants and `Init` to packed states and C code: a variable's layout is inferred from the states found, constants are folded, shared functions are compiled once, and `Init`'s states are counted and checked as packed words. What it cannot lower is evaluated as before. It is opt-in, and a check without it runs as in 0.39.3. It is faster than the default engine but not yet first on the arena (#2090, #1645).
+
+Changed:
+
+- `S \cap T` and `S \ T` of an enumerated set take fewer instructions (`partition` 3.4% fewer than in 0.39.0), winning back what 0.39.1's TLC-style report of an error in them cost (#2089, #2072).
+
 2027-01-01 0.39.3:
 
 Manyan 0.39.3 gives installed tlasm packages to TLC and 10 more checkers from any directory, and its npm package checks with the tlasm_modules of the project above it. Install: https://manyan.julin.ai/install.sh

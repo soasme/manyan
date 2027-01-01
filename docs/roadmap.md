@@ -36,34 +36,29 @@ What is out is in the [CHANGELOG](../CHANGELOG.md). What is open is in the
 [milestones](https://github.com/soasme/manyan/milestones), and each list there
 is the full one. In short:
 
-**0.38.2** ([milestone](https://github.com/soasme/manyan/milestone/37)) is
-security fixes only: unpacking a tlasm archive, and links in `tlasm_modules/`.
+**0.39.x** is tlasm with every checker: backend registries a project names,
+private ones too, pins that `-sync` installs, `tlasm.lock` refusing what
+[the format](tlasm-format.md) refuses, a `-sync` that changes nothing when it
+fails, and `tlasm_modules/` given to TLC and the other checkers from any
+directory and to the npm package
+([tracker](https://github.com/soasme/manyan/issues/1787)).
 
-**0.38.3** ([milestone](https://github.com/soasme/manyan/milestone/38)) is
-further fixes to 0.38: tlasm, `-coverage` against TLC's, traces under `VIEW` and
-`ALIAS`, `-backend`, `-join` and `-partitions`, the
-[design spec of tlasm](https://github.com/soasme/manyan/issues/1648) and the
-[4% that 0.38.0 lost on bench/](https://github.com/soasme/manyan/issues/1621).
+**0.40.0** ([milestone](https://github.com/soasme/manyan/milestone/40)) is
+`-jit`, still opt-in: actions, invariants and `Init` lowered to packed states
+and C code. It is faster than the default engine but not yet first on the
+[arena](https://tlaplus-arena.julin.ai/report/); that stays the goal
+([#1645](https://github.com/soasme/manyan/issues/1645)).
 
-**0.38.4** ([milestone](https://github.com/soasme/manyan/milestone/41)) is the
-smaller fixes after it: `-fpstop`, `-partitions`, checks of command-line values
-and error messages.
+**0.40.1** ([milestone](https://github.com/soasme/manyan/milestone/45)) is
+proved safe: [safe-c](https://github.com/safe-c-project/safe-c) passes on the
+CLI and `-jit`'s code ([#1603](https://github.com/soasme/manyan/issues/1603)),
+every design spec in `specs/` runs in CI
+([#1652](https://github.com/soasme/manyan/issues/1652)), and sanitized runs
+cover downloads and unpacking
+([#1647](https://github.com/soasme/manyan/issues/1647)).
 
-The two releases after those are planned. Whichever finishes first is 0.39.0,
-and the other is 0.40.0.
-
-- **`-jit`** ([milestone 0.39.0](https://github.com/soasme/manyan/milestone/39),
-  [tracker](https://github.com/soasme/manyan/issues/1645)): the compile mode, built
-  as `-comp` and now `-jit`'s, that places first on the [arena](https://tlaplus-arena.julin.ai/report/) in timing
-  and scaling, with all suites passing and no answer different from the default
-  mode's.
-- **Proved safe** ([milestone 0.40.0](https://github.com/soasme/manyan/milestone/40)):
-  [safe-c](https://github.com/safe-c-project/safe-c) passes on the CLI and
-  `-comp`'s code ([#1603](https://github.com/soasme/manyan/issues/1603)), every
-  design spec in `specs/` runs in CI
-  ([#1652](https://github.com/soasme/manyan/issues/1652)), and sanitized runs
-  cover downloads and unpacking
-  ([#1647](https://github.com/soasme/manyan/issues/1647)).
+**Later** ([milestone](https://github.com/soasme/manyan/milestone/3)) is
+the rest, as the sections below say.
 
 ## Bugs found
 
