@@ -9,7 +9,7 @@ name: lean
 
 on:
   push:
-    branches: [main]
+    branches: [main, lean-fast]
     paths: ["lean/**", "lakefile.toml", "lean-toolchain", "lake-manifest.json", "tests/ref/**", "tests/ref_spec.py", "tests/spec/**", "tests/fuzz.py", "tests/prove/**", "tests/ref_*.py", "tests/lean_snippets.py", "bench/tlapsbench/**", "Makefile", ".github/workflows/lean.yml"]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -25,8 +25,34 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # A push to lean-fast only builds and saves .lake, for its pull requests to restore.
+  lake-cache:
+    if: github.event_name == 'push' && github.ref_name == 'lean-fast'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - id: lake
+        shell: bash
+        run: echo "prefix=lake-$RUNNER_OS-$(cat lean-toolchain lake-manifest.json | shasum -a 256 | cut -c1-16)-" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v6
+        with:
+          path: .lake
+          key: ${{ steps.lake.outputs.prefix }}${{ github.sha }}
+          restore-keys: ${{ steps.lake.outputs.prefix }}
+      - uses: leanprover/lean-action@v1
+        with:
+          use-github-cache: false
+          auto-config: false
+          build: true
+          test: false
+          check-reservoir-eligibility: false
+      - uses: actions/cache/save@v6
+        with:
+          path: .lake
+          key: ${{ steps.lake.outputs.prefix }}${{ github.sha }}
+
   sem:
-    if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && !startsWith(github.head_ref, 'fix-'))
+    if: (github.event_name != 'push' || github.ref_name != 'lean-fast') && (github.event_name != 'pull_request' || (!github.event.pull_request.draft && !startsWith(github.head_ref, 'fix-')))
     strategy:
       matrix:
         # A pull request into lean-fast runs on Linux alone (fast mode); lean-fast's own
@@ -37,12 +63,29 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      # .lake from the newest push to the base branch with the same toolchain and
+      # manifest; lake rebuilds by its traces what the change touches. Only pushes save,
+      # so a pull request adds no cache entry.
+      - id: lake
+        shell: bash
+        run: echo "prefix=lake-$RUNNER_OS-$(cat lean-toolchain lake-manifest.json | shasum -a 256 | cut -c1-16)-" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v6
+        with:
+          path: .lake
+          key: ${{ steps.lake.outputs.prefix }}${{ github.sha }}
+          restore-keys: ${{ steps.lake.outputs.prefix }}
       # Lean's own action: the toolchain, lake build, lake test, and whether
       # Reservoir can list the package.
       - uses: leanprover/lean-action@v1
         with:
+          use-github-cache: false
           # its curl of the SPDX list fails a job when rate-limited: pushes only
           check-reservoir-eligibility: ${{ github.event_name == 'push' }}
+      - if: github.event_name == 'push'
+        uses: actions/cache/save@v6
+        with:
+          path: .lake
+          key: ${{ steps.lake.outputs.prefix }}${{ github.sha }}
       - run: make test-sem
       - name: Does the change reach what manyan-sem answers?
         id: answers
