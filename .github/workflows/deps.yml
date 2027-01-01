@@ -130,7 +130,7 @@ jobs:
       - run: git config --global core.autocrlf false
         shell: pwsh
       - uses: actions/checkout@v7
-      - uses: cygwin/cygwin-install-action@v4
+      - uses: cygwin/cygwin-install-action@v7
         with:
           packages: gcc-core make python3 perl curl w32api-headers
       - uses: actions/cache@v4
