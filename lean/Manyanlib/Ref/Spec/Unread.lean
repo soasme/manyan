@@ -189,4 +189,186 @@ theorem DefsRep.den_unread {N₁ N₂ : _root_.Nat} {Δ₁ Δ₂ : Scope U} {OD 
     {e : Expr} (he : ∀ y, Mentions y e → Tame Δ C y) : M.den Δ₁ e = M.den Δ₂ e :=
   den_agree e fun y hy => h₁.lookup_unread h₂ r hC y (he y hy)
 
+/-! ## `EnvRep.raise_unread`
+
+`EnvRep`, as it stands, says nothing of which definition a name's meaning was built from, so an environment holding a
+recursive operator's meaning at depth `N` cannot be moved to a depth `N'` name by name. `EnvRep.Clean` keeps what
+that asks, beside the derivation: where its base (`nil`) is the module's (`OD₀`, `RD₀`), and that each closure of a name
+of `Ag` reads only names of `Ag` (an operator's parameters besides). It is a predicate on the derivation and not a field
+of it, so that what `EnvRep` is built from elsewhere does not change. -/
+
+/-- The derivation `hr` has the module for its base, and each of its closures of a name of `Ag` reads names of `Ag`
+only: an expression's, an operator's (but for its parameters, and stands for its body as `OpMeans`' first branch has
+it), a set's, a natural-number recursion's and a function literal's; a recursive function's body (which `EnvRep.fcn`
+keeps) reads names of `Ag` but for its own argument, `"$self"` and itself, whether its name is in `Ag` or not. -/
+inductive EnvRep.Clean (OD₀ RD₀ : List _root_.String) (Ag : _root_.String → Prop) {w : World} {N : _root_.Nat} :
+    ∀ {O R : List _root_.String} {ρ : Env} {ρ' : Scope U}, EnvRep M ι θ Δ w N O R ρ ρ' → Prop
+  | nil {Δ' : Scope U} (hD : DefsRep M ι θ Δ N Δ' OD₀ RD₀) : Clean OD₀ RD₀ Ag (EnvRep.nil hD)
+  | val {O R x v u ρ ρ'} (hx : x ∉ reserved) (hR : x ∉ R) (r : Rep M ι v u) (hr : EnvRep M ι θ Δ w N O R ρ ρ') :
+      Clean OD₀ RD₀ Ag hr → Clean OD₀ RD₀ Ag (EnvRep.val hx hR r hr)
+  | expr {O R O₀ R₀ x d ρ₀ ρ₀' ρ ρ'} (hx : x ∉ reserved) (hR : x ∉ R) (cd : Core θ O₀ R₀ d)
+      (h0 : EnvRep M ι θ Δ w N O₀ R₀ ρ₀ ρ₀') (hr : EnvRep M ι θ Δ w N O R ρ ρ') :
+      (Ag x → ∀ y, Mentions y d → Ag y) → Clean OD₀ RD₀ Ag h0 → Clean OD₀ RD₀ Ag hr →
+      Clean OD₀ RD₀ Ag (EnvRep.expr hx hR cd h0 hr)
+  | op {O R O₀ R₀ x ps ks kf d ρ₀ ρ₀' ρ ρ'} {G : List (Arg U) → Exp U} (hx : x ∉ reserved) (hps : ps ≠ [])
+      (hp : ∀ p ∈ ps, p ∉ reserved) (hpR : ∀ p ∈ ps, p ∉ R₀)
+      (hks : ∀ j, kindAt θ x j = true → ks.getD j false = true ∧ kf.getD j false = true)
+      (hfo : ∀ p ∈ opsIn ps ks, ∀ j, kindAt θ p j = false)
+      (hsl : ∀ j p, ps[j]? = some p → setAt θ x j = true → θ.sets p = true ∧ θ.recs p = false)
+      (hG : OpMeans M ι θ Δ N ps kf d (opsIn ps ks ++ O₀) ρ₀ ρ₀' O₀ R₀ G)
+      (cd : OpBody θ x (opsIn ps ks ++ O₀) R₀ d) (h0 : EnvRep M ι θ Δ w N O₀ R₀ ρ₀ ρ₀') (hr : EnvRep M ι θ Δ w N O R ρ ρ') :
+      (Ag x → (∀ y, Mentions y d → y ∈ ps ∨ Ag y) ∧ ∀ as, Fits kf as → G as = M.den (M.bindParams ps as ++ ρ₀') d) →
+      Clean OD₀ RD₀ Ag h0 → Clean OD₀ RD₀ Ag hr → Clean OD₀ RD₀ Ag (EnvRep.op hx hps hp hpR hks hfo hsl hG cd h0 hr)
+  | setExpr {O R O₀ R₀ x d ρ₀ ρ₀' ρ ρ'} (hx : x ∉ reserved) (hR : x ∉ R) (cd : SetE θ O₀ R₀ d)
+      (h0 : EnvRep M ι θ Δ w N O₀ R₀ ρ₀ ρ₀') (hr : EnvRep M ι θ Δ w N O R ρ ρ') :
+      (Ag x → ∀ y, Mentions y d → Ag y) → Clean OD₀ RD₀ Ag h0 → Clean OD₀ RD₀ Ag hr →
+      Clean OD₀ RD₀ Ag (EnvRep.setExpr hx hR cd h0 hr)
+  | self {O R L F ρ ρ'} (hr : EnvRep M ι θ Δ w N O R ρ ρ') :
+      Clean OD₀ RD₀ Ag hr → Clean OD₀ RD₀ Ag (EnvRep.self (L := L) (F := F) hr)
+  | fcn {O R : List _root_.String} {f : _root_.String} {L : Val} {F : U} {ρ₀ ρ : Env} {ρ' : Scope U} {S : Val} {x : _root_.String}
+      {b : Expr} {ρc : Env} {ρc' : Scope U} {σc : St} {mc : Moment U} (hf : f ∉ reserved) (hfc : θ.fcns f = false) (hfl : θ.flat = false)
+      (hL : ρ₀.lookup "$self" = some (.val L)) (hc : L.canon = L) (hN : FcnRep M ι w N L F) (hx : x ∉ reserved)
+      (hxR : x ∉ R) (cb : Core θ (f :: O) (f :: R) b) (hs : StRep M ι σc mc)
+      (hLe : L = .lazy (.fcn S x (.letIn f [] (.name "$self") b) ρc σc))
+      (hFix : ∀ k a A r, Canon a → Rep M ι a A → (tie Oracle.exec w k).app L a = .ok r →
+        Rep M ι r (M.den ((x, .exp fun _ => A) :: ("$self", .exp fun _ => F) :: ρc') (.letIn f [] (.name "$self") b) mc) →
+        Rep M ι r (M.fapply F A))
+      (h0 : EnvRep M ι θ Δ w N O R ρc ρc') (hr : EnvRep M ι θ Δ w N O R ρ ρ') :
+      (∀ y, Mentions y (.letIn f [] (.name "$self") b) → y = x ∨ y = "$self" ∨ Ag y) →
+      Clean OD₀ RD₀ Ag h0 → Clean OD₀ RD₀ Ag hr → Clean OD₀ RD₀ Ag (EnvRep.fcn hf hfc hfl hL hc hN hx hxR cb hs hLe hFix h0 hr)
+  | recNat {O R O₀ R₀ f x γ a b ρ₀ ρ₀' ρ ρ'} (hn : NatRecOk θ O₀ R₀ f x γ a b) (h0 : EnvRep M ι θ Δ w N O₀ R₀ ρ₀ ρ₀')
+      (hr : EnvRep M ι θ Δ w N O R ρ ρ') :
+      (Ag f → ∀ y, Mentions y (natRec f x γ a b) → Ag y) → Clean OD₀ RD₀ Ag h0 → Clean OD₀ RD₀ Ag hr →
+      Clean OD₀ RD₀ Ag (EnvRep.recNat hn h0 hr)
+  | fcnLit {O R O₀ R₀ f y s e ρ₀ ρ₀' ρ ρ'} (hf : f ∉ reserved) (hfc : θ.fcns f = true) (hR : f ∉ R)
+      (hl : FcnLit θ O₀ R₀ y s e) (h0 : EnvRep M ι θ Δ w N O₀ R₀ ρ₀ ρ₀') (hr : EnvRep M ι θ Δ w N O R ρ ρ') :
+      (Ag f → ∀ z, Mentions z (.bind .fcn y s e) → Ag z) → Clean OD₀ RD₀ Ag h0 → Clean OD₀ RD₀ Ag hr →
+      Clean OD₀ RD₀ Ag (EnvRep.fcnLit hf hfc hR hl h0 hr)
+  | hide {O R x d ρ₀ u ρ ρ'} (hx : x ∉ reserved) (hO : x ∉ O) (hr : EnvRep M ι θ Δ w N O R ρ ρ') :
+      Clean OD₀ RD₀ Ag hr → Clean OD₀ RD₀ Ag (EnvRep.hide (d := d) (ρ₀ := ρ₀) (u := u) hx hO hr)
+
+theorem bindParams_names (ps : List _root_.String) (as : List (Arg U)) : (M.bindParams ps as).map (·.1) = ps := by
+  unfold Model.bindParams
+  rw [List.map_fst_zip]
+  simp; omega
+
+private theorem lookup_cons_eq' {α : Type _} {x y : _root_.String} (m : α) (l : List (_root_.String × α)) (h : y = x) :
+    ((x, m) :: l).lookup y = some m := by subst h; simp [List.lookup]
+
+private theorem lookup_cons_ne' {α : Type _} {x y : _root_.String} (m : α) (l : List (_root_.String × α)) (h : y ≠ x) :
+    ((x, m) :: l).lookup y = l.lookup y := by
+  have : (y == x) = false := by simpa using h
+  simp [List.lookup, this]
+
+private theorem lookup_cons_agree {α : Type _} {x y : _root_.String} (m₁ m₂ : α) (l₁ l₂ : List (_root_.String × α))
+    (h1 : y = x → m₁ = m₂) (h2 : y ≠ x → l₁.lookup y = l₂.lookup y) :
+    ((x, m₁) :: l₁).lookup y = ((x, m₂) :: l₂).lookup y := by
+  by_cases hyx : y = x
+  · rw [lookup_cons_eq' _ _ hyx, lookup_cons_eq' _ _ hyx, h1 hyx]
+  · rw [lookup_cons_ne' _ _ hyx, lookup_cons_ne' _ _ hyx]; exact h2 hyx
+
+/-- **`EnvRep.raise_unread`.** An environment whose derivation is `Clean` for `Ag`, where `Ag` is among the names the
+module's scopes agree on (`Tame`, `DefsRep.lookup_unread`), is carried to any depth `N'` with the same names standing for
+the same meanings, those of `Ag`: the base is the module's at `N'` (`hmod`), each closure is carried in turn, an
+operator is rebuilt as its body's meaning in its carried closure (`OpMeans`' first branch), and a recursive function is
+carried to `N'` as `FcnRep.raise` has it. -/
+theorem EnvRep.raise_unread (hM : M.Axioms) {OD₀ RD₀ : List _root_.String}
+    (hmod : ∀ N', ∃ Δ₀ : Scope U, DefsRep M ι θ Δ N' Δ₀ OD₀ RD₀)
+    {Ag C : _root_.String → Prop} (r : _root_.String → _root_.Nat)
+    (hC : ∀ x, C x → x ∉ reserved ∧ x ∉ RD₀ ∧ θ.recs x = false ∧ ∀ y, Step Δ x y → Tame Δ C y ∧ (C y → r y < r x))
+    (hAg : ∀ y, Ag y → Tame Δ C y) {w : World}
+    (ihLow : ∀ j N', j ≤ N' → ∀ {O R} σ m, StRep M ι σ m → ∀ ρ ρ' e v,
+      EnvRep M ι θ Δ w N' O R ρ ρ' → Core θ O R e → (tie Oracle.exec w j).ev σ ρ e = .ok v → Rep M ι v (M.den ρ' e m))
+    {N : _root_.Nat} {O R : List _root_.String} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ w N O R ρ ρ')
+    (hcl : EnvRep.Clean OD₀ RD₀ Ag hr) (N' : _root_.Nat) :
+    ∃ ρ'' : Scope U, EnvRep M ι θ Δ w N' O R ρ ρ'' ∧ ∀ y, Ag y → ρ''.lookup y = ρ'.lookup y := by
+  induction hcl with
+  | nil hD =>
+    obtain ⟨Δ₀, hD₀⟩ := hmod N'
+    exact ⟨Δ₀, .nil hD₀, fun y hy => hD₀.lookup_unread hD r hC y (hAg y hy)⟩
+  | val hx hR rr _ _ ih =>
+    obtain ⟨ρ'', e1, a1⟩ := ih
+    refine ⟨_, .val hx hR rr e1, fun y hy => ?_⟩
+    exact lookup_cons_agree _ _ _ _ (fun _ => rfl) fun _ => a1 y hy
+  | expr hx hR cd _ _ hag _ _ ih0 ih =>
+    obtain ⟨ρ₀'', e0, a0⟩ := ih0
+    obtain ⟨ρ'', e1, a1⟩ := ih
+    refine ⟨_, .expr hx hR cd e0 e1, fun y hy => ?_⟩
+    exact lookup_cons_agree _ _ _ _ (fun hyx => by
+      subst hyx
+      rw [den_agree (M := M) _ (ρ := ρ₀'') (ρ' := _) fun z hz => a0 z (hag hy z hz)]) fun _ => a1 y hy
+  | setExpr hx hR cd _ _ hag _ _ ih0 ih =>
+    obtain ⟨ρ₀'', e0, a0⟩ := ih0
+    obtain ⟨ρ'', e1, a1⟩ := ih
+    refine ⟨_, .setExpr hx hR cd e0 e1, fun y hy => ?_⟩
+    exact lookup_cons_agree _ _ _ _ (fun hyx => by
+      subst hyx
+      rw [den_agree (M := M) _ (ρ := ρ₀'') (ρ' := _) fun z hz => a0 z (hag hy z hz)]) fun _ => a1 y hy
+  | recNat hn _ _ hag _ _ ih0 ih =>
+    obtain ⟨ρ₀'', e0, a0⟩ := ih0
+    obtain ⟨ρ'', e1, a1⟩ := ih
+    refine ⟨_, .recNat hn e0 e1, fun y hy => ?_⟩
+    exact lookup_cons_agree _ _ _ _ (fun hyx => by
+      subst hyx
+      rw [den_agree (M := M) _ (ρ := ρ₀'') (ρ' := _) fun z hz => a0 z (hag hy z hz)]) fun _ => a1 y hy
+  | fcnLit hf hfc hR hl _ _ hag _ _ ih0 ih =>
+    obtain ⟨ρ₀'', e0, a0⟩ := ih0
+    obtain ⟨ρ'', e1, a1⟩ := ih
+    refine ⟨_, .fcnLit hf hfc hR hl e0 e1, fun y hy => ?_⟩
+    exact lookup_cons_agree _ _ _ _ (fun hyx => by
+      subst hyx
+      rw [den_agree (M := M) _ (ρ := ρ₀'') (ρ' := _) fun z hz => a0 z (hag hy z hz)]) fun _ => a1 y hy
+  | @self O R L F ρ ρ' _ _ ih =>
+    obtain ⟨ρ'', e1, a1⟩ := ih
+    refine ⟨_, .self (L := L) (F := F) e1, fun y hy => ?_⟩
+    exact lookup_cons_agree _ _ _ _ (fun _ => rfl) fun _ => a1 y hy
+  | @hide O R x d ρ₀ u ρ ρ' hx hO _ _ ih =>
+    obtain ⟨ρ'', e1, a1⟩ := ih
+    refine ⟨_, .hide (u := u) hx hO e1, fun y hy => ?_⟩
+    exact lookup_cons_agree _ _ _ _ (fun _ => rfl) fun _ => a1 y hy
+  | @op O R O₀ R₀ x ps ks kf d ρ₀ ρ₀' ρ ρ' G hx hps hp hpR hks hfo hsl hG cd _ _ hag _ _ ih0 ih =>
+    obtain ⟨ρ₀'', e0, a0⟩ := ih0
+    obtain ⟨ρ'', e1, a1⟩ := ih
+    classical
+    let G' : List (Arg U) → Exp U := fun as => if Fits kf as then M.den (M.bindParams ps as ++ ρ₀'') d else G as
+    have hG' : OpMeans M ι θ Δ N' ps kf d (opsIn ps ks ++ O₀) ρ₀ ρ₀'' O₀ R₀ G' :=
+      .inl fun as hf => by simp only [G']; exact if_pos hf
+    refine ⟨(x, .op G') :: ρ'', .op hx hps hp hpR hks hfo hsl hG' cd e0 e1, fun y hy => ?_⟩
+    by_cases hyx : y = x
+    · rw [lookup_cons_eq' _ _ hyx, lookup_cons_eq' _ _ hyx]
+      subst hyx
+      obtain ⟨hmen, hb1⟩ := hag hy
+      have : G' = G := funext fun as => by
+        by_cases hf : Fits kf as
+        · simp only [G']; rw [if_pos hf, hb1 as hf]
+          refine den_agree d fun z hz => lookup_append_congr _ fun hn => a0 z ?_
+          rcases hmen z hz with hzp | hzA
+          · exact absurd (by rw [bindParams_names]; exact hzp) hn
+          · exact hzA
+        · simp only [G']; exact if_neg hf
+      rw [this]
+    · rw [lookup_cons_ne' _ _ hyx, lookup_cons_ne' _ _ hyx]; exact a1 y hy
+  | @fcn O R f L F ρ₀ ρ ρ' S x b ρc ρc' σc mc hf hfc hfl hL hc hN hx hxR cb hs hLe hFix _ _ hmen _ _ ihc ih =>
+    obtain ⟨ρc'', e0, a0⟩ := ihc
+    obtain ⟨ρ'', e1, a1⟩ := ih
+    have hF'' : ∀ k a A r, Canon a → Rep M ι a A → (tie Oracle.exec w k).app L a = .ok r →
+        Rep M ι r (M.den ((x, .exp fun _ => A) :: ("$self", .exp fun _ => F) :: ρc'') (.letIn f [] (.name "$self") b) mc) →
+        Rep M ι r (M.fapply F A) := by
+      intro k a A r ca ra ev hrr
+      refine hFix k a A r ca ra ev ?_
+      have : M.den ((x, .exp fun _ => A) :: ("$self", .exp fun _ => F) :: ρc'') (.letIn f [] (.name "$self") b) =
+          M.den ((x, .exp fun _ => A) :: ("$self", .exp fun _ => F) :: ρc') (.letIn f [] (.name "$self") b) :=
+        den_agree _ fun z hz => lookup_append_congr (l := [(x, .exp fun _ => A), ("$self", .exp fun _ => F)]) (fun hn => by
+          rcases hmen z hz with h1 | h1 | h1
+          · exact absurd (by simp [h1]) hn
+          · exact absurd (by simp [h1]) hn
+          · exact a0 z h1)
+      rw [← this]; exact hrr
+    have hN' : FcnRep M ι w N' L F := by
+      by_cases hNK : N ≤ N'
+      · exact FcnRep.raise hM ihLow hx hxR hf hfc hfl cb hs hLe hF'' hNK hN e0
+      · exact hN.mono (by omega)
+    refine ⟨_, .fcn hf hfc hfl hL hc hN' hx hxR cb hs hLe hF'' e0 e1, fun y hy => ?_⟩
+    exact lookup_cons_agree _ _ _ _ (fun _ => rfl) fun _ => a1 y hy
+
 end Manyanlib.Ref.Spec.Model
