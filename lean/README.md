@@ -1270,7 +1270,10 @@ Not proved there yet:
 - `ENABLED` in the next-state action of a module with a recursive operator (`recprimed/RecActionArg`): `Core.enabled`
   needs `Kinds.enab`, which `enabOf` sets only of a module with no recursive operator. A recursive operator's meaning
   (`OpMeans`'s recursive branch) is fixed at the depth of evaluation, which `EnvRep.raiseFcn` cannot move to the search's
-  depth (`EnvRep.raise_unread` would, for one the action does not read).
+  depth. `EnvRep.raise_unread` (`Spec/Unread.lean`) moves an environment whose derivation is `EnvRep.Clean` for a set of names
+  the module's scopes agree on to any depth with those names meaning the same, so it would, for a recursive operator the
+  action does not read; what is not there yet is that `eval_rep`'s derivations are `Clean` (it does not carry `EnvRep.Clean`
+  through `ev_both`'s constructions) and a `Core.cdot` that asks it of a module with a recursive operator.
 - `[x \in S |-> e]` over a set kept unevaluated, which keeps its
   environment, but applied where it is written or under `DOMAIN`
   (`Core.appMap`, `SetE.domMap`, `e` mentioning no `$self`) (over `S1 \X ... \X Sn` of the fragment it is: `Core.fcnX`,
