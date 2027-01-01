@@ -1080,7 +1080,7 @@ theorem eval_rep {n N : _root_.Nat}
     rw [den]; simp only [List.isEmpty_nil, ↓reduceIte]
     exact ih σ m hs _ _ body v (.setExpr hx hxR cd hr hr) cb ev
   | enabled hfl ce => exact hE.1 hfl hs hr ce ev
-  | cdot hfl ca cb => exact hE.2 hfl hs hr ca cb ev
+  | cdot hfl hen ca cb => exact hE.2 hfl hen hs hr ca cb ev
   | letFcn hx hfc hxR hy hyk hyR cs cd hself cb =>
     rename_i x y s' e' body
     simp only [Ctx.eval, List.isEmpty_nil, ↓reduceIte] at ev
@@ -2056,18 +2056,19 @@ theorem staged_pinned {n N : _root_.Nat}
     (cd : FinSet θ O₁ R₁ d) {v : Val} (ev : (tie Oracle.exec w n).ev σ env d = .ok v)
     {i : _root_.Nat} {T : (_root_.Nat × List (Arg U) × Moment U → U) → _root_.Nat × List (Arg U) × Moment U → U} {H : _root_.Nat × List (Arg U) × Moment U → U}
     {as : List (Arg U)} {call : Exp U} (hcall : ∀ m, call m = H (i, as, m))
-    (hf : ∀ b v, fixedAt T N b = some v → H b = v)
-    (hvs : ∀ j, j < N → ∀ H' : _root_.Nat × List (Arg U) × Moment U → U, (∀ b v, fixedAt T j b = some v → H' b = v) →
+    (hf : ∀ b v, fixedAt T (N + θ.shift w) b = some v → H b = v)
+    (hvs : ∀ j, j < N → ∀ H' : _root_.Nat × List (Arg U) × Moment U → U, (∀ b v, fixedAt T (j + θ.shift w) b = some v → H' b = v) →
       ∃ σ'', EnvRep M ι θ Δ w j O₁ R₁ env σ'' ∧ ∀ m, M.den σ'' d m = T H' (i, as, m)) :
     Pinned M ι v (call m) := by
-  have each : ∀ G' : _root_.Nat × List (Arg U) × Moment U → U, (∀ a v, fixedAt T n a = some v → G' a = v) →
+  have each : ∀ G' : _root_.Nat × List (Arg U) × Moment U → U, (∀ a v, fixedAt T (n + θ.shift w) a = some v → G' a = v) →
       Pinned M ι v (T G' (i, as, m)) := fun G' hG' => by
     obtain ⟨σ'', r'', e''⟩ := hvs n hN G' hG'
     rw [← e'' m]; exact ihP n (Nat.le_refl _) σ m hs _ _ d v r'' cd ev
-  have p₀ := each (fun a => (fixedAt T n a).getD M.default) fun a w hw => by simp [hw]
-  have hfix : fixedAt T (n + 1) (i, as, m) = some (T (fun a => (fixedAt T n a).getD M.default) (i, as, m)) :=
+  have p₀ := each (fun a => (fixedAt T (n + θ.shift w) a).getD M.default) fun a w hw => by simp [hw]
+  have hfix : fixedAt T (n + θ.shift w + 1) (i, as, m) =
+      some (T (fun a => (fixedAt T (n + θ.shift w) a).getD M.default) (i, as, m)) :=
     fixedAt_of fun G' hG' => (each G' hG').eq p₀
-  rw [hcall m, hf _ _ (fixedAt_le hN hfix)]
+  rw [hcall m, hf _ _ (fixedAt_le (by omega) hfix)]
   exact p₀
 
 /-- Of a `FinSet` expression, ref's value pins the set the expression
@@ -2977,7 +2978,7 @@ fragment at a step from `s` to `t`, or in `s` alone, states of the module's vari
 every model of TLAPS's axioms gives the expression, its definitions the
 module's, that value at the step: an action ref finds TRUE holds in
 every model, one it finds FALSE in none. -/
-theorem sem_sound (hE : EnabledOk M ι θ w.defs w) {OD RD : List _root_.String} {n : _root_.Nat} (hD : DefsRep M ι θ w.defs n Δ' OD RD) {s : State}
+theorem sem_sound (hE : EnabledOk M ι θ w.defs w) {OD RD : List _root_.String} {n : _root_.Nat} (hD : DefsRep M ι θ w.defs (n + θ.shift w) Δ' OD RD) {s : State}
     {t : Option State} (hs : ∀ p ∈ s, p.1 ∈ w.vars ∧ Ground p.2 ∧ M.Wf ι p.2)
     (ht : ∀ t' ∈ t, ∀ p ∈ t', p.1 ∈ w.vars ∧ Ground p.2 ∧ M.Wf ι p.2)
     {e : Expr} (ce : Core θ OD RD e) {v : Val}
