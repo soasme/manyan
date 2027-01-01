@@ -554,7 +554,9 @@ namespace Manyanlib.Ref
 -- `[f EXCEPT ![k] = e]` of one of them (`PartE.except`), `e` a set expression that does not name `@` (`plain`), and its
 -- value at a key (`SetE.exceptApp`): ref writes the function out, its value at `k` replaced by a set (`update_partRep`),
 -- and no `@` is bound, as `den_plain` says the meaning of `e` does not read it (`Manyanlib/Ref/Spec/PartUpdate.lean`).
-#assert_axioms Spec.Model.update_partRep Spec.Model.plain_ev Spec.Model.den_plain
+#assert_axioms Spec.Model.update_partRep Spec.Model.plain_ev_gen Spec.Model.plain_ev Spec.Model.den_plain Spec.Model.setlit_ev
+-- `[f EXCEPT ![k] = @]` (`PartE.exceptAt`, `SetE.exceptAtApp`, and `lazyE?`'s `EXCEPT`): the old component stands for itself, so no `@` is bound to a non-`Rep`.
+#assert_axioms Spec.Model.eq_at
 
 -- A whole function `[x \in S |-> e]` with `e` a set expression, `S` of `Core` (`PartE.fcn`): `mkFcn_part`, in `partE_rep`.
 -- `\in` of a tuple, record or function of set expressions in `{p1, ..., pn}` of them (`Core.memPart`): the set's members

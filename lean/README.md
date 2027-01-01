@@ -1314,8 +1314,8 @@ or set ref keeps unevaluated (`tests/ref`):
   where a verdict is asked: `a = b` and `a # b` of operands `lazyE?` reads at depth `1` or set expressions, or of a name of a
   function of sets and a function `[x \in S |-> e]` of set expressions (`PartValRep.eq`); `a \in DOMAIN f` and `a \notin DOMAIN f`
   of an expression `a` of the fragment and a function `lazyE?` reads (`domain_setRep`, `inTop_rep`). `lazyE?`'s `EXCEPT` takes as a value too a `plain` expression
-  that does not name `@` (names, literals and `plainOps` of them, as `{n, n + 1}`): ref evaluates it the same whatever `@` is bound to
-  (`plain_ev`, `den_plain`), a set kept unevaluated or not, so `@` needs no `Rep` (`ExceptSet`). So does `[f EXCEPT ![k] = e]` of a tuple, a record or a function of set expressions (`PartE.except`, `update_partRep`), read at a key as `SetE.exceptApp` (`ExceptPart`). `model_assume_lazyF` and `model_invariant_lazyF` are the twins of `model_assume_lazy` and
+  that does not name `@` (names, literals and `plainOps` of them, as `{n, n + 1}`, and `{x \in {1, 2} : x > 1}`, a filter of a set written out by a plain test: `isSetLit`, `setlit_ev`): ref evaluates it the same whatever `@` is bound to
+  (`plain_ev`, `den_plain`), a set kept unevaluated or not, so `@` needs no `Rep` (`ExceptSet`). So does `[f EXCEPT ![k] = e]` of a tuple, a record or a function of set expressions (`PartE.except`, `update_partRep`), read at a key as `SetE.exceptApp` (`ExceptPart`). A value that is `@` itself (`[f EXCEPT ![k] = @]`) is the old component again: `update_partRep` and `LRep.update` carry what stands for it to what stands for the new one, so it needs no `Rep` either (`PartE.exceptAt`, `SetE.exceptAtApp`, `isAt`; `AtOld` of `ExceptPart` and `ExceptSet`). `model_assume_lazyF` and `model_invariant_lazyF` are the twins of `model_assume_lazy` and
   `model_invariant_lazy` for it (`assumeReport` and `proofReport`'s invariant branch fall back to them after `lazyE?` and
   `invL?`); `model_invariant_violated_lazyF` is the violated half, so an invariant `topF?` reads that `ref model` reports violated
   prints `proved` with both theorems, as `invOk?` ones do. Proved now: `FragFcnLazy` OutsideApp, OutsideDom, OutsideExcept and
@@ -1324,7 +1324,7 @@ or set ref keeps unevaluated (`tests/ref`):
   `recordAt?`, `lazyE_tuple_rep`, `lazyE_record_rep`, `app_keyed_lrep`; `FragTupleApp` and `FragRecApp` Outside) are read, and so
   is `LET x == b IN body` of a `b` at depth `1` or `2` (`lazyE_rep` is stated over any environment; `EnvRep.hide` binds `x`,
   a name of `R`, without a claim of its value; `FragLetFcn` Nested). Open: a definition of the module of depth `2` (`F[n][1]`
-  with `F == [i \in Nat |-> [j \in Nat |-> i + j]]`), and a `LET` operator with parameters; an `EXCEPT` value that mentions `@` over a function kept unevaluated (the `@` is bound
+  with `F == [i \in Nat |-> [j \in Nat |-> i + j]]`), and a `LET` operator with parameters; an `EXCEPT` value that mentions `@` in more than the value `@` itself, over a function kept unevaluated (the `@` is bound
   to a value that is no `Rep`); a function over a set other than `Nat` and `Int`; `\in` of a set kept unevaluated that is a
   definition's or `f[a]`'s (only `\in DOMAIN f`). `=` of a function kept unevaluated and a value written out, as a tuple
   (`FragPartLazy` OutsideApart), is read since `operand?` takes depth `2` too (`LRep.eq_any` does not care of the depth). The

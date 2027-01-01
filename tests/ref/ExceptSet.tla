@@ -1,7 +1,7 @@
 ---- MODULE ExceptSet ----
 \* [f EXCEPT ![k] = e] of a function of sets ref keeps unevaluated, Sub == [i \in Nat |-> SUBSET {i}]:
 \* e a set of names and literals (Excepted, Twice, InDomain, OutsideDomain), which does not read the old value.
-\* AtOld names it with `@`, the old value a set kept unevaluated: outside the fragment.
+\* AtOld is `@` itself, the old value a set kept unevaluated, which stands for itself.
 EXTENDS Naturals
 VARIABLE n
 Sub == [i \in Nat |-> SUBSET {i}]
