@@ -283,7 +283,8 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
   -- a theorem says that what `ref model` answers is right: where it answers nothing, so does the proof
   | none => match modelAnswer w m md with
     | .error (.unknown why) => [s!"unknown: {why}"]
-    | .error (.undef why) | .error (.undefBool why) => [s!"undefined: {why}"]
+    -- undefined is a definite answer, and no theorem here says it is right
+    | .error (.undef why) | .error (.undefBool why) => [s!"not proved: manyan-sem model says undefined: {why}"]
     | _ => [s!"not proved: {fragmentWhy m cfg w (some md)} is not of the fragment"]
   | some (order, S, Rs) =>
     let ⟨h3, hsub, hord, hok, hspec⟩ := fragmentOf?_sound hf
