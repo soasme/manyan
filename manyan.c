@@ -31512,6 +31512,7 @@ static void init_compare_done(void) {
 static void init_undo(const char *assigned) {
     for (int i = 0; i < nvars; i++) if (assigned[i]) layouts[i] = NULL, layout_why[i] = "no conjunct x \\in S of an invariant";
     ly_invs_known = 0, ly_nifilt = ly_nifilt_asked = 0, ly_ifilt = NULL, ly_acts = NULL;
+    ly_woff = NULL;   /* the words were set up for the layouts just taken back: set up again for the ones that follow */
 }
 
 
