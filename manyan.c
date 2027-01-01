@@ -2547,7 +2547,7 @@ static inline void cov_enumerate(Value *s, int64_t taken) {
 }
 
 static Value *mk_set(int n) {
-    Value *v = NEW(Value);
+    Value *v = memset(alloc_raw(sizeof(Value)), 0, sizeof(Value));   /* alloc's, its size known */
     v->kind = V_SET;
     v->n = n;
     v->u.set.elems = alloc_raw(sizeof(Value *) * (size_t)n);
@@ -3335,10 +3335,14 @@ static void sort_printed(Value *s) {
     }
 }
 
+/* Whether a failing test of membership in s goes through its source. */
+static int framed(Value *s) {
+    return s->kind == V_LAZY && (s->lazy == L_SUBSET || s->lazy == L_FCNSET || s->lazy == L_RCDSET || s->lazy == L_TIMES);
+}
+
 static int set_member(Value *v, Value *s) {
     compared(v);   /* as TLC's sets, to seek it */
-    if (s->kind != V_LAZY || (s->lazy != L_SUBSET && s->lazy != L_FCNSET && s->lazy != L_RCDSET && s->lazy != L_TIMES))
-        return element_of(v, s);
+    if (!framed(s)) return element_of(v, s);
     fp_enter(s->u.l.expr);   /* a failing test goes through the set's source, as TLC's */
     int in = element_of(v, s);
     fp_leave(s->u.l.expr);
@@ -3629,12 +3633,19 @@ static int enumerable(Value *s) { return is_set(s) && !set_is_infinite(s); }
 
 /* The elements of s that are in t, or not: in order, as they are in s. */
 static Value *select_members(Value *s, Value *t, int in) {
-    Value *e = unsorted(s) ? s->u.l.a : enumerate(s);
+    int held = unsorted(s);
+    Value *e = held ? s->u.l.a : enumerate(s);
     Value *r = mk_set(e->n);
-    int k = 0;
-    for (int i = 0; i < e->n; i++) if (set_member(e->u.set.elems[i], t) == in) r->u.set.elems[k++] = e->u.set.elems[i], bounded(k);
+    int k = 0, plain = !framed(t), many = e->n > set_bound;
+    for (int i = 0; i < e->n; i++) {
+        Value *v = e->u.set.elems[i];
+        if (plain ? (compared(v), element_of(v, t)) == in : set_member(v, t) == in) {
+            r->u.set.elems[k++] = v;
+            if (many) bounded(k);
+        }
+    }
     r->n = k;
-    if (!unsorted(s)) return r;
+    if (!held) return r;
     List l = {r->u.set.elems, k, k};
     return enum_set(&l, NULL);
 }
@@ -3642,23 +3653,23 @@ static Value *select_members(Value *s, Value *t, int in) {
 /* As TLC: S \cap T and S \ T of an enumerated set are its elements in T,
    or not; others are kept as their definitions. An error testing them is
    one TLC finds fingerprinting the operation, naming it and the set. */
-static Value *members_of(Expr *src, Value *s, Value *t, int in) {
-    fp_enter(src);
+static inline Value *members_of(Expr *e, Value *s, Value *t, int in) {
+    int depth = fp_depth;
+    fp_enter(source(e));
     fp_enter(value_source(s));
     Value *r = select_members(s, t, in);
-    fp_leave(value_source(s));
-    fp_leave(src);
+    fp_depth = depth;
     return r;
 }
 
-static Value *set_inter(Expr *src, Value *a, Value *b) {
-    if (reducible(a)) return members_of(src, a, b, 1);
-    if (reducible(b)) return members_of(src, b, a, 1);
+static Value *set_inter(Expr *e, Value *a, Value *b) {
+    if (reducible(a)) return members_of(e, a, b, 1);
+    if (reducible(b)) return members_of(e, b, a, 1);
     return lazy_op(L_CAP, a, b);
 }
 
-static Value *set_minus(Expr *src, Value *a, Value *b) {
-    return reducible(a) ? members_of(src, a, b, 0) : lazy_op(L_DIFF, a, b);
+static Value *set_minus(Expr *e, Value *a, Value *b) {
+    return reducible(a) ? members_of(e, a, b, 0) : lazy_op(L_DIFF, a, b);
 }
 
 /* ---------------------------------------------------------------- functions */
@@ -15413,7 +15424,7 @@ static __attribute__((noinline)) Value *ev_cup(Expr *e, Ctx c) {
     if (e->kind == K_CUP && reducible(a) && a->n && reducible(b)) cov_enumerate(b, b->n + 1);
     int ka = e->kind == K_CUP && s ? held_kind(a) : -1;
     Value *r = ka == V_FCN || ka == V_SET || ka == V_TUPLE ? cup_written(e, a, b, c)
-             : e->kind == K_CUP ? set_union(a, b) : e->kind == K_CAP ? set_inter(source(e), a, b) : set_minus(source(e), a, b);
+             : e->kind == K_CUP ? set_union(a, b) : e->kind == K_CAP ? set_inter(e, a, b) : set_minus(e, a, b);
     if (r != a && r != b && r->kind == V_LAZY && r->lazy >= L_CUP) r->u.l.expr = source(e);
     return r;
 }
@@ -24443,7 +24454,7 @@ FRUN(fr_setenum) {
 FRUN(fr_setop) {
     Value *a = RUN(f->a[0]), *b = a ? RUN(f->a[1]) : NULL;
     if (!b) return NULL;
-    Value *r = f->i == K_CAP ? set_inter(source(f->e), a, b) : set_minus(source(f->e), a, b);
+    Value *r = f->i == K_CAP ? set_inter(f->e, a, b) : set_minus(f->e, a, b);
     if (r != a && r != b && r->kind == V_LAZY && r->lazy >= L_CUP) r->u.l.expr = source(f->e);
     return r;
 }
