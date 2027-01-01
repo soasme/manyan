@@ -277,6 +277,10 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.enabled_rep Spec.Model.enabledOk_oracle Spec.Model.enabledOk_blind Spec.Model.EnvRep.raise
 -- `ENABLED A` an instance marks, where ref answers it so, is Specifying Systems' `I!(ENABLED A)` (`atomIn`)
 #assert_axioms Spec.Model.enabledAt_marked
+-- `A \cdot B` of a step, where ref answers it from the states `A` allows (`cdotBy`), is what `den` has it mean: some
+-- state of any values that `A` allows from the first and `B` allows to the last (`Manyanlib/Ref/Spec/Complete.lean`);
+-- and the states it enumerates for it are exactly those it allows (`allows_cdot`, `states_complete`).
+#assert_axioms Spec.Model.cdot_rep Spec.Model.cdotOk_oracle Spec.Model.cdotOk_world allows_cdot
 -- Each behavior a model allows is a run of ref's search, and a property ref reports holds holds of it
 -- (`Manyanlib/Ref/Spec/Complete.lean`).
 #assert_axioms Spec.Model.reached Spec.Model.behavior_run Spec.Model.property_holds_model

@@ -456,7 +456,7 @@ deadlock proved as written
 property Square proved as written (tsem, spec)
 property Bit proved as written (tsem, spec)
 DefWhy
-not proved: the definition Msg, of CHOOSE v : v \notin Nat is not of the fragment
+unknown: a quantifier or CHOOSE over all values
 PropName
 deadlock proved as written
 property Always proved as written (tsem, spec)
@@ -469,7 +469,7 @@ assumption 1 proved
 assumption 2 proved
 assumption 3 proved
 LocalInstHidden
-assumption 1 not proved: L!Twice(1) is not of the fragment
+assumption 1 not proved: manyan-sem model says unknown: the operator L!Twice
 RecFcnNext
 invariant Small proved as written
 deadlock proved as written
@@ -740,7 +740,7 @@ property Both proved (tsem)
 property Same proved (tsem)
 property Bad proved (tsem)
 property Bad1 proved (tsem)
-property Vac not proved: No -+-> x = 5 is not of the fragment
+property Vac not proved: manyan-sem model says unknown: manyan-sem can neither prove -+-> nor find a behavior against it
 property Lag proved (tsem)
 property Short proved (tsem)
 property Longer proved (tsem)
@@ -824,7 +824,13 @@ property Moves proved as written (tsem, spec)
 OpArgRecursive
 assumption 1 proved as written
 ActCdot
+deadlock proved as written
+ActCdotOrder
+deadlock proved as written
+ActCdotBad
 not proved: Inc \cdot Inc in the next-state action is not of the fragment
+ActCdotOpen
+deadlock not proved: manyan-sem model says unknown: a state that leaves y with no value
 InstEnabledAtom
 deadlock proved
 property Both proved
@@ -850,9 +856,9 @@ UnansweredAssume
 assumption 1 proved as written
 assumption 2 not proved: manyan-sem model says unknown: CHOOSE among several values: that is the choice function's
 RecLocal
-assumption 1 not proved: Sum(3) is not of the fragment
+assumption 1 not proved: manyan-sem model says unknown: the operator Sum
 RecLocalInst
-assumption 1 not proved: I!Sum(3) is not of the fragment
+assumption 1 not proved: manyan-sem model says unknown: the operator I!Sum
 FragUnion
 invariant OfSubset proved as written
 invariant OfDef proved as written
@@ -882,7 +888,7 @@ assumption 1 proved as written
 invariant Enumerated proved as written
 invariant OverNat proved as written
 invariant Pairs proved as written
-invariant Outside not proved: [i \in Nat |-> i] is not of the fragment
+invariant Outside proved
 FragTupleApp
 assumption 1 proved as written
 invariant First proved as written
@@ -981,7 +987,7 @@ invariant SameTuple proved as written
 invariant SameRecord proved as written
 invariant OtherTuple proved as written
 invariant Unevaluated proved as written
-invariant OutsideMember not proved: [i \in Nat |-> i] is not of the fragment
+invariant OutsideMember proved
 invariant OutsideIn proved as written
 FragPartFcn
 assumption 1 proved as written
@@ -1178,7 +1184,7 @@ assumption 3 not proved: [i \in Nat |-> i] is not of the fragment
 FcnLazyEqBad
 assumption 1 not proved: [i \in Nat |-> i] is not of the fragment
 FcnLazyEqOpen
-assumption 1 not proved: [i \in Nat |-> i] is not of the fragment
+assumption 1 not proved: manyan-sem model says unknown: the equality of a set not enumerated
 FcnLazyRcd
 assumption 1 not proved: [i \in Nat |-> i] is not of the fragment
 assumption 2 not proved: [i \in Nat |-> i] is not of the fragment
@@ -1203,11 +1209,11 @@ assumption 1 proved as written
 assumption 2 proved as written
 invariant Inv proved as written
 FibBadZero
-not proved: the definition f, of a part is not of the fragment
+unknown: a recursive function over Nat, not by recursion on n - j, 1 <= j <= c, below IF n < c: TLA⁺ gives it values only where some function satisfies its definition
 FibBadFar
-not proved: the definition f, of a part is not of the fragment
+unknown: a recursive function over Nat, not by recursion on n - j, 1 <= j <= c, below IF n < c: TLA⁺ gives it values only where some function satisfies its definition
 FibBadGuard
-not proved: the definition f, of a part is not of the fragment
+unknown: a recursive function over Nat, not by recursion on n - j, 1 <= j <= c, below IF n < c: TLA⁺ gives it values only where some function satisfies its definition
 RecursiveUnfixedNotVia
 unknown: RECURSIVE R, whose fixed point is not shown to exist
 RecursiveUnfixedGuarded
@@ -1241,3 +1247,5 @@ deadlock proved as written
 OnePointAssumeBad
 assumption 1 proved
 deadlock not proved: an assumption is FALSE, so manyan-sem model answers no more
+CfgRowsSubst
+not proved: an operator the configuration defines by rows is not of the fragment

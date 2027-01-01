@@ -237,6 +237,9 @@ ExtOwnInstParams
 OpArgHigher
 OpArgRecursive
 ActCdot
+ActCdotOrder
+ActCdotBad
+ActCdotOpen
 InstEnabledAtom
 InstEnabledAtomBad
 CaseAgree
@@ -330,3 +333,4 @@ OnePointFormsBad
 OnePointNear
 OnePointAssume
 OnePointAssumeBad
+CfgRowsSubst
