@@ -30443,8 +30443,8 @@ static Ln *ly_rhs(Expr *e, Ctx c, LyEnv *env, int var) {
             ly_at = x->a[1 + 2 * i];
             Expr *y = e->args[i + 1];
             Ln *v;
-            if (y->kind == K_CUP && y->args[0]->kind == X_AT && y->args[1]->kind == X_SETENUM && ly_at->l->kind == LY_SUBSET) {
-                v = ln_new(LN_WITH, LT_P, 1 + y->args[1]->n);   /* @ \cup {...}: its elements' bits set in place */
+            if ((y->kind == K_CUP || y->kind == K_SETMINUS) && y->args[0]->kind == X_AT && y->args[1]->kind == X_SETENUM && ly_at->l->kind == LY_SUBSET) {
+                v = ln_new(y->kind == K_CUP ? LN_WITH : LN_WITHOUT, LT_P, 1 + y->args[1]->n);   /* @ \cup {...}, @ \ {...}: its elements' bits set or cleared in place */
                 v->l = ly_at->l;
                 for (int k = 0; k < y->args[1]->n; k++) {
                     v->a[1 + k] = ly_val(ly_lower(y->args[1]->args[k], c, env));
@@ -30917,17 +30917,22 @@ static void ly_seq_step(Layout *l, Ln *v, uint64_t *w, int64_t at) {
 /* Whether r adds elements to a subset or takes them out. */
 static int ly_step(Ln *r) { return r->op == LN_WITH || r->op == LN_WITHOUT; }
 
+/* r's elements' bits set or cleared in the subset of layout l at w + at. */
+static void ly_step_on(Layout *l, Ln *r, uint64_t *w, int64_t at) {
+    for (int i = 1; i < r->n; i++) {
+        int rank = ly_rank_put(l->sub[0], ly_value_id(r->a[i]));
+        if (rank < 0) ly_fail();
+        int64_t b = at + 1 + rank;
+        if (r->op == LN_WITH) w[b >> 6] |= (uint64_t)1 << (b & 63);
+        else w[b >> 6] &= ~((uint64_t)1 << (b & 63));
+    }
+}
+
 /* The steps of r, innermost first, on the words w of a subset of l. */
 static void ly_steps_on(Layout *l, Ln *r, uint64_t *w) {
     if (!ly_step(r)) return;
     ly_steps_on(l, r->a[0], w);
-    for (int i = 1; i < r->n; i++) {
-        int rank = ly_rank_put(l->sub[0], ly_value_id(r->a[i]));
-        if (rank < 0) ly_fail();
-        uint64_t bit = (uint64_t)1 << ((1 + rank) & 63);
-        if (r->op == LN_WITH) w[(1 + rank) >> 6] |= bit;
-        else w[(1 + rank) >> 6] &= ~bit;
-    }
+    ly_step_on(l, r, w, 0);
 }
 
 /* Writes the value x' = e gives x, of s, at w. */
@@ -30953,14 +30958,9 @@ static void ly_assign_to(Ln *s, uint64_t *w) {
             for (int i = 1; i < r->n; i += 2) {
                 LyPlace t = ly_place(r->a[i]);
                 Ln *v = r->a[i + 1];
-                if (v->op == LN_WITH) {   /* @ \cup {...} */
+                if (ly_step(v)) {   /* @ \cup {...}, @ \ {...} */
                     if (t.w[t.at >> 6] >> (t.at & 63) & 1) ly_fail();   /* an interval: the engine's */
-                    for (int k = 1; k < v->n; k++) {
-                        int rank = ly_rank_put(v->l->sub[0], ly_value_id(v->a[k]));
-                        if (rank < 0) ly_fail();
-                        int64_t b = t.at + 1 + rank;
-                        t.w[b >> 6] |= (uint64_t)1 << (b & 63);
-                    }
+                    ly_step_on(v->l, v, t.w, t.at);
                 } else if (v->op == LN_APPEND || v->op == LN_TAIL) ly_seq_step(v->l, v, t.w, t.at);
                 else ly_write_value(r->a[i]->l, t.w, t.at, v);
             }
