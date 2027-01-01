@@ -77,7 +77,7 @@ TLAPS = $(OBJDIR)/tlaps-1.6.0-pre/tlapm/bin/tlapm
 APALACHE_RUN = env $(if $(findstring /,$(JAVA)),JAVA_HOME=$(abspath $(dir $(JAVA))..)) JVM_ARGS=-Xmx2g $(abspath $(APALACHE))
 APALACHE_JAVA = $(JAVA) -cp $(abspath $(dir $(APALACHE))../lib/apalache.jar)
 
-.PHONY: all lib test test-full-disk test-too-deep test-verdicts test-corpus test-metamorphic test-release-sweep test-pyspec test-pyspec-ports pyspec-venv test-ir fuzz-ir test-spec test-jit test-jit-models test-comp fuzz-lower test-worker-death test-limits test-again test-claims test-decoded test-recover test-mcp test-spec-oracle bless test-symbolic test-symbolic-oracle bless-symbolic test-typecheck test-typecheck-oracle bless-typecheck test-lint test-lint-oracle bless-lint test-fmt test-fmt-oracle bless-fmt test-tla test-tla-slow test-specs test-specs-tlc tla-tools wasm test-javascript test-rust site sanitize sanitize-linux fuzz fuzz-fmt fuzz-fmt-oracle fuzz-lint fuzz-lint-oracle fuzz-typecheck fuzz-sym fuzz-workers fuzz-oracle fuzz-sim fuzz-check fuzz-live fuzz-ltl fuzz-brute fuzz-while fuzz-minimize fuzz-prove test-sem proofs-sem mutants-sem mutants-spec fuzz-sem fuzz-grid fuzz-model fuzz-joints fuzz-model-simulate fuzz-model-symbolic fuzz-modules fuzz-layout fuzz-notation fuzz-config fuzz-traces fuzz-itf bench full-bench full-bench-symbolic etcd-bench install clean lint lint-fix fuzz-types fuzz-lets fuzz-kept test-kept test-vacuity test-tlasm test-tlasm-net test-backends test-backends-net test-proc test-signals test-parser lint-reset test-examples test-examples-slow etcd-example test-fpwidth test-orphans fuzz-tlasm fuzz-tlasm-libfuzzer test-fpstop test-wide test-state-base test-install test-bench-gate test-ftlc bless-ftlc test-docs test-tmpdirs fuzz-unpack-libfuzzer sanitize-net sanitize-cli
+.PHONY: all lib test test-full-disk test-too-deep test-verdicts test-corpus test-metamorphic test-release-sweep test-pyspec test-pyspec-ports pyspec-venv test-ir fuzz-ir test-spec test-jit test-jit-models test-comp fuzz-lower test-worker-death test-limits test-again test-claims test-decoded test-recover test-mcp test-spec-oracle bless test-symbolic test-symbolic-oracle bless-symbolic test-typecheck test-typecheck-oracle bless-typecheck test-lint test-lint-oracle bless-lint test-fmt test-fmt-oracle bless-fmt test-tla test-tla-slow test-specs test-specs-tlc tla-tools wasm test-javascript test-rust site sanitize sanitize-linux fuzz fuzz-fmt fuzz-fmt-oracle fuzz-lint fuzz-lint-oracle fuzz-typecheck fuzz-sym fuzz-workers fuzz-oracle fuzz-sim fuzz-check fuzz-live fuzz-ltl fuzz-brute fuzz-while fuzz-minimize fuzz-prove test-sem proofs-sem mutants-sem mutants-spec fuzz-sem fuzz-grid fuzz-model fuzz-joints fuzz-model-simulate fuzz-model-symbolic fuzz-modules fuzz-layout fuzz-notation fuzz-config fuzz-traces fuzz-itf bench full-bench full-bench-symbolic etcd-bench install clean lint lint-fix fuzz-types fuzz-lets fuzz-kept test-kept test-vacuity test-tlasm test-tlasm-net test-backends test-backends-net test-proc test-signals test-parser lint-reset test-examples test-examples-slow etcd-example test-fpwidth test-orphans fuzz-tlasm fuzz-tlasm-libfuzzer test-fpstop test-wide test-state-base test-install test-bench-gate test-ftlc bless-ftlc test-docs test-tmpdirs fuzz-unpack-libfuzzer sanitize-net sanitize-cli test-rest sanitize-suites sanitize-recover
 
 all: manyan
 
@@ -131,7 +131,10 @@ else
 endif
 
 # The test scripts need Python 3.12 or later.
-test: test-spec test-verdicts test-corpus test-result test-again test-claims test-decoded test-recover test-worker-death test-limits test-full-disk test-too-deep test-value-semantics test-mcp test-python test-pyspec test-symbolic test-typecheck test-lint test-fmt test-parser test-tla test-ir test-vacuity test-metamorphic test-release-sweep test-kept test-tlasm test-backends test-signals test-proc test-examples test-fpwidth test-orphans test-fpstop test-wide test-state-base test-install test-bench-gate test-docs test-tmpdirs test-workers
+# make test is test-spec and TEST_REST: gates.yml runs them as separate jobs.
+TEST_REST = test-verdicts test-corpus test-result test-again test-claims test-decoded test-recover test-worker-death test-limits test-full-disk test-too-deep test-value-semantics test-mcp test-python test-pyspec test-symbolic test-typecheck test-lint test-fmt test-parser test-tla test-ir test-vacuity test-metamorphic test-release-sweep test-kept test-tlasm test-backends test-signals test-proc test-examples test-fpwidth test-orphans test-fpstop test-wide test-state-base test-install test-bench-gate test-docs test-tmpdirs test-workers
+test: test-spec $(TEST_REST)
+test-rest: $(TEST_REST)
 
 # The -workers 4 pass prints what one worker does, but for tests that
 # simulate, which TLC does not hold to that: spec_runner.py's one_worker.
@@ -612,12 +615,16 @@ $(OBJDIR)/manyan-sanitize: $(SRC) $(HDR)
 	mkdir -p $(OBJDIR)
 	$(CC) $(CFLAGS) -O1 -g -fsanitize=$(SANITIZERS) -fno-sanitize-recover=all $(SANITIZE_DEFS) $(SRC) $(LDLIBS) -o $@
 
-sanitize: $(OBJDIR)/manyan-sanitize sanitize-cli
+# sanitize is sanitize-cli, sanitize-suites and sanitize-recover: gates.yml runs
+# them as separate jobs, and sanitize-recover in shards (RECOVER_SHARD=I/N).
+sanitize: sanitize-cli sanitize-suites sanitize-recover
+sanitize-suites: $(OBJDIR)/manyan-sanitize
 	$(SANITIZE_ENV) python3 tests/spec_runner.py $(OBJDIR)/manyan-sanitize --strict --memory 2000   # ASan's shadow: lncheck_final_large is past 1000 MB
 	$(SYM_ENV) python3 tests/symbolic_runner.py $(OBJDIR)/manyan-sanitize --strict --memory 4000   # ASan's shadow: MC_ERC20 is past 1000 MB
 	$(SANITIZE_ENV) python3 tests/typecheck_runner.py $(OBJDIR)/manyan-sanitize --strict --memory 2000   # ASan's shadow
 	$(SANITIZE_ENV) python3 tests/lint_runner.py $(OBJDIR)/manyan-sanitize --strict --memory 2000   # ASan's shadow
 	$(SANITIZE_ENV) python3 tests/fmt_runner.py $(OBJDIR)/manyan-sanitize --strict
+sanitize-recover: $(OBJDIR)/manyan-sanitize
 	$(SANITIZE_ENV) python3 tests/recover_runner.py $(OBJDIR)/manyan-sanitize
 
 # Mutated models must not crash the sanitized build; random expressions
