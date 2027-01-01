@@ -610,6 +610,8 @@ inductive PartMemE (θ : Kinds) : List _root_.String → List _root_.String → 
 a set it does not enumerate (`SetsRep`). Where every member is of `Core`, `Core` has it too. -/
 inductive SetsE (θ : Kinds) : List _root_.String → List _root_.String → Expr → Prop
   | lit {O R} {bs : List Expr} : (∀ b ∈ bs, SetE θ O R b) → SetsE θ O R (.op "{}" bs)
+  | map {O R} {x : _root_.String} {s b : Expr} : x ∉ reserved → x ∉ R → SetE θ O R s → SetE θ O R b →
+      SetsE θ O R (.bind .map x s b)
 
 /-- The set expressions ref may keep unevaluated, of leaves `Core`: `Nat`,
 `Int`, `SUBSET`, `Seq`, `[A -> B]`, `\X`, record sets, and
@@ -2222,6 +2224,14 @@ theorem den_pred_sets {O R : List _root_.String} {e : Expr} (cs : SetsE θ O R e
   match cs with
   | .lit cbs =>
     exact den_pred_op a hp (fun hps e he => den_pred_set (cbs e he) (hps e he) a) fun e he => (cbs e he).not_lambda
+  | @SetsE.map _ _ _ y s body hy _ cs cb =>
+    cases hp with
+    | bind h1 h2 hs hb =>
+      have hS := den_pred_set cs hs a
+      have hB : ∀ u : U, M.den ((y, .exp fun _ => u) :: ρ) body = M.den ((y, .exp fun _ => u) :: ρ') body :=
+        fun u => den_pred_set cb hb (a.cons _ h1 h2 (ne_of_reserved hy (reserved_of_core (by simp [coreOps])))
+          (ne_of_reserved hy (reserved_of_core (by simp [coreOps]))))
+      rw [den, den]; simp only [hS, hB]
 
 /-- So does a set of functions kept unevaluated. -/
 theorem den_pred_partFun {O R : List _root_.String} {e : Expr} (cs : PartFunE θ O R e) {k f x} (hp : PredOnly f x k e)
@@ -2940,11 +2950,12 @@ termination_by (n, 0)
 theorem const_den_sets {k : _root_.Nat} (n : _root_.Nat) {N O R ρ ρ' e} (hr : EnvRep M ι θ Δ w N O R ρ ρ') (cs : SetsE θ O R e)
     (hk : (tie Oracle.exec w k).constLevel n ρ e = true) (m₁ m₂ : Moment U) : M.den ρ' e m₁ = M.den ρ' e m₂ := by
   cases n with
-  | zero => cases cs; simp [Ctx.constLevel] at hk
+  | zero => cases cs <;> simp [Ctx.constLevel] at hk
   | succ n' =>
     cases cs with
     | lit cbs =>
       exact const_set_args hw hr (show "{}" ∈ setOps by decide) hk fun d hd hd'' => const_den_set n' hr (cbs d hd) hd'' m₁ m₂
+    | map _ _ _ _ => simp [Ctx.constLevel] at hk
 termination_by (n, 7)
 
 /-- So does a tuple, a record or a function of set expressions. -/

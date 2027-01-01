@@ -269,3 +269,6 @@ LET At(f, k) == f[k] IN At([i \in Nat |-> i], 5)
 LET Differ(f, g) == f[3] # g[4] IN Differ([i \in Nat |-> i], [j \in Int |-> j + 1])
 LET At(f, k) == f[k] IN At([i \in Nat |-> i], 5) = 5
 LET F(f) == f[3] IN F([i \in Nat |-> i]) + F([i \in Nat |-> i + 1]) = 7
+{{x} \X {1} : x \in {3, 2}} # {}
+{{x} \X {1} : x \in {1, 2}} = {{<<1, 1>>}, {<<2, 1>>}}
+{{x} \X {1, 2} : x \in {1}} = {{<<1, 1>>, <<1, 2>>}}

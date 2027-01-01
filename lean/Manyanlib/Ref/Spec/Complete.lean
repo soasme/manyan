@@ -430,6 +430,7 @@ theorem SetsE.not_target {n} {s : Option State} {fuel N O R} {ρ : Env} {ρ' : S
     have hl := lookup_eq (O := Oracle.exec) (w := w) (n := n) ρ "{}"
     rw [hw, (hr.lookup_core (show "{}" ∈ coreOps by decide)).1] at hl
     rcases fuel with _ | _ | fuel <;> simp [Gen.target, Gen.var, hl] at hg
+  | map _ _ _ _ => rcases fuel with _ | fuel <;> simp [Gen.target] at hg
 
 omit h hι hv hE in
 /-- So does a function of set expressions ref keeps unevaluated. -/

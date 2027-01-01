@@ -483,6 +483,50 @@ theorem setsRep_canon {K : _root_.Nat} {out : List Val} {X : U} (rs : SetsRep M 
       exact ⟨b, hb, by rw [code_inj gb hg e]; exact rv.canon h⟩
     · exact ⟨_, mem_sortBy_six Val.code hc (by simp [Val.code, hg]), rv.canon h⟩
 
+omit hw hv in
+/-- `{b : y \in s}` of set expressions: its values stand for the sets of
+its members. -/
+theorem map_setsRep {n K N : _root_.Nat} {O R} {σ : St} {m : Moment U} {ρ : Env} {ρ' : Scope U}
+    (hr : EnvRep M ι θ Δ w N O R ρ ρ')
+    (ihS : ∀ {O R} ρ ρ' e v, EnvRep M ι θ Δ w N O R ρ ρ' → SetE θ O R e →
+      (tie Oracle.exec w n).ev σ ρ e = .ok v → SetRep M ι w K v (M.den ρ' e m))
+    {y : _root_.String} {s b : Expr} (hy : y ∉ reserved) (hyR : y ∉ R) (cs : SetE θ O R s) (cb : SetE θ O R b)
+    {va : Val} (ev : (tie Oracle.exec w n).eval σ ρ (.bind .map y s b) = .ok va) :
+    ∃ out, va = .set out ∧ SetsRep M ι w K out (M.den ρ' (.bind .map y s b) m) := by
+  simp only [Ctx.eval] at ev
+  obtain ⟨S, eS, ev⟩ := bind_ok ev
+  obtain ⟨S₀, es, ef⟩ := bind_ok eS
+  have rS := ihS ρ ρ' s S₀ hr cs es
+  rw [rS.force] at ef; cases ef
+  unfold Ctx.binder at ev; simp only at ev
+  obtain ⟨l, el, ev'⟩ := bind_ok ev
+  rcases rS with ⟨gS, wS, eS'⟩ | ⟨⟨L, rfl⟩, -⟩
+  · cases gS with
+    | @set l' gl =>
+      simp only [asSet, pure, Except.pure, Except.ok.injEq] at el; subst l'
+      obtain ⟨vs, evs, ev''⟩ := bind_ok ev'
+      obtain ⟨hl, hv⟩ := mapM_getElem evs
+      have hB : ∀ i (hi : i < l.length), SetRep M ι w K (vs[i]'(hl ▸ hi))
+          (M.den ((y, .exp fun _ => M.ofVal ι l[i]) :: ρ') b m) := fun i hi =>
+        ihS _ _ b _ (.val hy hyR ⟨gl _ (List.getElem_mem _), wf_set.1 wS _ (List.getElem_mem _), rfl⟩ hr) cb
+          (soft_ok (hv i hi))
+      have hden : M.den ρ' (.bind .map y s b) m =
+          M.setOfAll (M.den ρ' s m) fun u => M.den ((y, .exp fun _ => u) :: ρ') b m := by
+        simp only [den]
+      rw [hden]
+      refine mkSet_setsRep h hι (fun v hvs => ?_) (fun Y hY => ?_) ev''
+      · obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hvs
+        refine ⟨_, ?_, hB i (by omega)⟩
+        rw [holds_mem_setOfAll h, eS', ofVal_set]
+        exact ⟨_, (holds_mem_enum h).2 (List.mem_map_of_mem (List.getElem_mem _)), rfl⟩
+      · rw [holds_mem_setOfAll h, eS', ofVal_set] at hY
+        obtain ⟨u, hu, rfl⟩ := hY
+        obtain ⟨x, hx, rfl⟩ := List.mem_map.1 ((holds_mem_enum h).1 hu)
+        obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hx
+        exact ⟨_, List.getElem_mem _, hB i hi⟩
+    | _ => simp [asSet, unknown, throw, throwThe, MonadExceptOf.throw] at el
+  · simp [asSet, unknown, throw, throwThe, MonadExceptOf.throw] at el
+
 /-- `{S1, ..., Sn}` of set expressions, where ref gives a value of it at depth `n`: a set of values, each standing
 for a set (`SetsRep`), a member kept unevaluated where ref keeps its set so. -/
 theorem sets_lit_rep {N : _root_.Nat} (n : _root_.Nat)
@@ -503,6 +547,9 @@ theorem sets_lit_rep {N : _root_.Nat} (n : _root_.Nat)
   rw [e1] at ev; cases ev
   have ihB : ∀ e v, SetE θ O R e → (tie Oracle.exec w n').ev σ ρ e = .ok v → SetRep M ι w K v (M.den ρ' e m) :=
     fun e v ce ee => ihSLow n' (by omega) K (by omega) hKN sb σ m hs ρ ρ' e v hr ce ee
+  have ihB' : ∀ {O R} ρ ρ' e v, EnvRep M ι θ Δ w N O R ρ ρ' → SetE θ O R e →
+      (tie Oracle.exec w n').ev σ ρ e = .ok v → SetRep M ι w K v (M.den ρ' e m) :=
+    fun ρ ρ' e v hr ce ee => ihSLow n' (by omega) K (by omega) hKN sb σ m hs ρ ρ' e v hr ce ee
   cases cs with
   | @lit _ _ bs cbs =>
     obtain ⟨l2, vs, e2, e3⟩ := eval_setOp hw hr (show "{}" ∈ setOps by decide) e1
@@ -521,6 +568,9 @@ theorem sets_lit_rep {N : _root_.Nat} (n : _root_.Nat)
         obtain ⟨e, he, rfl⟩ := List.mem_map.1 ((hmem Y).1 hY)
         obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem he
         exact ⟨_, List.getElem_mem (by omega), ihB _ _ (cbs _ (List.getElem_mem _)) (hv' i hi)⟩) e3'
+    exact setsRep_canon h rs
+  | @map _ _ y s b hy hyR cs' cb =>
+    obtain ⟨out, rfl, rs⟩ := map_setsRep h hι hr ihB' hy hyR cs' cb e1
     exact setsRep_canon h rs
 
 /-- A set of tuples, records and functions of set expressions, where ref gives a value of it at depth `n`, is
@@ -1980,50 +2030,6 @@ theorem app_keyed_setRep {k K : _root_.Nat} {g : List (Val × Val)} {F A : U} {v
     unfold Ctx.apply at e
     obtain ⟨p, hp, ea, rfl⟩ := lookupIn_rep h hι (n := j) rfl ra.1 ra.2.1 g' hk' e
     rw [ra.2.2, ea]; exact hv' p hp
-
-omit hw hv in
-/-- `{b : y \in s}` of set expressions: its values stand for the sets of
-its members. -/
-theorem map_setsRep {n K N : _root_.Nat} {O R} {σ : St} {m : Moment U} {ρ : Env} {ρ' : Scope U}
-    (hr : EnvRep M ι θ Δ w N O R ρ ρ')
-    (ihS : ∀ {O R} ρ ρ' e v, EnvRep M ι θ Δ w N O R ρ ρ' → SetE θ O R e →
-      (tie Oracle.exec w n).ev σ ρ e = .ok v → SetRep M ι w K v (M.den ρ' e m))
-    {y : _root_.String} {s b : Expr} (hy : y ∉ reserved) (hyR : y ∉ R) (cs : SetE θ O R s) (cb : SetE θ O R b)
-    {va : Val} (ev : (tie Oracle.exec w n).eval σ ρ (.bind .map y s b) = .ok va) :
-    ∃ out, va = .set out ∧ SetsRep M ι w K out (M.den ρ' (.bind .map y s b) m) := by
-  simp only [Ctx.eval] at ev
-  obtain ⟨S, eS, ev⟩ := bind_ok ev
-  obtain ⟨S₀, es, ef⟩ := bind_ok eS
-  have rS := ihS ρ ρ' s S₀ hr cs es
-  rw [rS.force] at ef; cases ef
-  unfold Ctx.binder at ev; simp only at ev
-  obtain ⟨l, el, ev'⟩ := bind_ok ev
-  rcases rS with ⟨gS, wS, eS'⟩ | ⟨⟨L, rfl⟩, -⟩
-  · cases gS with
-    | @set l' gl =>
-      simp only [asSet, pure, Except.pure, Except.ok.injEq] at el; subst l'
-      obtain ⟨vs, evs, ev''⟩ := bind_ok ev'
-      obtain ⟨hl, hv⟩ := mapM_getElem evs
-      have hB : ∀ i (hi : i < l.length), SetRep M ι w K (vs[i]'(hl ▸ hi))
-          (M.den ((y, .exp fun _ => M.ofVal ι l[i]) :: ρ') b m) := fun i hi =>
-        ihS _ _ b _ (.val hy hyR ⟨gl _ (List.getElem_mem _), wf_set.1 wS _ (List.getElem_mem _), rfl⟩ hr) cb
-          (soft_ok (hv i hi))
-      have hden : M.den ρ' (.bind .map y s b) m =
-          M.setOfAll (M.den ρ' s m) fun u => M.den ((y, .exp fun _ => u) :: ρ') b m := by
-        simp only [den]
-      rw [hden]
-      refine mkSet_setsRep h hι (fun v hvs => ?_) (fun Y hY => ?_) ev''
-      · obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hvs
-        refine ⟨_, ?_, hB i (by omega)⟩
-        rw [holds_mem_setOfAll h, eS', ofVal_set]
-        exact ⟨_, (holds_mem_enum h).2 (List.mem_map_of_mem (List.getElem_mem _)), rfl⟩
-      · rw [holds_mem_setOfAll h, eS', ofVal_set] at hY
-        obtain ⟨u, hu, rfl⟩ := hY
-        obtain ⟨x, hx, rfl⟩ := List.mem_map.1 ((holds_mem_enum h).1 hu)
-        obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hx
-        exact ⟨_, List.getElem_mem _, hB i hi⟩
-    | _ => simp [asSet, unknown, throw, throwThe, MonadExceptOf.throw] at el
-  · simp [asSet, unknown, throw, throwThe, MonadExceptOf.throw] at el
 
 /-- What ref finds of a `FinSet` expression, pinning the set: a value
 with nothing kept unevaluated, or `SUBSET` of one. -/

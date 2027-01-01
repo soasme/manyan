@@ -1378,3 +1378,13 @@ assumption 2 proved as written
 invariant Arg1 proved as written
 invariant Arg2 proved as written
 invariant Arg3 proved as written
+MapProduct
+invariant NotEmpty proved as written
+invariant Written proved as written
+invariant Other proved as written
+invariant Single proved as written
+invariant Pair proved as written
+invariant Sides proved as written
+invariant Empty proved as written
+MapProductOpen
+invariant Infinite not proved: manyan-sem model says unknown: the equality of a set not enumerated
