@@ -5,7 +5,7 @@ What `-jit` costs, in instructions, on the six models of the arena's Replication
 ## Findings
 
 - **On the Replication models `-jit` saves 0.4 to 1.6% of the instructions on main, and 2 to 5% after #2103.** It saves 18% on LedgerChaining, which has no SYMMETRY.
-- **SYMMETRY is the cost, before and after #2103.** On main, SYMMETRY is 85 to 96% of the instructions of the five models that use it. #2103 cuts their total by a factor of 2.9 to 5.9 and leaves 50 to 80% of what remains in the same place.
+- **SYMMETRY is the cost, before and after #2103.** On main, SYMMETRY is 85 to 96% of the instructions of the five models that use it. #2103 cuts their total by a factor of 2.9 to 6.2 and leaves 50 to 80% of what remains in the same place.
 - **The code `-jit` generates runs 3 to 7% of the instructions** of those models, and what it is handed in `JitApi` 3 to 10% more. The guards and what the interpreter still does are 13 to 29%.
 - **Compiling at once is not free in instructions either:** with `MANYAN_JIT_AFTER=0`, four of the 13 quick specs take more instructions with `-jit`, `symmetry` 3 times, `partition` 2.4, `closure` 1.3 and `log` 1.1, because their lowered search on packed states is dearer than the interpreter's.
 
@@ -16,7 +16,7 @@ What `-jit` costs, in instructions, on the six models of the arena's Replication
 - `-jit` runs with `MANYAN_JIT_AFTER=0`: the build is made at the first state and waited for, so the count does not depend on how fast the machine is. Without it the build waits until the check has run twice as long as `cc` takes. `cc` runs as a child process that valgrind does not trace, so its instructions are in no figure here; the wall time of a short `-jit` check is above what these counts say (Raft with #2103: 2.7 s without `-jit`, 4.4 s with it).
 - Models: `Vanlightly/raft-tlaplus` at `69ad9d6` (`standard-raft/Raft.cfg`, `RaftWithReconfigJointConsensus.cfg`, `pull-raft/PullRaft.cfg`, `PullRaftVariant2.cfg`, `raft-and-fsync/RaftFsync.cfg`) and `Vanlightly/bookkeeper-tlaplus` at `fe199dc` (`LedgerChaining.cfg`, with CommunityModules `202612160103` beside it for `SequencesExt`), the six of tlaplus-arena's `corpora/replication.toml`. The bench specs are staged as `bench/quick.sh` stages them.
 - Every run of every model, with and without `-jit`, on main and with #2103, ended with the same verdict and the same states generated and distinct as TLC 1.8.0 (`52a6ba2d8259`, `-workers 1 -fp 0 -seed 0`): the counts in the tables are TLC's.
-- **A cap on one model.** Under cachegrind main takes about 35 minutes on the whole of `RaftWithReconfigJointConsensus`, more than the 30 minutes a background job here may run. Its rows marked `MaxReconfigs = 1` are the same model with that one constant changed from 2 to 1 in the `.cfg`, for all four builds alike (TLC: 187081 generated, 75608 distinct, a deadlock at depth 12). The whole model is measured with #2103 only (`sym` columns: 100.55 G without `-jit`, 98.30 G with it, the same counts as TLC's, 280147 generated and 115859 distinct); main's two runs of it are not done yet.
+- **A cap in the splits of one model.** callgrind of the whole of `RaftWithReconfigJointConsensus` on main would run past the 30 minutes a background job here may (cachegrind's run took 30). The splits of that model are of the same model with one constant changed in its `.cfg`, `MaxReconfigs = 2` to `1`, for all builds alike: TLC finds 187081 states generated, 75608 distinct and a deadlock at depth 12, and every build the same. It is called `JointCap` there; the table for main+#2103 has the whole model too. The table of totals has both: the whole model and the capped one.
 
 ## Instructions, Replication models
 
@@ -28,7 +28,7 @@ Ir is in billions (G). The first ratio divides the instructions of main+#2103 wi
 | PullRaftVariant2 | 135.45 | 133.58 | 38.37 | 36.51 | 0.27 | 0.99 | 344832 / 120527 | deadlock |
 | RaftFsync | 161.35 | 159.53 | 50.75 | 48.94 | 0.30 | 0.99 | 498783 / 164265 | deadlock |
 | Raft | 92.32 | 91.26 | 32.26 | 31.20 | 0.34 | 0.99 | 244009 / 86097 | deadlock |
-| RaftWithReconfigJointConsensus | not run | not run | 100.55 | 98.30 | - | - | 280147 / 115859 | deadlock |
+| RaftWithReconfigJointConsensus | 627.15 | 624.89 | 100.55 | 98.30 | 0.16 | 1.00 | 280147 / 115859 | deadlock |
 | RaftWithReconfigJointConsensus, `MaxReconfigs = 1` | 415.79 | 414.32 | 71.03 | 69.56 | 0.17 | 1.00 | 187081 / 75608 | deadlock |
 | LedgerChaining | 24.08 | 19.86 | 24.08 | 19.86 | 0.82 | 0.82 | 2207914 / 375963 | no error |
 
