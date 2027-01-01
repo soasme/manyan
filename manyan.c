@@ -21897,6 +21897,24 @@ static Value *permute(Value *v, Value *perm) {
 
 static Value *permute_value(Value *v, Value *perm);
 
+/* The values of f, of atoms for keys, each moved to the place of its
+   key's image under perm, or NULL if an image is no key of f. Where the
+   permutation maps the domain to itself (as Server), the keys stay sorted:
+   nothing to sort. */
+static Value **permute_atoms(Value *f, Value *perm) {
+    if (typed_models) return NULL;
+    for (int i = 0; i < f->n; i++) if (f->u.fcn.keys[i]->kind > V_MODEL) return NULL;
+    Value **vals = NEWN(Value *, f->n);
+    for (int i = 0; i < f->n; i++) {
+        Value *k = f->u.fcn.keys[i], *pk = permute(k, perm);
+        int j = i;
+        if (pk != k) for (j = 0; j < f->n && !(f->u.fcn.keys[j]->kind == V_MODEL && f->u.fcn.keys[j]->u.i == pk->u.i); j++) {}
+        if (j == f->n) return NULL;
+        vals[j] = permute_value(f->u.fcn.vals[i], perm);
+    }
+    return vals;
+}
+
 /* v with each model value mapped by perm; v itself where none moves. */
 static Value *permute_build(Value *v, Value *perm) {
     switch (v->kind) {
@@ -21928,6 +21946,16 @@ static Value *permute_build(Value *v, Value *perm) {
         if (set_is_infinite(v->u.l.a)) return v;
         return permute_value(realize(v), perm);
     case V_FCN: {
+        Value **moved = permute_atoms(v, perm);
+        if (moved) {
+            int changed = 0;
+            for (int i = 0; i < v->n; i++) changed |= moved[i] != v->u.fcn.vals[i];
+            if (!changed) return v;
+            Value *f = NEW(Value);
+            f->kind = V_FCN, f->n = v->n, f->made = v->made, f->range = v->range;
+            f->u.fcn.keys = v->u.fcn.keys, f->u.fcn.vals = moved;
+            return f;
+        }
         List keys = {0}, vals = {0};
         for (int i = 0; i < v->n; i++) {
             Value *k = v->u.fcn.keys[i], *x = v->u.fcn.vals[i];
