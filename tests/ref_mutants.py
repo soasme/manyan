@@ -468,7 +468,7 @@ MUTANTS = [
      ['        | none => match b with | .all => true | _ => false',
       '            | ex => simp at h']),
     ("a LET operator applied to functions read as LETs of its parameters only where every argument is a function over Nat, Int or STRING", 'Manyanlib/Ref/Spec/OnePoint.lean',
-     '  args.any Expr.infFcn', '  args.all Expr.infFcn'),
+     '&& args.any Expr.infFcn', '&& args.all Expr.infFcn'),
     ("the definitions of a module whose forms ref wrote as their bounded form taken for the module's as they are", 'Manyanlib/Ref/Spec/Override.lean',
      '(D.all (fun q => apartOk? (unapart (fm.defs.map rwDef) q) q) && formsOk?', '(D.all (fun q => apartOk? (unapart fm.defs q) q) && formsOk?'),
     ("an unbounded quantifier over x \\in S read as one over {S}, and x = e as one over e", 'Manyanlib/Ref/Sem.lean',
