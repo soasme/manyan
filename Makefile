@@ -552,9 +552,9 @@ FORCE:
 # code as they compile it: KRAMPUS (memory trouble). Linux on x86-64 alone.
 # The release's binary, its source (which the plugins build into) and KRAMPUS
 # are pinned.
-FTLC_VERSION = 0.4.28
-FTLC_SHA256 = aa745a5c199ed656c109e4dc41fb6d251168a2a8b29cbc4eab0aae382271665c
-FTLC_REV = 17864652475cad8da4daf2b5b71571fd75eecd27
+FTLC_VERSION = 0.6.1
+FTLC_SHA256 = f56505e5a38926543695e3bebd81381c1316384a6386f5229e3ba3570633ccee
+FTLC_REV = a7bc9d71f1ce9a68d298d2e1794a944967b900c3
 KRAMPUS_REV = 38c6468a95cf2c60abac8f66fee037e0347cbd51
 # The plugins built into FTLC, and the files compiled along that turn them
 # on, both under its source's plugins/.
