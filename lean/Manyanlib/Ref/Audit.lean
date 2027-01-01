@@ -287,7 +287,7 @@ namespace Manyanlib.Ref
 -- Two scopes `DefsRep` relates to a module, at any depths, look up alike each name whose definition reads no recursive or
 -- hidden one. An environment whose derivation is `EnvRep.Clean` for a set of names such scopes agree on is carried to any
 -- depth with those names meaning the same: `EnvRep.raise_unread` (`Manyanlib/Ref/Spec/Unread.lean`).
-#assert_axioms Spec.Model.EnvRep.raise_unread Spec.Model.bindParams_names
+#assert_axioms Spec.Model.EnvRep.raise_unread Spec.Model.bindParams_map_fst
 #assert_axioms Spec.Model.DefsRep.lookup_unread Spec.Model.DefsRep.den_unread Spec.Model.DefsRep.entry_expr Spec.Model.DefsRep.entry_op
 -- `ENABLED A` an instance marks, where ref answers it so, is Specifying Systems' `I!(ENABLED A)` (`atomIn`)
 #assert_axioms Spec.Model.enabledAt_marked

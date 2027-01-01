@@ -247,7 +247,7 @@ inductive EnvRep.Clean (OD₀ RD₀ : List _root_.String) (Ag : _root_.String �
   | hide {O R x d ρ₀ u ρ ρ'} (hx : x ∉ reserved) (hO : x ∉ O) (hr : EnvRep M ι θ Δ w N O R ρ ρ') :
       Clean OD₀ RD₀ Ag hr → Clean OD₀ RD₀ Ag (EnvRep.hide (d := d) (ρ₀ := ρ₀) (u := u) hx hO hr)
 
-theorem bindParams_names (ps : List _root_.String) (as : List (Arg U)) : (M.bindParams ps as).map (·.1) = ps := by
+theorem bindParams_map_fst (ps : List _root_.String) (as : List (Arg U)) : (M.bindParams ps as).map (·.1) = ps := by
   unfold Model.bindParams
   rw [List.map_fst_zip]
   simp; omega
@@ -343,7 +343,7 @@ theorem EnvRep.raise_unread (hM : M.Axioms) {OD₀ RD₀ : List _root_.String}
         · simp only [G']; rw [if_pos hf, hb1 as hf]
           refine den_agree d fun z hz => lookup_append_congr _ fun hn => a0 z ?_
           rcases hmen z hz with hzp | hzA
-          · exact absurd (by rw [bindParams_names]; exact hzp) hn
+          · exact absurd (by rw [bindParams_map_fst]; exact hzp) hn
           · exact hzA
         · simp only [G']; exact if_neg hf
       rw [this]
