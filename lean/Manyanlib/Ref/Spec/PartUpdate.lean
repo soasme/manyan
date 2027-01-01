@@ -131,6 +131,8 @@ theorem plain_ev_gen {w : World} :
         · exfalso; revert hsl; unfold isSetLit; split <;> simp_all
       have hls : (ρ₂.lookup "{}" <|> w.defs.lookup "{}") = none := hl "{}" (by simp [plainOps])
       simp only [Ctx.eval]
+      rw [(tie Oracle.exec w j).unbind_of_ne ρ₁ .filter x body (by simp), (tie Oracle.exec w j).unbind_of_ne ρ₂ .filter x body (by simp)]
+      dsimp only
       rw [ih _ hs σ ρ₁ ρ₂ hρ hl]
       rcases hS : (tie Oracle.exec w j).ev σ ρ₂ (.op "{}" es) >>= (tie Oracle.exec w j).force with _ | S
       · rfl

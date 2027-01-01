@@ -106,7 +106,7 @@ theorem den_prim1' {ρ : Scope U} {o : _root_.String} (ho : ρ.lookup o = none) 
   funext m; rw [den, ho]; rfl
 
 omit M in
-theorem lookup_cons_ne {ρ : Scope U} {x o : _root_.String} (w : Meaning U) (h : o ≠ x) :
+theorem lookup_cons_of_ne {ρ : Scope U} {x o : _root_.String} (w : Meaning U) (h : o ≠ x) :
     ((x, w) :: ρ).lookup o = ρ.lookup o := by
   simp [List.lookup, beq_false_of_ne h]
 
@@ -118,9 +118,9 @@ theorem den_point (h : M.Axioms) {ρ : Scope U} {x : _root_.String} {m s : Expr}
     (M.holds (M.den ((x, .exp fun _ => u) :: ρ) m mo) ↔
       M.holds (M.mem u (M.den ρ (if el then s else .op "{}" [s]) mo))) := by
   have l1 : ((x, Meaning.exp fun _ => u) :: ρ).lookup "=" = none := by
-    rw [lookup_cons_ne _ (Ne.symm hx.1), hρ.1]
+    rw [lookup_cons_of_ne _ (Ne.symm hx.1), hρ.1]
   have l2 : ((x, Meaning.exp fun _ => u) :: ρ).lookup "\\in" = none := by
-    rw [lookup_cons_ne _ (Ne.symm hx.2), hρ.2.1]
+    rw [lookup_cons_of_ne _ (Ne.symm hx.2), hρ.2.1]
   obtain ⟨hm, hshape⟩ := pointOf?_eq hp
   have hxu : M.den ((x, Meaning.exp fun _ => u) :: ρ) (.name x) = fun _ => u := by
     rw [den]; simp [List.lookup]
@@ -172,7 +172,7 @@ theorem den_unbind (h : M.Axioms) {b : Binder} {x : _root_.String} {body s p : E
   funext mo
   have lk : ∀ o ∈ ["/\\", "=>", "=", "\\in", "{}"], ∀ w : Meaning U, ((x, w) :: ρ).lookup o = none :=
     fun o ho w => by
-      rw [lookup_cons_ne _ (fun e => hx (by rw [← e]; exact ho)), hρ o ho]
+      rw [lookup_cons_of_ne _ (fun e => hx (by rw [← e]; exact ho)), hρ o ho]
   have hxp : x ≠ "=" ∧ x ≠ "\\in" := ⟨fun e => hx (by simp [e]), fun e => hx (by simp [e])⟩
   have pt : ∀ {m : Expr}, pointOf? x m = some (s, el) → ∀ u : U,
       (M.den ((x, .exp fun _ => u) :: ρ) m mo = M.TRUE ∨ M.den ((x, .exp fun _ => u) :: ρ) m mo = M.FALSE) ∧

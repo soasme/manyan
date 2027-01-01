@@ -35,15 +35,6 @@ theorem Ex_bool (P : U → U) : M.Ex P = M.TRUE ∨ M.Ex P = M.FALSE := by
 
 theorem All_bool (P : U → U) : M.All P = M.TRUE ∨ M.All P = M.FALSE := not_bool _
 
-/-- Two Booleans that hold alike are one. -/
-theorem bool_ext {A B : U} (ha : A = M.TRUE ∨ A = M.FALSE) (hb : B = M.TRUE ∨ B = M.FALSE)
-    (h : M.holds A ↔ M.holds B) : A = B := by
-  rcases ha with ha | ha <;> rcases hb with hb | hb
-  · rw [ha, hb]
-  · exact absurd (hb ▸ h.1 ha) M.falseE
-  · exact absurd (ha ▸ h.2 hb) M.falseE
-  · rw [ha, hb]
-
 /-- `\E` over members that are alike, whatever the body, is alike. -/
 theorem Ex_conj_congr {A A' : U → U} (hA : ∀ u, M.holds (A u) ↔ M.holds (A' u)) (B : U → U) :
     M.Ex (fun u => M.conj (A u) (B u)) = M.Ex (fun u => M.conj (A' u) (B u)) :=
@@ -215,15 +206,6 @@ theorem OnePointFree.append {ρ : Scope U} (h : OnePointFree ρ) (l : Scope U) (
   rw [lookup_app_not (fun hm => by
     obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hm; exact hl p hp ho)]
   exact h o ho
-
-theorem conj_bool (A B : U) : M.conj A B = M.TRUE ∨ M.conj A B = M.FALSE := by
-  unfold Model.conj
-  by_cases ha : M.holds A
-  · rw [cond_pos ha]
-    by_cases hb : M.holds B
-    · rw [cond_pos hb]; exact .inl rfl
-    · rw [cond_neg hb]; exact .inr rfl
-  · rw [cond_neg ha]; exact .inr rfl
 
 theorem conj_assoc (A B C : U) : M.conj (M.conj A B) C = M.conj A (M.conj B C) :=
   bool_ext (conj_bool _ _) (conj_bool _ _) (by simp only [holds_conj, and_assoc])
