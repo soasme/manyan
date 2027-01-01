@@ -22111,19 +22111,23 @@ static int permuted_hashes(Value *v, uint64_t *h, int atom, int depth) {
 }
 
 /* As TLC takes a state under symmetry: the least of its permutations,
-   comparing the variables' values in turn. */
+   comparing the variables' values in turn. A variable is permuted only when
+   a comparison reaches it, and the least state is built at the end. */
 static Value **least_permutation(Value **st) {
-    Value **best = st;
+    Value **image = NEWN(Value *, (size_t)nsymmetry * (size_t)nvars);
+#define IMAGE(p, i) (image[(size_t)(p) * (size_t)nvars + (size_t)(i)] ? image[(size_t)(p) * (size_t)nvars + (size_t)(i)] \
+                     : (image[(size_t)(p) * (size_t)nvars + (size_t)(i)] = permute_value(st[i], symmetry[p])))
+    int best = -1;   /* -1: st itself */
     for (int p = 0; p < nsymmetry; p++) {
-        Value **t = NEWN(Value *, nvars);
         int c = 0;
-        for (int i = 0; i < nvars && c <= 0; i++) {
-            t[i] = permute_value(st[i], symmetry[p]);
-            if (!c) c = vcmp(t[i], best[i]);
-        }
-        if (c < 0) best = t;
+        for (int i = 0; i < nvars && !c; i++) c = vcmp(IMAGE(p, i), best < 0 ? st[i] : IMAGE(best, i));
+        if (c < 0) best = p;
     }
-    return best;
+    if (best < 0) return st;
+    Value **least = NEWN(Value *, nvars);
+    for (int i = 0; i < nvars; i++) least[i] = IMAGE(best, i);
+    return least;
+#undef IMAGE
 }
 
 /* The level TLC evaluates the view of a state at, as least stands for st:
