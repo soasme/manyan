@@ -27925,7 +27925,7 @@ typedef struct Layout {
     struct LyIds *ids;     /* LY_ATOM: its ranks' ids and its ids' ranks, once lowered code runs */
     int *kslot, nkslot;    /* LY_FCN: the slot of each id class + 1, -1 none, 0 not yet known */
     int irange;            /* LY_ATOM: 1 if its universe is the integers ilo.., 2 not, 0 not known */
-    struct LyWords *wc;    /* a value of a word or less: its packed word, by id */
+    struct LyWords *wc;    /* a value of LY_WORDS_BITS or less: its packed words, by id */
     uint64_t *wh;          /* a value of LY_SMALL bits or less: its hash by its bits, where whas */
     char *whas;
     size_t nwc, capwc;
@@ -27933,7 +27933,8 @@ typedef struct Layout {
 } Layout;
 
 typedef struct LyEnc { char *s; int n; } LyEnc;
-typedef struct LyWords { int id; uint64_t w; } LyWords;
+typedef struct LyWords { int id; union { uint64_t w; uint64_t *p; } u; } LyWords;   /* u.w: a value of a word or less, packed; u.p: of up to LY_WORDS_BITS, its words */
+#define LY_WORDS_BITS 2048
 
 static Layout **layouts;   /* each variable's, NULL if none */
 static const char **layout_why;   /* why a variable has none */
@@ -29441,19 +29442,51 @@ static Ln *ly_set_image(Expr *e, Ctx c, LyEnv *env) {
     return x;
 }
 
+/* Whether e is a variable of a subset layout, which lowering it cannot fail on. */
+static int ly_subset_var(Expr *e, Ctx c) {
+    if (e->kind != K_DECL || e->def->kind != D_VAR || c.inst || e->def->var_index < 0) return 0;
+    return layouts[e->def->var_index] && layouts[e->def->var_index]->kind == LY_SUBSET;
+}
+
+/* Whether t is a subset's place in the state, as the state's, not the successor's. */
+static int ly_state_subset(Ln *t) {
+    return t->t == LT_P && t->l->kind == LY_SUBSET && t->op == LN_VAR && !t->next;
+}
+
+/* y, the body of a quantifier of op over S \ T as over S: for the elements
+   of slot not in T, the place t, and only those. */
+static Ln *ly_unless(int op, Ln *slot, Ln *t, Ln *y) {
+    Ln *in = ln_new(LN_IN, LT_B, 2), *not = ln_new(LN_NOT, LT_B, 1);
+    in->a[0] = slot, in->a[1] = t;
+    not->a[0] = in;
+    if (op == SN_EXISTS) {
+        Ln *guard = ln_new(SN_GUARD, LT_B, 1), *both = ln_new(SN_AND, LT_B, 2);
+        guard->a[0] = not;
+        both->a[0] = guard, both->a[1] = y;
+        return both;
+    }
+    Ln *both = ln_new(op == LN_EXISTS ? LN_AND : LN_IMPLIES, LT_B, 2);
+    both->a[0] = not, both->a[1] = y;
+    return both;
+}
+
 /* A quantifier op of e over its names to the i-th, around what body lowers
    its body to: nested, the first name innermost, as for_bindings varies it
    fastest. */
 static Ln *ly_quant(int op, Expr *e, int i, Ctx c, LyEnv *env, Def **defs, Expr **sets, Ln *(*body)(Expr *, Ctx, LyEnv *)) {
     if (i < 0) return body(e->args[0], c, env);
     Ln *x = ln_new(op, LT_B, 2);
-    x->a[0] = ly_domain(sets[i], c, env);
+    Expr *set = sets[i];
+    Ln *gone = set->kind == K_SETMINUS && op != SN_FORALL && ly_subset_var(set->args[1], c) ? ly_lower(set->args[1], c, env) : NULL;
+    if (gone && !ly_state_subset(gone)) gone = NULL;
+    x->a[0] = ly_domain(gone ? set->args[0] : set, c, env);
     x->slot = ly_nslots++;
     Ln *s = ln_new(LN_SLOT, LT_ID, 0);
     s->k = x->slot;
     LyEnv *p = xcalloc(1, sizeof *p);
     *p = (LyEnv){.d = defs[i], .n = s, .next = env};
     x->a[1] = ly_quant(op, e, i - 1, c, p, defs, sets, body);
+    if (gone) x->a[1] = ly_unless(op, s, gone, x->a[1]);
     Ln *y = x->a[1];   /* \A stops at what fails a filter: only \E filters */
     if (op == LN_EXISTS || op == SN_EXISTS) {
         int and = op == LN_EXISTS ? LN_AND : SN_AND;
@@ -30616,6 +30649,20 @@ static Ln *ly_fcn_slots(Expr *e, Ctx c, LyEnv *env, int var) {
     return x;
 }
 
+/* S \cup {...} and S \ {...}, S a subset's place of layout l or such a step of one: the steps, each over the last; NULL if e is not. */
+static Ln *ly_steps(Expr *e, Ctx c, LyEnv *env, Layout *l) {
+    if ((e->kind != K_CUP && e->kind != K_SETMINUS) || e->args[1]->kind != X_SETENUM) return NULL;
+    Expr *set = e->args[1];
+    Ln *base = ly_steps(e->args[0], c, env, l);
+    if (!base) base = ly_lower(e->args[0], c, env);
+    if (base->t != LT_P || base->l != l) return NULL;
+    Ln *x = ln_new(e->kind == K_CUP ? LN_WITH : LN_WITHOUT, LT_P, 1 + set->n);
+    x->a[0] = base, x->l = l;
+    for (int i = 0; i < set->n; i++)
+        if ((x->a[1 + i] = ly_val(ly_lower(set->args[i], c, env)))->t == LT_P) ly_fail();
+    return x;
+}
+
 static Ln *ly_rhs(Expr *e, Ctx c, LyEnv *env, int var) {
     Layout *l = layouts[var];
     if (e->kind == K_CALL && !e->def->replacement && l->kind == LY_SEQ && ((e->def->native == n_append && e->n == 2) || (e->def->native == n_tail && e->n == 1))) {
@@ -30661,18 +30708,9 @@ static Ln *ly_rhs(Expr *e, Ctx c, LyEnv *env, int var) {
     }
     Ln *slots = e->kind == X_FCN && l->kind == LY_FCN ? ly_fcn_slots(e, c, env, var) : NULL;
     if (slots) return slots;
-    if (e->kind == K_CUP && l->kind == LY_SUBSET) {
-        Ln *base = ly_lower(e->args[0], c, env);
-        Expr *add = e->args[1];
-        if (base->t == LT_P && base->l == l && add->kind == X_SETENUM) {
-            Ln *x = ln_new(LN_WITH, LT_P, 1 + add->n);
-            x->a[0] = base, x->l = l;
-            for (int i = 0; i < add->n; i++) {
-                x->a[1 + i] = ly_val(ly_lower(add->args[i], c, env));
-                if (x->a[1 + i]->t == LT_P) ly_fail();
-            }
-            return x;
-        }
+    if (l->kind == LY_SUBSET) {
+        Ln *x = ly_steps(e, c, env, l);
+        if (x) return x;
     }
     Ln *v = ly_lower(e, c, env);
     return v->t == LT_P && v->l == l ? v : ly_val(v);   /* a place of its layout is copied */
@@ -30932,8 +30970,8 @@ static void ly_write(Layout *l, uint64_t *w, int64_t at, int id) {
         if (s + l->bits > 64) w[i + 1] = (w[i + 1] & ~(m >> (64 - s))) | (uint64_t)r >> (64 - s);
         return;
     }
-    LyWords *c = l->bits <= 64 ? ly_words_of(l, id) : NULL;   /* a value of a word or less: packed once */
-    if (c && c->id == id) ly_copy(w, at, &c->w, 0, l->bits);
+    LyWords *c = l->bits <= LY_WORDS_BITS ? ly_words_of(l, id) : NULL;   /* a value of 2048 bits or less: packed once */
+    if (c && c->id == id) ly_copy(w, at, l->bits > 64 ? c->u.p : &c->u.w, 0, l->bits);
     else ly_write_new(l, w, at, id, c);
 }
 
@@ -30954,7 +30992,9 @@ static __attribute__((noinline)) void ly_write_new(Layout *l, uint64_t *w, int64
     if (ok && c) {
         c = ly_words_of(l, id);   /* again: packing may have grown the table */
         if (c->id != id) l->nwc++;
-        c->id = id, c->w = t[0];
+        c->id = id;
+        if (l->bits > 64) c->u.p = xmalloc(sizeof(uint64_t) * (size_t)((l->bits + 63) / 64)), memcpy(c->u.p, t, sizeof(uint64_t) * (size_t)((l->bits + 63) / 64));
+        else c->u.w = t[0];
     }
     if (t != tmp) xfree(t);
     if (!ok) ly_fail();
@@ -31116,6 +31156,22 @@ static void ly_seq_step(Layout *l, Ln *v, uint64_t *w, int64_t at) {
     ly_clear(w, at, lb), i = at, ly_put(w, &i, lb, (uint64_t)len);
 }
 
+/* Whether r adds elements to a subset or takes them out. */
+static int ly_step(Ln *r) { return r->op == LN_WITH || r->op == LN_WITHOUT; }
+
+/* The steps of r, innermost first, on the words w of a subset of l. */
+static void ly_steps_on(Layout *l, Ln *r, uint64_t *w) {
+    if (!ly_step(r)) return;
+    ly_steps_on(l, r->a[0], w);
+    for (int i = 1; i < r->n; i++) {
+        int rank = ly_rank_put(l->sub[0], ly_value_id(r->a[i]));
+        if (rank < 0) ly_fail();
+        uint64_t bit = (uint64_t)1 << ((1 + rank) & 63);
+        if (r->op == LN_WITH) w[(1 + rank) >> 6] |= bit;
+        else w[(1 + rank) >> 6] &= ~bit;
+    }
+}
+
 /* Writes the value x' = e gives x, of s, at w. */
 static void ly_assign_to(Ln *s, uint64_t *w) {
     Layout *l = layouts[s->k];
@@ -31128,8 +31184,10 @@ static void ly_assign_to(Ln *s, uint64_t *w) {
         ly_seq_step(l, r, w, 0);
         return;
     }
-    if (r->op == LN_EXCEPT || r->op == LN_WITH || r->t == LT_P) {
-        LyPlace p = ly_place(r->op == LN_EXCEPT || r->op == LN_WITH ? r->a[0] : r);
+    if (r->op == LN_EXCEPT || ly_step(r) || r->t == LT_P) {
+        Ln *root = r;
+        while (ly_step(root)) root = root->a[0];
+        LyPlace p = ly_place(r->op == LN_EXCEPT ? r->a[0] : root);
         if (p.at) memset(w, 0, sizeof(uint64_t) * n), ly_copy(w, 0, p.w, p.at, l->bits);
         else memcpy(w, p.w, sizeof(uint64_t) * n);   /* a variable's words, whole, the bits past it clear */
         if (r->op == LN_EXCEPT && r->k) w[0] = (w[0] & ~(uint64_t)3) | (uint64_t)(r->k - 1);   /* [x \in D |-> e]: its tag */
@@ -31148,13 +31206,9 @@ static void ly_assign_to(Ln *s, uint64_t *w) {
                 } else if (v->op == LN_APPEND || v->op == LN_TAIL) ly_seq_step(v->l, v, t.w, t.at);
                 else ly_write_value(r->a[i]->l, t.w, t.at, v);
             }
-        else if (r->op == LN_WITH) {
+        else if (ly_step(r)) {
             if (w[0] & 1) ly_fail();   /* an interval: the engine's */
-            for (int i = 1; i < r->n; i++) {
-                int rank = ly_rank_put(l->sub[0], ly_value_id(r->a[i]));
-                if (rank < 0) ly_fail();
-                w[(1 + rank) >> 6] |= (uint64_t)1 << ((1 + rank) & 63);
-            }
+            ly_steps_on(l, r, w);
         }
     } else memset(w, 0, sizeof(uint64_t) * n), ly_write_value(l, w, 0, r);
 }
