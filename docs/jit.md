@@ -72,3 +72,43 @@ its own `found`, which claims the state in the shared table.
 The generated C is safe-c checkable from this step on: the state's words
 and the tables come in one struct of counted arrays, and `make test-jit`
 runs safecc on the code made for PaxosCommit and a few arena models.
+
+## Tried: one function per state for all actions (no gain)
+
+The idea: fuse the actions' generated functions into one function per
+state, which reads each variable once, shares guards between actions, and
+fingerprints each successor from the variables it changed. Measured, not
+built, because what it could touch is small where it is clear and flat
+where it is not. Share of the instructions run (cachegrind and callgrind,
+one worker, `-jit` with `MANYAN_JIT_AFTER=0`, the first 16 levels, 9 for
+RaftWithReconfigJointConsensus) on the Replication models of the arena, with
+[#2103](https://github.com/soasme/manyan/pull/2103)'s head:
+
+| model | `fast_expand` with its actions' code | its own part, and `fast_emit`'s | `fingerprint` | of it `least_permutation` |
+|---|---|---|---|---|
+| Raft | 23% | 0.6% | 67% | 62% |
+| PullRaft | 30% | 1.0% | 58% | 48% |
+| PullRaftVariant2 | 25% | 0.8% | 64% | 56% |
+| RaftFsync | 22% | 0.9% | 68% | 61% |
+| RaftWithReconfigJointConsensus | 14% | 0.3% | 76% | 74% |
+| LedgerChaining | 41% | 6.2% | 1.6% | 0% |
+
+- The step's dispatch, a guard test and a call for each action, is the
+  column "its own part": under 1% of five models, 6% of the one without a
+  `VIEW` or `SYMMETRY`, and not all of that can go, as the successors still
+  are copied out and looked up.
+- The fingerprint of a successor already hashes only the variables that
+  changed: a variable the action left alone is the same value as its state's,
+  and its hash, and its hashes under each permutation, are kept. Where it is
+  cheap (LedgerChaining) it is 1.6%. Where it is dear, the cost is
+  `least_permutation`, which the `VIEW` of five of the six makes
+  rebuild the state for each permutation: half of the run after #2103, a
+  different problem from this one.
+- The seen-table slots of a state's successors are already prefetched
+  together, in `fast_expand`.
+- What is left is sharing what the actions compute: 14% to 41% of a run is
+  all they cost, in code with no hot spot (`fast_in`, `AP`, `fcn_update`,
+  `force`, each a few percent). That asks for common subexpressions between
+  the trees of different actions, and for their order and errors to hold;
+  it is not attempted.
+
