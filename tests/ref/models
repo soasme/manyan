@@ -237,6 +237,9 @@ ExtOwnInstParams
 OpArgHigher
 OpArgRecursive
 ActCdot
+ActCdotOrder
+ActCdotBad
+ActCdotOpen
 InstEnabledAtom
 InstEnabledAtomBad
 CaseAgree
@@ -326,3 +329,4 @@ RecursiveUnfixedMutual
 RecursiveUnfixedFcn
 RecursiveFiniteDomain
 RecursiveUnfixedDomain
+CfgRowsSubst
