@@ -234,3 +234,6 @@ CASE 1 = 1 -> SUBSET {1} [] TRUE -> {}
 <<SUBSET {1}>> \notin [Nat -> SUBSET {1}]
 LET Ap(Op(_), a) == Op(a) IN Ap(SUBSET, {1})
 LET Ap(Op(_), a) == Op(a) IN Ap(SUBSET, Nat)
+{{x} \X {1} : x \in {3, 2}} # {}
+{{x} \X {1} : x \in {1, 2}} = {{<<1, 1>>}, {<<2, 1>>}}
+{{x} \X {1, 2} : x \in {1}} = {{<<1, 1>>, <<1, 2>>}}

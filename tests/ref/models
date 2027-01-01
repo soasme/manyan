@@ -332,3 +332,5 @@ RecursiveFiniteDomain
 RecursiveUnfixedDomain
 CfgRowsSubst
 ExceptPart
+MapProduct
+MapProductOpen

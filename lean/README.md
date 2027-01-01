@@ -1088,7 +1088,7 @@ whose body is one, applied where a set may be: `SetE.call`; `UNION` of
 `LimitedSeq(S) == UNION {[1..n -> S] : n \in 0..3}`: `SetE.unionMap`,
 `SetE.unionEnum`; a set expression primed: `SetE.prime`; `LET` of a set
 expression: `SetE.letIn`, `SetE.letSet`, `SetE.letOp`; `=` and `#` of set
-expressions, as `CC(G) = {}`: `Core.eqSet`; a subscript `[A]_v` and
+expressions, as `CC(G) = {}`: `Core.eqSet`; `=` and `#` of sets of them written out, `{S1, ..., Sn}` or `{S : x \in s}` (`{{x} \X {1} : x \in {n, 2}} # {}`): `Core.eqSets`, `SetsE.lit`, `SetsE.map` (`MapProduct`); a subscript `[A]_v` and
 `<<A>>_v`, `WF_v` and `SF_v` too may be `Nat`, `Int` or `STRING`, which
 no step changes), and the invariant is of
 it, or `ENABLED` of an action of it, or `~`, `<=>`, `/\`, `\/` and `=>` of such,
