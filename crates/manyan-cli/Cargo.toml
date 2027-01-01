@@ -21,7 +21,7 @@ doc = false   # its name is the library's
 flate2 = "1"
 # ring, not rustls' default aws-lc, which is a large C build of its own
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
-sha2 = "0.10"
+sha2 = "0.11"
 tar = "0.4"
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
 
