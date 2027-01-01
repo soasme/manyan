@@ -161,7 +161,9 @@ is (`\E x \in {e} : P`, `TRUE`, `e`, `\E x \in S : P`; `Expr.onePoint`, with `e`
 `x`, `P` reading `x` as a constant: `x'` is `x`), so the proofs of the bounded forms apply;
 `den_onePoint` says it means the same in every model (Specifying Systems §16.1).
 `CHOOSE x : x \in S /\ P`, which has several values, and any other quantifier over all
-values stay `unknown`. A module's definitions and assumptions are read so (`Module.rewriteForms`,
+values stay `unknown`, but a `\E` or `\A` over all values of another form is a Boolean whatever
+it is, so a `\/` or `/\` that another side decides is proved (`Core.unread`: `\E y : y = y + 1 /\ P`
+never has a value). A module's definitions and assumptions are read so (`Module.rewriteForms`,
 in `checked`), and a line of such a module is `proved as written`: the
 definitions as written mean what they do read so (`scopeOf_forms`), where no definition or
 parameter is named as an operator the forms are read by. An assumption written so is `proved`,
