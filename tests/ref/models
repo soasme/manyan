@@ -327,3 +327,4 @@ RecursiveUnfixedMutual
 RecursiveUnfixedFcn
 RecursiveFiniteDomain
 RecursiveUnfixedDomain
+CfgRowsSubst
