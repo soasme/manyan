@@ -533,6 +533,11 @@ MUTANTS = [
      ["(match d with | .name _ => false | _ => propAtomKOk? θ O R vars defs k [] d)\n    | _, _ => false\n  | .bind",
       "      exact .defName hρ (mem_of_lookup hlk) (ih (by cases d <;> simp_all))",
       "      | k + 1, some ([], d) => (match d with | .name _ => false | _ => propAtomKOk? θ O R vars defs k [] d)\n      | _, _ => false) = true → PropAtomK"]),
+    ("a bounded quantifier over an instance's marked ENABLED not followed by the checker", 'Manyanlib/Ref/Spec/Decide.lean',
+     ["      propAtomKOk? θ O R vars defs k ((x, .val (.bool true)) :: ρ) body\n",
+      "      exact .quant (by cases b <;> simp_all) hx hxR (setE?_sound hs) hmb fun u =>\n        (ih (by simp at he; omega) hbody).congr _ (isNone_lookup_cons (fun _ => rfl) _ _ _)"],
+     ["      false\n",
+      "      exact absurd hbody (by simp)"]),
 ]
 
 def failing():
