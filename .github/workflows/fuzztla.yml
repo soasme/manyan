@@ -48,7 +48,7 @@ jobs:
         with: { ref: "${{ (github.event_name == 'push' || github.event_name == 'pull_request') && github.sha || inputs.ref || env.SCHEDULED_REF }}" }
       - uses: actions/checkout@v7
         with: { repository: tlaplus/fuzztla, ref: "${{ env.FUZZTLA_REV }}", path: fuzztla }
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with: { python-version: "3.13" }
       - run: pip install -q -r fuzztla/script/requirements.txt
       - run: python3 tests/fuzztla_file.py
@@ -81,7 +81,7 @@ jobs:
           java-version: "25"
           cache: maven
           cache-dependency-path: fuzztla/pom.xml
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with: { python-version: "3.13" }
       - run: pip install -q -r fuzztla/script/requirements.txt
       - uses: ./.github/actions/tla-tools

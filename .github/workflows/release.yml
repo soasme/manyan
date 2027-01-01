@@ -236,7 +236,7 @@ jobs:
       - run: git config --global core.autocrlf false
         shell: pwsh
       - uses: actions/checkout@v7
-      - uses: cygwin/cygwin-install-action@v4
+      - uses: cygwin/cygwin-install-action@v7
         with:
           packages: gcc-core make python3 zip unzip curl perl w32api-headers
       # spec_runner kills a case under 4 GB of free disk (#1512): the Cygwin packages' download
@@ -296,7 +296,7 @@ jobs:
             unzip -Z1 $wheel | grep -q /scripts/cacert.pem || { echo "::error::no cacert.pem in $wheel"; exit 1; }
           done
       # Windows' own Python, where Cygwin's comes first on the PATH.
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - shell: pwsh
@@ -331,7 +331,7 @@ jobs:
       - run: git config --global core.autocrlf false
         shell: pwsh
       - uses: actions/checkout@v7
-      - uses: cygwin/cygwin-install-action@v4
+      - uses: cygwin/cygwin-install-action@v7
         with:
           packages: python3 unzip
       - uses: actions/download-artifact@v4
@@ -341,7 +341,7 @@ jobs:
         with:
           name: wheels-windows
           path: wheels
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - shell: pwsh
