@@ -1,0 +1,109 @@
+1 | \A x : x = x | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+2 | \E x : x = 1 | model: holds | proof: invariant I proved as written
+3 | \E x : x \in {1, 2} /\ x > 1 | model: holds | proof: invariant I proved as written
+4 | \A x : x \in {1, 2} => x > 0 | model: holds | proof: invariant I proved as written
+5 | \A x : x \in {1, 2} => x > 1 | model: invariant I 1 | proof: invariant I proved as written
+6 | \E x : x \in {} | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+7 | \A x : x \in {} => FALSE | model: holds | proof: invariant I proved as written
+8 | \E x : x \in Nat /\ x > 5 | model: unknown: a quantifier over a set not enumerated | proof: invariant I not proved: manyan-sem model says unknown: a quantifier over a set not enumerated
+9 | \A x : x \in Nat => x >= 0 | model: unknown: a quantifier over a set not enumerated | proof: invariant I not proved: manyan-sem model says unknown: a quantifier over a set not enumerated
+10 | \E x : x \in Nat | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+11 | \E x : x = 1 /\ n > 0 | model: holds | proof: invariant I proved as written
+12 | \E x : x = n | model: holds | proof: invariant I proved as written
+13 | \E x : x = x | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+14 | \E x : x = x + 1 | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+15 | \E x : x = x + 0 | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+16 | \E x : x = 1 /\ x = 2 | model: invariant I 1 | proof: invariant I proved as written
+17 | \E x : x = 1 /\ x > 0 | model: holds | proof: invariant I proved as written
+18 | \A x : \E y : y = x | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+19 | \E y : \A x : x = y | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+20 | \E x : \A y : x = y | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+21 | \A x : \E y : x = y /\ y = x | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+22 | \A y : \E x : x = y | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+23 | \E x : x > 5 | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+24 | \E x : x # x | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+25 | \E x : x # 1 | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+26 | \E x : TRUE | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+27 | \A x : TRUE | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+28 | \A x : FALSE | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+29 | \E x : FALSE | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+30 | ~(\A x : x = x) | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+31 | ~(\E x : x = 1) | model: invariant I 1 | proof: invariant I proved as written
+32 | \E x : ~(x = 1) | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+33 | \A x : ~(x = 1) | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+34 | ~(\E x : x > 5) | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+35 | \E x : LET x == 2 IN x = 2 | model: undefined: x, which I binds where P has it already | proof: undefined: x, which I binds where P has it already
+36 | LET x == 2 IN \E x : x = 3 | model: undefined: x, which I binds where P has it already | proof: undefined: x, which I binds where P has it already
+37 | LET x == 2 IN \A x : x = x | model: undefined: x, which I binds where P has it already | proof: undefined: x, which I binds where P has it already
+38 | \A x : LET y == x IN y = x | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+39 | LET y == 1 IN \E x : x = y | model: holds | proof: invariant I proved as written
+40 | \E x : LET y == 2 IN x = y | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+41 | LET x == 2 IN \E x : x = 2 | model: undefined: x, which I binds where P has it already | proof: undefined: x, which I binds where P has it already
+42 | \E x : [a |-> x].a = 1 | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+43 | \E x : <<x, 2>>[1] = 1 | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+44 | \E x : [i \in {1} |-> x][1] = 3 | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+45 | \A x : <<x>> = <<x>> | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+46 | \E x : [a |-> x] = [a |-> 1] | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+47 | \E x : <<x, x>> = <<1, 1>> | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+48 | \E x : DOMAIN [i \in {1} |-> x] = {1} | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+49 | \A x : [a |-> x].a = x | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+50 | \E x : <<x>> = <<1>> /\ x > 0 | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+51 | (CHOOSE x : TRUE) = (CHOOSE x : TRUE) | model: holds | proof: invariant I not proved: CHOOSE x : TRUE is not of the fragment
+52 | (CHOOSE x : TRUE) = (CHOOSE y : TRUE) | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+53 | (CHOOSE x : x = 1) = 1 | model: holds | proof: invariant I proved as written
+54 | (CHOOSE x : x = 1) = (CHOOSE y : y = 1) | model: holds | proof: invariant I proved as written
+55 | (CHOOSE x : x \in {1}) = 1 | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+56 | (CHOOSE x : x \in {1} /\ x > 0) = 1 | model: holds | proof: invariant I proved as written
+57 | (CHOOSE x : x \in {1, 2} /\ x > 1) = 2 | model: holds | proof: invariant I proved as written
+58 | (CHOOSE x : x \in {1, 2} /\ x > 0) = 1 | model: unknown: CHOOSE among several values: that is the choice function's | proof: invariant I not proved: manyan-sem model says unknown: CHOOSE among several values: that is the choice function's
+59 | (CHOOSE x : x \in {}) = 1 | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+60 | (CHOOSE x : x \in Nat /\ x > 5) = 6 | model: unknown: CHOOSE from a set not enumerated | proof: invariant I not proved: manyan-sem model says unknown: CHOOSE from a set not enumerated
+61 | (CHOOSE x : x \in Nat /\ x < 1) = 0 | model: unknown: CHOOSE from a set not enumerated | proof: invariant I not proved: manyan-sem model says unknown: CHOOSE from a set not enumerated
+62 | (CHOOSE x : x \in Nat) = 0 | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+63 | (CHOOSE x : x = n) = n | model: holds | proof: invariant I proved as written
+64 | (CHOOSE x : x = x) = (CHOOSE x : x = x) | model: holds | proof: invariant I not proved: CHOOSE x : x = x is not of the fragment
+65 | (CHOOSE x : FALSE) = 1 | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+66 | (CHOOSE x : x # x) = (CHOOSE x : x # x) | model: holds | proof: invariant I not proved: CHOOSE x : x # x is not of the fragment
+67 | (CHOOSE x : x > 5) > 5 | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+68 | (CHOOSE x : x = 1) + 1 = 2 | model: holds | proof: invariant I proved as written
+69 | [i \in {1, 2} |-> CHOOSE x : x = i][1] = 1 | model: holds | proof: invariant I proved as written
+70 | [i \in {1} |-> CHOOSE x : x = 1] = [i \in {1} |-> 1] | model: holds | proof: invariant I proved as written
+71 | (CHOOSE f : f = [i \in {1} |-> 1])[1] = 1 | model: holds | proof: invariant I proved as written
+72 | [i \in {1} |-> CHOOSE x : TRUE][1] = (CHOOSE x : TRUE) | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+73 | <<CHOOSE x : x = 1>> = <<1>> | model: holds | proof: invariant I proved as written
+74 | [a |-> CHOOSE x : x = 1].a = 1 | model: holds | proof: invariant I proved as written
+75 | LET x == 1 IN (CHOOSE x : x = 2) = 2 | model: undefined: x, which I binds where P has it already | proof: undefined: x, which I binds where P has it already
+76 | (CHOOSE x : x = 1) = (CHOOSE x : x = 2) | model: invariant I 1 | proof: invariant I proved as written
+77 | (CHOOSE x : TRUE) \in {1, 2} | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+78 | CHOOSE x : x = 1 = 1 | model: error: = and = without parentheses, whose precedence ranges overlap | proof: error: = and = without parentheses, whose precedence ranges overlap
+79 | \E x \in {1, 2} : x > 1 | model: holds | proof: invariant I proved as written
+80 | \A x \in {1, 2} : x > 1 | model: invariant I 1 | proof: invariant I proved as written
+81 | (CHOOSE x \in {1, 2} : x > 1) = 2 | model: holds | proof: invariant I proved as written
+82 | \E x : x = <<1>>[2] | model: holds | proof: invariant I proved as written
+83 | \E x : x = 1 \div 0 | model: holds | proof: invariant I proved as written
+84 | \E x : x = 1 /\ (1 \div 0) = (1 \div 0) | model: holds | proof: invariant I proved as written
+85 | \A x : x = <<1>>[2] \/ x # <<1>>[2] | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+86 | \E x : x = 1 \/ x = 2 | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+87 | \A x : x = 1 \/ x # 1 | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+88 | \E x : x = n /\ x # n | model: invariant I 1 | proof: invariant I proved as written
+89 | \E x : x \in {1, 2} /\ x = 3 | model: invariant I 1 | proof: invariant I proved as written
+90 | \E x : x = x /\ x = 1 | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+91 | \E x : x = 1 /\ \E y : y = x + 1 | model: holds | proof: invariant I proved as written
+92 | \E x : \E y : x = 1 /\ y = 2 | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+93 | \A x : \A y : x = y => y = x | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+94 | \E x : x = CHOOSE y : y \in {} | model: holds | proof: invariant I proved as written
+95 | \E n : n = 2 | model: undefined: n, which I binds where P has it already | proof: undefined: n, which I binds where P has it already
+96 | \E x : [a |-> x] = [a |-> x] | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+97 | \E x : x \in Nat /\ x = 0 | model: unknown: a quantifier over a set not enumerated | proof: invariant I not proved: manyan-sem model says unknown: a quantifier over a set not enumerated
+98 | \E x : x \in {} /\ TRUE | model: invariant I 1 | proof: invariant I proved as written
+99 | \E x : x = 1 /\ (CHOOSE y : y = x + 1) = 2 | model: holds | proof: invariant I proved as written
+100 | (CHOOSE x : x \in {1, 2}) \in {1, 2} | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+101 | (CHOOSE x : x \in {}) = (CHOOSE x : x \in {}) | model: holds | proof: invariant I not proved: CHOOSE x : x \in {} is not of the fragment
+102 | (CHOOSE x : x \in {1, 2}) = (CHOOSE y : y \in {1, 2}) | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+103 | (CHOOSE x : x \in Nat) = (CHOOSE x : x \in Nat) | model: holds | proof: invariant I not proved: CHOOSE x : x \in Nat is not of the fragment
+104 | (CHOOSE x : x = 1 \/ x = 2) = (CHOOSE x : x = 2 \/ x = 1) | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+105 | (CHOOSE x : x \in {1, 2}) = (CHOOSE x : x \in {2, 1}) | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+106 | (CHOOSE x : TRUE) # (CHOOSE x : TRUE) | model: invariant I 1 | proof: invariant I not proved: CHOOSE x : TRUE is not of the fragment
+107 | (CHOOSE x : x \in {1}) \in {1} | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+108 | (CHOOSE x : x = 1 /\ x = 2) = (CHOOSE x : FALSE) | model: unknown: a quantifier or CHOOSE over all values | proof: invariant I not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+109 | (CHOOSE x : x = <<1>>[2]) = <<1>>[2] | model: holds | proof: invariant I proved as written

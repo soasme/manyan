@@ -1,0 +1,213 @@
+1 | INV | \A x : x = x | tlc: Error: TLC attempted to evaluate an unbounded \A. Error: The error occurred when TLC was evaluating the nested 
+1 | ASSUME | \A x : x = x | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 19 of module R failed. TLC attempted to evaluate an unbounded \A. 
+2 | INV | \E x : x = 1 | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+2 | ASSUME | \E x : x = 1 | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 19 of module R failed. TLC attempted to evaluate an unbounded \E. 
+3 | INV | \E x : x \in {1, 2} /\ x > 1 | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+3 | ASSUME | \E x : x \in {1, 2} /\ x > 1 | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 35 of module R failed. TLC attempted to evaluate an unbounded \E. 
+4 | INV | \A x : x \in {1, 2} => x > 0 | tlc: Error: TLC attempted to evaluate an unbounded \A. Error: The error occurred when TLC was evaluating the nested 
+4 | ASSUME | \A x : x \in {1, 2} => x > 0 | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 35 of module R failed. TLC attempted to evaluate an unbounded \A. 
+5 | INV | \A x : x \in {1, 2} => x > 1 | tlc: Error: TLC attempted to evaluate an unbounded \A. Error: The error occurred when TLC was evaluating the nested 
+5 | ASSUME | \A x : x \in {1, 2} => x > 1 | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 35 of module R failed. TLC attempted to evaluate an unbounded \A. 
+6 | INV | \E x : x \in {} | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+6 | ASSUME | \E x : x \in {} | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 22 of module R failed. TLC attempted to evaluate an unbounded \E. 
+7 | INV | \A x : x \in {} => FALSE | tlc: Error: TLC attempted to evaluate an unbounded \A. Error: The error occurred when TLC was evaluating the nested 
+7 | ASSUME | \A x : x \in {} => FALSE | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 31 of module R failed. TLC attempted to evaluate an unbounded \A. 
+8 | INV | \E x : x \in Nat /\ x > 5 | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+8 | ASSUME | \E x : x \in Nat /\ x > 5 | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 32 of module R failed. TLC attempted to evaluate an unbounded \E. 
+9 | INV | \A x : x \in Nat => x >= 0 | tlc: Error: TLC attempted to evaluate an unbounded \A. Error: The error occurred when TLC was evaluating the nested 
+9 | ASSUME | \A x : x \in Nat => x >= 0 | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 33 of module R failed. TLC attempted to evaluate an unbounded \A. 
+10 | INV | \E x : x \in Nat | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+10 | ASSUME | \E x : x \in Nat | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 23 of module R failed. TLC attempted to evaluate an unbounded \E. 
+11 | INV | \E x : x = 1 /\ n > 0 | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+12 | INV | \E x : x = n | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+13 | INV | \E x : x = x | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+13 | ASSUME | \E x : x = x | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 19 of module R failed. TLC attempted to evaluate an unbounded \E. 
+14 | INV | \E x : x = x + 1 | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+14 | ASSUME | \E x : x = x + 1 | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 23 of module R failed. TLC attempted to evaluate an unbounded \E. 
+15 | INV | \E x : x = x + 0 | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+15 | ASSUME | \E x : x = x + 0 | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 23 of module R failed. TLC attempted to evaluate an unbounded \E. 
+16 | INV | \E x : x = 1 /\ x = 2 | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+16 | ASSUME | \E x : x = 1 /\ x = 2 | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 28 of module R failed. TLC attempted to evaluate an unbounded \E. 
+17 | INV | \E x : x = 1 /\ x > 0 | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+17 | ASSUME | \E x : x = 1 /\ x > 0 | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 28 of module R failed. TLC attempted to evaluate an unbounded \E. 
+18 | INV | \A x : \E y : y = x | tlc: Error: TLC attempted to evaluate an unbounded \A. Error: The error occurred when TLC was evaluating the nested 
+18 | ASSUME | \A x : \E y : y = x | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 26 of module R failed. TLC attempted to evaluate an unbounded \A. 
+19 | INV | \E y : \A x : x = y | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+19 | ASSUME | \E y : \A x : x = y | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 26 of module R failed. TLC attempted to evaluate an unbounded \E. 
+20 | INV | \E x : \A y : x = y | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+20 | ASSUME | \E x : \A y : x = y | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 26 of module R failed. TLC attempted to evaluate an unbounded \E. 
+21 | INV | \A x : \E y : x = y /\ y = x | tlc: Error: TLC attempted to evaluate an unbounded \A. Error: The error occurred when TLC was evaluating the nested 
+21 | ASSUME | \A x : \E y : x = y /\ y = x | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 35 of module R failed. TLC attempted to evaluate an unbounded \A. 
+22 | INV | \A y : \E x : x = y | tlc: Error: TLC attempted to evaluate an unbounded \A. Error: The error occurred when TLC was evaluating the nested 
+22 | ASSUME | \A y : \E x : x = y | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 26 of module R failed. TLC attempted to evaluate an unbounded \A. 
+23 | INV | \E x : x > 5 | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+23 | ASSUME | \E x : x > 5 | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 19 of module R failed. TLC attempted to evaluate an unbounded \E. 
+24 | INV | \E x : x # x | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+24 | ASSUME | \E x : x # x | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 19 of module R failed. TLC attempted to evaluate an unbounded \E. 
+25 | INV | \E x : x # 1 | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+25 | ASSUME | \E x : x # 1 | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 19 of module R failed. TLC attempted to evaluate an unbounded \E. 
+26 | INV | \E x : TRUE | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+26 | ASSUME | \E x : TRUE | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 18 of module R failed. TLC attempted to evaluate an unbounded \E. 
+27 | INV | \A x : TRUE | tlc: Error: TLC attempted to evaluate an unbounded \A. Error: The error occurred when TLC was evaluating the nested 
+27 | ASSUME | \A x : TRUE | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 18 of module R failed. TLC attempted to evaluate an unbounded \A. 
+28 | INV | \A x : FALSE | tlc: Error: TLC attempted to evaluate an unbounded \A. Error: The error occurred when TLC was evaluating the nested 
+28 | ASSUME | \A x : FALSE | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 19 of module R failed. TLC attempted to evaluate an unbounded \A. 
+29 | INV | \E x : FALSE | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+29 | ASSUME | \E x : FALSE | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 19 of module R failed. TLC attempted to evaluate an unbounded \E. 
+30 | INV | ~(\A x : x = x) | tlc: Error: TLC attempted to evaluate an unbounded \A. Error: The error occurred when TLC was evaluating the nested 
+30 | ASSUME | ~(\A x : x = x) | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 22 of module R failed. TLC attempted to evaluate an unbounded \A. 
+31 | INV | ~(\E x : x = 1) | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+31 | ASSUME | ~(\E x : x = 1) | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 22 of module R failed. TLC attempted to evaluate an unbounded \E. 
+32 | INV | \E x : ~(x = 1) | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+32 | ASSUME | \E x : ~(x = 1) | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 22 of module R failed. TLC attempted to evaluate an unbounded \E. 
+33 | INV | \A x : ~(x = 1) | tlc: Error: TLC attempted to evaluate an unbounded \A. Error: The error occurred when TLC was evaluating the nested 
+33 | ASSUME | \A x : ~(x = 1) | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 22 of module R failed. TLC attempted to evaluate an unbounded \A. 
+34 | INV | ~(\E x : x > 5) | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+34 | ASSUME | ~(\E x : x > 5) | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 22 of module R failed. TLC attempted to evaluate an unbounded \E. 
+35 | INV | \E x : LET x == 2 IN x = 2 | tlc: Error: Parsing or semantic analysis failed. 
+35 | ASSUME | \E x : LET x == 2 IN x = 2 | tlc: Error: Parsing or semantic analysis failed. 
+36 | INV | LET x == 2 IN \E x : x = 3 | tlc: Error: Parsing or semantic analysis failed. 
+36 | ASSUME | LET x == 2 IN \E x : x = 3 | tlc: Error: Parsing or semantic analysis failed. 
+37 | INV | LET x == 2 IN \A x : x = x | tlc: Error: Parsing or semantic analysis failed. 
+37 | ASSUME | LET x == 2 IN \A x : x = x | tlc: Error: Parsing or semantic analysis failed. 
+38 | INV | \A x : LET y == x IN y = x | tlc: Error: TLC attempted to evaluate an unbounded \A. Error: The error occurred when TLC was evaluating the nested 
+38 | ASSUME | \A x : LET y == x IN y = x | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 33 of module R failed. TLC attempted to evaluate an unbounded \A. 
+39 | INV | LET y == 1 IN \E x : x = y | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+39 | ASSUME | LET y == 1 IN \E x : x = y | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 33 of module R failed. TLC attempted to evaluate an unbounded \E. 
+40 | INV | \E x : LET y == 2 IN x = y | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+40 | ASSUME | \E x : LET y == 2 IN x = y | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 33 of module R failed. TLC attempted to evaluate an unbounded \E. 
+41 | INV | LET x == 2 IN \E x : x = 2 | tlc: Error: Parsing or semantic analysis failed. 
+41 | ASSUME | LET x == 2 IN \E x : x = 2 | tlc: Error: Parsing or semantic analysis failed. 
+42 | INV | \E x : [a |-> x].a = 1 | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+42 | ASSUME | \E x : [a |-> x].a = 1 | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 29 of module R failed. TLC attempted to evaluate an unbounded \E. 
+43 | INV | \E x : <<x, 2>>[1] = 1 | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+43 | ASSUME | \E x : <<x, 2>>[1] = 1 | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 29 of module R failed. TLC attempted to evaluate an unbounded \E. 
+44 | INV | \E x : [i \in {1} |-> x][1] = 3 | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+44 | ASSUME | \E x : [i \in {1} |-> x][1] = 3 | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 38 of module R failed. TLC attempted to evaluate an unbounded \E. 
+45 | INV | \A x : <<x>> = <<x>> | tlc: Error: TLC attempted to evaluate an unbounded \A. Error: The error occurred when TLC was evaluating the nested 
+45 | ASSUME | \A x : <<x>> = <<x>> | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 27 of module R failed. TLC attempted to evaluate an unbounded \A. 
+46 | INV | \E x : [a |-> x] = [a |-> 1] | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+46 | ASSUME | \E x : [a |-> x] = [a |-> 1] | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 35 of module R failed. TLC attempted to evaluate an unbounded \E. 
+47 | INV | \E x : <<x, x>> = <<1, 1>> | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+47 | ASSUME | \E x : <<x, x>> = <<1, 1>> | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 33 of module R failed. TLC attempted to evaluate an unbounded \E. 
+48 | INV | \E x : DOMAIN [i \in {1} |-> x] = {1} | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+48 | ASSUME | \E x : DOMAIN [i \in {1} |-> x] = {1} | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 44 of module R failed. TLC attempted to evaluate an unbounded \E. 
+49 | INV | \A x : [a |-> x].a = x | tlc: Error: TLC attempted to evaluate an unbounded \A. Error: The error occurred when TLC was evaluating the nested 
+49 | ASSUME | \A x : [a |-> x].a = x | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 29 of module R failed. TLC attempted to evaluate an unbounded \A. 
+50 | INV | \E x : <<x>> = <<1>> /\ x > 0 | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+50 | ASSUME | \E x : <<x>> = <<1>> /\ x > 0 | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 36 of module R failed. TLC attempted to evaluate an unbounded \E. 
+51 | INV | (CHOOSE x : TRUE) = (CHOOSE x : TRUE) | tlc: Error: TLC attempted to evaluate an unbounded CHOOSE. Error: The error occurred when TLC was evaluating the nested 
+51 | ASSUME | (CHOOSE x : TRUE) = (CHOOSE x : TRUE) | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 44 of module R failed. TLC attempted to evaluate an unbounded CHOOSE. 
+52 | INV | (CHOOSE x : TRUE) = (CHOOSE y : TRUE) | tlc: Error: TLC attempted to evaluate an unbounded CHOOSE. Error: The error occurred when TLC was evaluating the nested 
+52 | ASSUME | (CHOOSE x : TRUE) = (CHOOSE y : TRUE) | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 44 of module R failed. TLC attempted to evaluate an unbounded CHOOSE. 
+53 | INV | (CHOOSE x : x = 1) = 1 | tlc: Error: TLC attempted to evaluate an unbounded CHOOSE. Error: The error occurred when TLC was evaluating the nested 
+53 | ASSUME | (CHOOSE x : x = 1) = 1 | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 29 of module R failed. TLC attempted to evaluate an unbounded CHOOSE. 
+54 | INV | (CHOOSE x : x = 1) = (CHOOSE y : y = 1) | tlc: Error: TLC attempted to evaluate an unbounded CHOOSE. Error: The error occurred when TLC was evaluating the nested 
+54 | ASSUME | (CHOOSE x : x = 1) = (CHOOSE y : y = 1) | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 46 of module R failed. TLC attempted to evaluate an unbounded CHOOSE. 
+55 | INV | (CHOOSE x : x \in {1}) = 1 | tlc: Error: TLC attempted to evaluate an unbounded CHOOSE. Error: The error occurred when TLC was evaluating the nested 
+55 | ASSUME | (CHOOSE x : x \in {1}) = 1 | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 33 of module R failed. TLC attempted to evaluate an unbounded CHOOSE. 
+56 | INV | (CHOOSE x : x \in {1} /\ x > 0) = 1 | tlc: Error: TLC attempted to evaluate an unbounded CHOOSE. Error: The error occurred when TLC was evaluating the nested 
+56 | ASSUME | (CHOOSE x : x \in {1} /\ x > 0) = 1 | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 42 of module R failed. TLC attempted to evaluate an unbounded CHOOSE. 
+57 | INV | (CHOOSE x : x \in {1, 2} /\ x > 1) = 2 | tlc: Error: TLC attempted to evaluate an unbounded CHOOSE. Error: The error occurred when TLC was evaluating the nested 
+57 | ASSUME | (CHOOSE x : x \in {1, 2} /\ x > 1) = 2 | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 45 of module R failed. TLC attempted to evaluate an unbounded CHOOSE. 
+58 | INV | (CHOOSE x : x \in {1, 2} /\ x > 0) = 1 | tlc: Error: TLC attempted to evaluate an unbounded CHOOSE. Error: The error occurred when TLC was evaluating the nested 
+58 | ASSUME | (CHOOSE x : x \in {1, 2} /\ x > 0) = 1 | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 45 of module R failed. TLC attempted to evaluate an unbounded CHOOSE. 
+59 | INV | (CHOOSE x : x \in {}) = 1 | tlc: Error: TLC attempted to evaluate an unbounded CHOOSE. Error: The error occurred when TLC was evaluating the nested 
+59 | ASSUME | (CHOOSE x : x \in {}) = 1 | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 32 of module R failed. TLC attempted to evaluate an unbounded CHOOSE. 
+60 | INV | (CHOOSE x : x \in Nat /\ x > 5) = 6 | tlc: Error: TLC attempted to evaluate an unbounded CHOOSE. Error: The error occurred when TLC was evaluating the nested 
+60 | ASSUME | (CHOOSE x : x \in Nat /\ x > 5) = 6 | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 42 of module R failed. TLC attempted to evaluate an unbounded CHOOSE. 
+61 | INV | (CHOOSE x : x \in Nat /\ x < 1) = 0 | tlc: Error: TLC attempted to evaluate an unbounded CHOOSE. Error: The error occurred when TLC was evaluating the nested 
+61 | ASSUME | (CHOOSE x : x \in Nat /\ x < 1) = 0 | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 42 of module R failed. TLC attempted to evaluate an unbounded CHOOSE. 
+62 | INV | (CHOOSE x : x \in Nat) = 0 | tlc: Error: TLC attempted to evaluate an unbounded CHOOSE. Error: The error occurred when TLC was evaluating the nested 
+62 | ASSUME | (CHOOSE x : x \in Nat) = 0 | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 33 of module R failed. TLC attempted to evaluate an unbounded CHOOSE. 
+63 | INV | (CHOOSE x : x = n) = n | tlc: Error: TLC attempted to evaluate an unbounded CHOOSE. Error: The error occurred when TLC was evaluating the nested 
+64 | INV | (CHOOSE x : x = x) = (CHOOSE x : x = x) | tlc: Error: TLC attempted to evaluate an unbounded CHOOSE. Error: The error occurred when TLC was evaluating the nested 
+64 | ASSUME | (CHOOSE x : x = x) = (CHOOSE x : x = x) | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 46 of module R failed. TLC attempted to evaluate an unbounded CHOOSE. 
+65 | INV | (CHOOSE x : FALSE) = 1 | tlc: Error: TLC attempted to evaluate an unbounded CHOOSE. Error: The error occurred when TLC was evaluating the nested 
+65 | ASSUME | (CHOOSE x : FALSE) = 1 | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 29 of module R failed. TLC attempted to evaluate an unbounded CHOOSE. 
+66 | INV | (CHOOSE x : x # x) = (CHOOSE x : x # x) | tlc: Error: TLC attempted to evaluate an unbounded CHOOSE. Error: The error occurred when TLC was evaluating the nested 
+66 | ASSUME | (CHOOSE x : x # x) = (CHOOSE x : x # x) | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 46 of module R failed. TLC attempted to evaluate an unbounded CHOOSE. 
+67 | INV | (CHOOSE x : x > 5) > 5 | tlc: Error: TLC attempted to evaluate an unbounded CHOOSE. Error: The error occurred when TLC was evaluating the nested 
+67 | ASSUME | (CHOOSE x : x > 5) > 5 | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 29 of module R failed. TLC attempted to evaluate an unbounded CHOOSE. 
+68 | INV | (CHOOSE x : x = 1) + 1 = 2 | tlc: Error: TLC attempted to evaluate an unbounded CHOOSE. Error: The error occurred when TLC was evaluating the nested 
+68 | ASSUME | (CHOOSE x : x = 1) + 1 = 2 | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 33 of module R failed. TLC attempted to evaluate an unbounded CHOOSE. 
+69 | INV | [i \in {1, 2} |-> CHOOSE x : x = i][1] = 1 | tlc: Error: TLC attempted to evaluate an unbounded CHOOSE. Error: The error occurred when TLC was evaluating the nested 
+69 | ASSUME | [i \in {1, 2} |-> CHOOSE x : x = i][1] = 1 | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 49 of module R failed. TLC attempted to evaluate an unbounded CHOOSE. 
+70 | INV | [i \in {1} |-> CHOOSE x : x = 1] = [i \in {1} |-> 1] | tlc: Error: TLC attempted to evaluate an unbounded CHOOSE. Error: TLC was unable to fingerprint. 
+70 | ASSUME | [i \in {1} |-> CHOOSE x : x = 1] = [i \in {1} |-> 1] | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 59 of module R failed. TLC attempted to evaluate an unbounded CHOOSE. 
+71 | INV | (CHOOSE f : f = [i \in {1} |-> 1])[1] = 1 | tlc: Error: TLC attempted to evaluate an unbounded CHOOSE. Error: The error occurred when TLC was evaluating the nested 
+71 | ASSUME | (CHOOSE f : f = [i \in {1} |-> 1])[1] = 1 | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 48 of module R failed. TLC attempted to evaluate an unbounded CHOOSE. 
+72 | INV | [i \in {1} |-> CHOOSE x : TRUE][1] = (CHOOSE x : TRUE) | tlc: Error: TLC attempted to evaluate an unbounded CHOOSE. Error: The error occurred when TLC was evaluating the nested 
+72 | ASSUME | [i \in {1} |-> CHOOSE x : TRUE][1] = (CHOOSE x : TRUE) | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 61 of module R failed. TLC attempted to evaluate an unbounded CHOOSE. 
+73 | INV | <<CHOOSE x : x = 1>> = <<1>> | tlc: Error: TLC attempted to evaluate an unbounded CHOOSE. Error: The error occurred when TLC was evaluating the nested 
+73 | ASSUME | <<CHOOSE x : x = 1>> = <<1>> | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 35 of module R failed. TLC attempted to evaluate an unbounded CHOOSE. 
+74 | INV | [a |-> CHOOSE x : x = 1].a = 1 | tlc: Error: TLC attempted to evaluate an unbounded CHOOSE. Error: The error occurred when TLC was evaluating the nested 
+74 | ASSUME | [a |-> CHOOSE x : x = 1].a = 1 | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 37 of module R failed. TLC attempted to evaluate an unbounded CHOOSE. 
+75 | INV | LET x == 1 IN (CHOOSE x : x = 2) = 2 | tlc: Error: Parsing or semantic analysis failed. 
+75 | ASSUME | LET x == 1 IN (CHOOSE x : x = 2) = 2 | tlc: Error: Parsing or semantic analysis failed. 
+76 | INV | (CHOOSE x : x = 1) = (CHOOSE x : x = 2) | tlc: Error: TLC attempted to evaluate an unbounded CHOOSE. Error: The error occurred when TLC was evaluating the nested 
+76 | ASSUME | (CHOOSE x : x = 1) = (CHOOSE x : x = 2) | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 46 of module R failed. TLC attempted to evaluate an unbounded CHOOSE. 
+77 | INV | (CHOOSE x : TRUE) \in {1, 2} | tlc: Error: TLC attempted to evaluate an unbounded CHOOSE. Error: The error occurred when TLC was evaluating the nested 
+77 | ASSUME | (CHOOSE x : TRUE) \in {1, 2} | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 35 of module R failed. TLC attempted to evaluate an unbounded CHOOSE. 
+78 | INV | CHOOSE x : x = 1 = 1 | tlc: Error: Parsing or semantic analysis failed. 
+78 | ASSUME | CHOOSE x : x = 1 = 1 | tlc: Error: Parsing or semantic analysis failed. 
+79 | INV | \E x \in {1, 2} : x > 1 | tlc: Model checking completed. No error has been found. 
+79 | ASSUME | \E x \in {1, 2} : x > 1 | tlc: Model checking completed. No error has been found. 
+80 | INV | \A x \in {1, 2} : x > 1 | tlc: Error: The invariant of I is equal to FALSE 
+80 | ASSUME | \A x \in {1, 2} : x > 1 | tlc: Error: Assumption line 6, col 8 to line 6, col 30 of module R is false. 
+81 | INV | (CHOOSE x \in {1, 2} : x > 1) = 2 | tlc: Model checking completed. No error has been found. 
+81 | ASSUME | (CHOOSE x \in {1, 2} : x > 1) = 2 | tlc: Model checking completed. No error has been found. 
+82 | INV | \E x : x = <<1>>[2] | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+82 | ASSUME | \E x : x = <<1>>[2] | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 26 of module R failed. TLC attempted to evaluate an unbounded \E. 
+83 | INV | \E x : x = 1 \div 0 | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+83 | ASSUME | \E x : x = 1 \div 0 | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 26 of module R failed. TLC attempted to evaluate an unbounded \E. 
+84 | INV | \E x : x = 1 /\ (1 \div 0) = (1 \div 0) | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+84 | ASSUME | \E x : x = 1 /\ (1 \div 0) = (1 \div 0) | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 46 of module R failed. TLC attempted to evaluate an unbounded \E. 
+85 | INV | \A x : x = <<1>>[2] \/ x # <<1>>[2] | tlc: Error: TLC attempted to evaluate an unbounded \A. Error: The error occurred when TLC was evaluating the nested 
+85 | ASSUME | \A x : x = <<1>>[2] \/ x # <<1>>[2] | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 42 of module R failed. TLC attempted to evaluate an unbounded \A. 
+86 | INV | \E x : x = 1 \/ x = 2 | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+86 | ASSUME | \E x : x = 1 \/ x = 2 | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 28 of module R failed. TLC attempted to evaluate an unbounded \E. 
+87 | INV | \A x : x = 1 \/ x # 1 | tlc: Error: TLC attempted to evaluate an unbounded \A. Error: The error occurred when TLC was evaluating the nested 
+87 | ASSUME | \A x : x = 1 \/ x # 1 | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 28 of module R failed. TLC attempted to evaluate an unbounded \A. 
+88 | INV | \E x : x = n /\ x # n | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+89 | INV | \E x : x \in {1, 2} /\ x = 3 | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+89 | ASSUME | \E x : x \in {1, 2} /\ x = 3 | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 35 of module R failed. TLC attempted to evaluate an unbounded \E. 
+90 | INV | \E x : x = x /\ x = 1 | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+90 | ASSUME | \E x : x = x /\ x = 1 | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 28 of module R failed. TLC attempted to evaluate an unbounded \E. 
+91 | INV | \E x : x = 1 /\ \E y : y = x + 1 | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+91 | ASSUME | \E x : x = 1 /\ \E y : y = x + 1 | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 39 of module R failed. TLC attempted to evaluate an unbounded \E. 
+92 | INV | \E x : \E y : x = 1 /\ y = 2 | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+92 | ASSUME | \E x : \E y : x = 1 /\ y = 2 | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 35 of module R failed. TLC attempted to evaluate an unbounded \E. 
+93 | INV | \A x : \A y : x = y => y = x | tlc: Error: TLC attempted to evaluate an unbounded \A. Error: The error occurred when TLC was evaluating the nested 
+93 | ASSUME | \A x : \A y : x = y => y = x | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 35 of module R failed. TLC attempted to evaluate an unbounded \A. 
+94 | INV | \E x : x = CHOOSE y : y \in {} | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+94 | ASSUME | \E x : x = CHOOSE y : y \in {} | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 37 of module R failed. TLC attempted to evaluate an unbounded \E. 
+95 | INV | \E n : n = 2 | tlc: Error: Parsing or semantic analysis failed. 
+96 | INV | \E x : [a |-> x] = [a |-> x] | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+96 | ASSUME | \E x : [a |-> x] = [a |-> x] | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 35 of module R failed. TLC attempted to evaluate an unbounded \E. 
+97 | INV | \E x : x \in Nat /\ x = 0 | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+97 | ASSUME | \E x : x \in Nat /\ x = 0 | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 32 of module R failed. TLC attempted to evaluate an unbounded \E. 
+98 | INV | \E x : x \in {} /\ TRUE | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+98 | ASSUME | \E x : x \in {} /\ TRUE | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 30 of module R failed. TLC attempted to evaluate an unbounded \E. 
+99 | INV | \E x : x = 1 /\ (CHOOSE y : y = x + 1) = 2 | tlc: Error: TLC attempted to evaluate an unbounded \E. Error: The error occurred when TLC was evaluating the nested 
+99 | ASSUME | \E x : x = 1 /\ (CHOOSE y : y = x + 1) = 2 | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 49 of module R failed. TLC attempted to evaluate an unbounded \E. 
+100 | INV | (CHOOSE x : x \in {1, 2}) \in {1, 2} | tlc: Error: TLC attempted to evaluate an unbounded CHOOSE. Error: The error occurred when TLC was evaluating the nested 
+100 | ASSUME | (CHOOSE x : x \in {1, 2}) \in {1, 2} | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 43 of module R failed. TLC attempted to evaluate an unbounded CHOOSE. 
+101 | INV | (CHOOSE x : x \in {}) = (CHOOSE x : x \in {}) | tlc: Error: TLC attempted to evaluate an unbounded CHOOSE. Error: The error occurred when TLC was evaluating the nested 
+101 | ASSUME | (CHOOSE x : x \in {}) = (CHOOSE x : x \in {}) | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 52 of module R failed. TLC attempted to evaluate an unbounded CHOOSE. 
+102 | INV | (CHOOSE x : x \in {1, 2}) = (CHOOSE y : y \in {1, 2}) | tlc: Error: TLC attempted to evaluate an unbounded CHOOSE. Error: The error occurred when TLC was evaluating the nested 
+102 | ASSUME | (CHOOSE x : x \in {1, 2}) = (CHOOSE y : y \in {1, 2}) | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 60 of module R failed. TLC attempted to evaluate an unbounded CHOOSE. 
+103 | INV | (CHOOSE x : x \in Nat) = (CHOOSE x : x \in Nat) | tlc: Error: TLC attempted to evaluate an unbounded CHOOSE. Error: The error occurred when TLC was evaluating the nested 
+103 | ASSUME | (CHOOSE x : x \in Nat) = (CHOOSE x : x \in Nat) | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 54 of module R failed. TLC attempted to evaluate an unbounded CHOOSE. 
+104 | INV | (CHOOSE x : x = 1 \/ x = 2) = (CHOOSE x : x = 2 \/ x = 1) | tlc: Error: TLC attempted to evaluate an unbounded CHOOSE. Error: The error occurred when TLC was evaluating the nested 
+104 | ASSUME | (CHOOSE x : x = 1 \/ x = 2) = (CHOOSE x : x = 2 \/ x = 1) | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 64 of module R failed. TLC attempted to evaluate an unbounded CHOOSE. 
+105 | INV | (CHOOSE x : x \in {1, 2}) = (CHOOSE x : x \in {2, 1}) | tlc: Error: TLC attempted to evaluate an unbounded CHOOSE. Error: The error occurred when TLC was evaluating the nested 
+105 | ASSUME | (CHOOSE x : x \in {1, 2}) = (CHOOSE x : x \in {2, 1}) | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 60 of module R failed. TLC attempted to evaluate an unbounded CHOOSE. 
+106 | INV | (CHOOSE x : TRUE) # (CHOOSE x : TRUE) | tlc: Error: TLC attempted to evaluate an unbounded CHOOSE. Error: The error occurred when TLC was evaluating the nested 
+106 | ASSUME | (CHOOSE x : TRUE) # (CHOOSE x : TRUE) | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 44 of module R failed. TLC attempted to evaluate an unbounded CHOOSE. 
+107 | INV | (CHOOSE x : x \in {1}) \in {1} | tlc: Error: TLC attempted to evaluate an unbounded CHOOSE. Error: The error occurred when TLC was evaluating the nested 
+107 | ASSUME | (CHOOSE x : x \in {1}) \in {1} | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 37 of module R failed. TLC attempted to evaluate an unbounded CHOOSE. 
+108 | INV | (CHOOSE x : x = 1 /\ x = 2) = (CHOOSE x : FALSE) | tlc: Error: TLC attempted to evaluate an unbounded CHOOSE. Error: The error occurred when TLC was evaluating the nested 
+108 | ASSUME | (CHOOSE x : x = 1 /\ x = 2) = (CHOOSE x : FALSE) | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 55 of module R failed. TLC attempted to evaluate an unbounded CHOOSE. 
+109 | INV | (CHOOSE x : x = <<1>>[2]) = <<1>>[2] | tlc: Error: TLC attempted to evaluate an unbounded CHOOSE. Error: The error occurred when TLC was evaluating the nested 
+109 | ASSUME | (CHOOSE x : x = <<1>>[2]) = <<1>>[2] | tlc: Error: Evaluating assumption line 6, col 8 to line 6, col 43 of module R failed. TLC attempted to evaluate an unbounded CHOOSE. 
