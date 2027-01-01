@@ -21895,21 +21895,34 @@ static Value *permute(Value *v, Value *perm) {
     return v;
 }
 
-/* v with each model value mapped by perm. */
-static Value *permute_value(Value *v, Value *perm) {
+static Value *permute_value(Value *v, Value *perm);
+
+/* v with each model value mapped by perm; v itself where none moves. */
+static Value *permute_build(Value *v, Value *perm) {
     switch (v->kind) {
     case V_MODEL: return permute(v, perm);
     case V_SET: case V_LAZY: {
         if (v->kind == V_LAZY && set_is_infinite(v)) return v;
         Value *s = enumerate(v);
         List l = {0};
-        for (int i = 0; i < s->n; i++) list_add(&l, permute_value(s->u.set.elems[i], perm));
-        return list_set(&l);
+        for (int i = 0; i < s->n; i++) {
+            Value *e = s->u.set.elems[i], *w = permute_value(e, perm);
+            if (w != e && !l.n) for (int j = 0; j < i; j++) list_add(&l, s->u.set.elems[j]);
+            if (l.n || w != e) list_add(&l, w);
+        }
+        return l.n ? list_set(&l) : s;
     }
     case V_TUPLE: {
-        Value *t = mk_tuple(v->n);
-        for (int i = 0; i < v->n; i++) t->u.fcn.vals[i] = permute_value(v->u.fcn.vals[i], perm);
-        return t;
+        Value *t = NULL;
+        for (int i = 0; i < v->n; i++) {
+            Value *e = v->u.fcn.vals[i], *w = permute_value(e, perm);
+            if (w != e && !t) {
+                t = mk_tuple(v->n);
+                for (int j = 0; j < i; j++) t->u.fcn.vals[j] = v->u.fcn.vals[j];
+            }
+            if (t) t->u.fcn.vals[i] = w;
+        }
+        return t ? t : v;
     }
     case V_LAMBDA:
         if (set_is_infinite(v->u.l.a)) return v;
@@ -21917,9 +21930,13 @@ static Value *permute_value(Value *v, Value *perm) {
     case V_FCN: {
         List keys = {0}, vals = {0};
         for (int i = 0; i < v->n; i++) {
-            list_add(&keys, permute_value(v->u.fcn.keys[i], perm));
-            list_add(&vals, permute_value(v->u.fcn.vals[i], perm));
+            Value *k = v->u.fcn.keys[i], *x = v->u.fcn.vals[i];
+            Value *pk = permute_value(k, perm), *px = permute_value(x, perm);
+            if ((pk != k || px != x) && !keys.n)
+                for (int j = 0; j < i; j++) { list_add(&keys, v->u.fcn.keys[j]); list_add(&vals, v->u.fcn.vals[j]); }
+            if (keys.n || pk != k || px != x) { list_add(&keys, pk); list_add(&vals, px); }
         }
+        if (!keys.n) return v;
         Value *f = mk_fcn_from(&keys, &vals);
         f->made = v->made;
         f->range = v->range;
@@ -21929,6 +21946,23 @@ static Value *permute_value(Value *v, Value *perm) {
         return v;
     }
 }
+
+/* What permute_build made of a set, tuple or function under a permutation,
+   kept while the addresses name the same values: the states of one
+   expansion share most of theirs (as vmemo_at). */
+typedef struct { Value *v, *perm, *out; unsigned frees, closes; int depth; } PermMemo;
+#define PERM_MEMO (1 << 14)
+static PermMemo perm_memo[PERM_MEMO];
+
+static Value *permute_value(Value *v, Value *perm) {
+    if (v->kind != V_SET && v->kind != V_TUPLE && v->kind != V_FCN) return permute_build(v, perm);
+    PermMemo *m = &perm_memo[(((uintptr_t)v >> 4) * 31 + ((uintptr_t)perm >> 4)) & (PERM_MEMO - 1)];
+    if (m->v == v && m->perm == perm && m->frees == value_frees && m->depth <= nregions && m->closes == closes_below(m->depth)) return m->out;
+    Value *out = permute_build(v, perm);
+    *m = (PermMemo){v, perm, out, value_frees, closes_below(nregions), nregions};
+    return out;
+}
+
 
 /* x mapped by q, then by p, as a permutation without its fixed points. */
 static Value *perm_compose(Value *p, Value *q) {
@@ -22083,7 +22117,7 @@ static Value **least_permutation(Value **st) {
     for (int p = 0; p < nsymmetry; p++) {
         Value **t = NEWN(Value *, nvars);
         int c = 0;
-        for (int i = 0; i < nvars; i++) {
+        for (int i = 0; i < nvars && c <= 0; i++) {
             t[i] = permute_value(st[i], symmetry[p]);
             if (!c) c = vcmp(t[i], best[i]);
         }
@@ -58545,7 +58579,7 @@ static void reset_check(void) {
     Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(unmerged_view); Z(tlcsets); Z(precomputing); Z(seeking); Z(recomputing); Z(nrec_sections); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written); Z(view_atoms); Z(subst_reads); Z(live_partial); Z(live_watched); Z(live_checked); Z(live_held); Z(live_quiet); metadir_small = -1; Z(view_pem); Z(variants); Z(vedges); Z(vnode); Z(nvnodes); Z(capvnodes); Z(vframes); Z(nvframes); Z(capvframes); Z(tlc_real); Z(tlc_real_cap); Z(huge_intervals); Z(split_failed); Z(new_strings_refused); Z(evaled_effects); Z(no_checker); Z(again_states); Z(again_cap);
     Z(periodic_expr); Z(symmetry); Z(nsymmetry); Z(fairness); Z(nfairness);
     Z(sym_models); Z(nsym_models); Z(sym_elem); Z(sym_word); Z(sym_bufs); Z(nsym_bufs); Z(fp_fps); Z(fp_vh); Z(perm_hashes_kept);
-    Z(fp_last); Z(fp_last_resets); Z(metadir); Z(run_files); Z(checkpoint_minutes); Z(checkpoint_gzip); Z(recover_from); Z(checkpoint_last); Z(checkpoint_path); Z(checkpoint_tmp); Z(fp_seen); Z(states_mapped); Z(store_mapped); Z(islots); Z(nislots); Z(capids);
+    Z(fp_last); Z(fp_last_resets); Z(perm_memo); Z(metadir); Z(run_files); Z(checkpoint_minutes); Z(checkpoint_gzip); Z(recover_from); Z(checkpoint_last); Z(checkpoint_path); Z(checkpoint_tmp); Z(fp_seen); Z(states_mapped); Z(store_mapped); Z(islots); Z(nislots); Z(capids);
     Z(ioff); Z(own_interned); Z(intern_region); Z(intern_frozen); Z(intern_region_used);
     Z(intern_region_size); Z(enc_tries); Z(enc_saved); Z(enc_whole); Z(enc_last); Z(enc_last_resets);
     Z(enc_last_id); Z(add_one); Z(expanded); Z(view_trace); Z(cur_action); Z(replay_target); Z(replay_fp);
