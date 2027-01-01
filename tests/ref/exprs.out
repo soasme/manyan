@@ -255,12 +255,12 @@ TRUE
 FALSE
 TRUE
 FALSE
-unknown: a quantifier or CHOOSE over all values
+unknown: CHOOSE among several values: that is the choice function's
 unknown: a quantifier or CHOOSE over all values
 2
 TRUE
 TRUE
 unknown: a quantifier or CHOOSE over all values
-unknown: a quantifier or CHOOSE over all values
+TRUE
 unknown: a quantifier or CHOOSE over all values
 unknown: a quantifier or CHOOSE over all values
