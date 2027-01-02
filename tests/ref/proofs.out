@@ -1544,5 +1544,25 @@ invariant AndTrue not proved: manyan-sem model says unknown: a quantifier or CHO
 invariant Taken not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
 invariant TakenElse not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
 ChooseLeft
-invariant LeftOr not proved: CHOOSE x : TRUE is not of the fragment
-invariant LeftImp not proved: CHOOSE x : TRUE is not of the fragment
+invariant LeftOr proved as written
+invariant LeftImp proved as written
+invariant LeftImpIn proved as written
+invariant LeftAnd proved as written
+invariant LeftNe proved as written
+invariant LeftNot proved as written
+ChooseNest
+invariant OrAnd proved as written
+invariant OrOr proved as written
+invariant AndOr proved as written
+invariant ImpOr proved as written
+invariant Deep proved as written
+invariant IfCond proved as written
+invariant IfBranch proved as written
+ChooseLeftNear
+invariant FalseOr not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+invariant TrueAnd not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+invariant FalseImp not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+invariant InOr not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+invariant InAnd not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+invariant InImp not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+invariant IfOpen not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values

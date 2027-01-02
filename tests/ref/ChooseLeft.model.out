@@ -1,3 +1,4 @@
 states 1
 init 1
 depth 1
+invariant LeftAnd 1

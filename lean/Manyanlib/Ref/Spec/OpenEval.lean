@@ -6,7 +6,7 @@ import Manyanlib.Ref.Spec.Module
 `(CHOOSE x : P) \in S`, of a `CHOOSE` over all values that `unbind?` does not read as a bounded one, has no value
 ref finds, whatever `S` is: `x` ranges over a set ref does not have (`constant "$any"`), so `ev` of the set is
 `unknown`, and each operator that needs its operand passes that on. A disjunction of such a side and a side ref
-does decide is decided by that side alone (`connective_or_open`).
+does decide is decided by that side alone (`connective_rep`).
 -/
 namespace Manyanlib.Ref.Spec.Model
 open Manyanlib.Ref
@@ -81,20 +81,6 @@ theorem ev_open {w : World} {n : _root_.Nat} {σ : St} {ρ : Env} (hρ : ρ.look
     (tie Oracle.exec w n).ev σ ρ a ≠ .ok v := by
   cases oa with
   | mem ho hu => exact ev_open_mem hρ hd hv ho (hl _ ho).1 (hl _ ho).2 hu
-
-/-- Of `a \/ b` of an open `a`, ref finds TRUE only where it does of `b`. -/
-theorem connective_or_open {x y : Ref.M Bool} {e} (hx : x = .error e) {r : Bool}
-    (h : connective "\\/" x y = .ok r) : y = .ok true ∧ r = true := by
-  unfold connective at h
-  replace h := boolean_ok h
-  simp only [show ("\\/" == "/\\") = false from rfl, show ("\\/" == "\\/") = true from rfl, Bool.false_eq_true, ↓reduceIte] at h
-  subst hx
-  rcases y with (_ | _ | _) | b
-  · simp [anyOf, pure, Except.pure] at h
-  · simp [anyOf, pure, Except.pure] at h
-  · simp [anyOf, pure, Except.pure] at h
-  · cases b <;> simp [anyOf, pure, Except.pure] at h ⊢
-    · exact h
 
 /-- `bothOpen` of a side that has no value has none. -/
 theorem bothOpen_err_right {α β} {a b : Ref.M α} {k : α → α → Ref.M β} (hb : ∀ y, b ≠ .ok y) {r : β} :
