@@ -584,9 +584,11 @@ found with no file beside the specification, so the TLA⁺ that `quint
 compile --target tlaplus` writes, which extends `Apalache` and `Variants`,
 checks with no `-DTLA-Library`. In explicit state the operators are
 the untyped ones: `Skolem`, `Expand` and `ConstCardinality` are the
-identity, `Guess` an element, `Gen` the empty set, a variant a record of one
+identity, `Guess` an element, `Gen` the empty set (with a warning on standard
+error, once: Apalache's `Gen` is any value of its type, which an explicit search
+cannot enumerate, so the verdict may not hold for Apalache), a variant a record of one
 field named by its tag ([design](../specs/quint-modules/QuintModules.tla)).
-A file of that name beside the specification wins.
+A file of that name beside the specification wins, and `-backend` gives both to a checker that takes a library ([backends.md](backends.md#installed-modules)).
 
 `make test-typecheck` runs Apalache 0.63.0's 71 type checking tests, each
 with Apalache's outcome (`tests/typecheck/apalache`), the tests of each

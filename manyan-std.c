@@ -2273,6 +2273,19 @@ static ManyanValue *chi_square(ManyanCall *call, ManyanValue **a) {
 
 /* ---------------------------------------------------------------- Apalache */
 
+/* Gen(n) is {} in Apalache's module, as TLC evaluates it with apalache.jar on
+   its class path, and Manyan's answer is TLC's. Apalache's is an arbitrary
+   value of its type, which an explicit search cannot enumerate, so a verdict
+   that depends on it may not hold there: said once on standard error. */
+static ManyanValue *apalache_gen(ManyanCall *call, ManyanValue **a) {
+    static int said;
+    (void)call, (void)a;
+    if (!said++)
+        fprintf(stderr, "manyan: warning: Gen is read as the empty set, as TLC reads Apalache's module; "
+                        "Apalache's Gen is an arbitrary value of its type, so the verdict may not hold for Apalache\n");
+    return manyan_set(0, NULL);
+}
+
 /* Apalache's module, its operators as TLC evaluates them from it with
    apalache.jar on its class path. */
 static const char apalache[] =
@@ -2400,6 +2413,7 @@ int manyan_std_init(void) {
          OVERRIDE("Functions", "foldFunctionOnSet(" J_OP "," J_V "," J_V "," J_V ")")},
         {"VectorClocks", "CausalOrder", 4, causal_order,
          OVERRIDE("VectorClocks", "causalOrder(" J_V "," J_OP "," J_OP "," J_OP ")")},
+        {"Apalache", "Gen", 1, apalache_gen, OVERRIDE("Apalache", "gen(" J_V ")")},
         {"SVG", "SVGElemToString", 1, svg_elem_to_string, OVERRIDE("SVG", "SVGElemToString(" J_V ")")},
         {"SVG", "NodeOfRingNetwork", 5, ring_network, OVERRIDE("SVG", "ringNetwork(" J_I "," J_I "," J_I "," J_I "," J_I ")")},
         {"SVG", "PointOnLine", 3, point_on_line, OVERRIDE("SVG", "pointOnLine(tlc2.value.impl.RecordValue,tlc2.value.impl.RecordValue," J_I ") throws java.lang.Exception")},

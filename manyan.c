@@ -6421,6 +6421,14 @@ static const struct { const char *name, *text; } apalache_modules[] = {
      "============================================================\n"},
     {NULL, NULL}};
 
+/* The text of the module NAME that is built in, a module file as it stands, or
+   NULL: for -backend to give a checker that has neither Apalache nor Variants. */
+const char *manyan_std_source(const char *name) {
+    for (int i = 0; i < nlibrary; i++) if (!strcmp(library[i].name, name)) return library[i].text;
+    for (int i = 0; apalache_modules[i].name; i++) if (!strcmp(apalache_modules[i].name, name)) return apalache_modules[i].text;
+    return NULL;
+}
+
 /* The standard modules of tla2tools, without their comments (§8). Their
    operators are evaluated natively; their identifiers are interned as
    TLC interns them. */
@@ -18611,7 +18619,7 @@ static void bind_natives(int first) {
                                named ? "" : cls, named ? "" : ".", m);
                     d->java = buf_take(&b);
                 }
-            for (int k = 0; k < ndefined; k++)
+            for (int k = 0; k < ndefined && !(!strcmp(S(m->name), "Apalache") && (symbolic_mode || m->supplied)); k++)   /* -symbolic has Apalache's operators as its own; a user's Apalache.tla, TLC has no Java for */
                 if (!strcmp(defined[k].module, S(m->name)) && !strcmp(defined[k].name, S(d->name))
                     && (defined[k].arity == MANYAN_LAZY || d->nparams == defined[k].arity)) {
                     d->native = n_defined, d->api = defined[k].fn, d->api_pure = (char)defined[k].pure;

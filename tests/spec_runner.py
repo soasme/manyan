@@ -124,6 +124,7 @@ NO_ORACLE = {
     "checking/coverage_step_error.tla": "TLC counts its replay of the failing step in -coverage, which Manyan leaves out (docs/manual.md)",
     "stdlib/quint_modules_apalache.tla": "TLC has Apalache's module only on apalache.jar's class path; with it TLC prints the same (checked by hand)",
     "stdlib/quint_modules_variants.tla": "TLC has Apalache's Variants only on apalache.jar's class path; with it TLC prints the same (checked by hand)",
+    "stdlib/apalache_gen.tla": "TLC has Apalache's module only on apalache.jar's class path; with it TLC reads Gen as {} too, without the warning",
     "modules/monolith_apalache.tla": "TLC has Apalache's module only on apalache.jar's class path",
     "stdlib/pick_successor_joined.tla": "TLC evaluates this Next again and again until its stack overflows, before it prompts",
 }
