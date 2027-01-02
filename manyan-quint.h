@@ -503,7 +503,7 @@ static const char *q_self = "manyan";
 
 static void q_stop(void) {
     if (q_owner != getpid()) return;
-    if (q_apalache_pid > 0) kill(q_apalache_pid, SIGTERM);
+    if (q_apalache_pid > 0) kill(-q_apalache_pid, SIGTERM);   /* its group: the script that starts Java, and Java */
     q_apalache_pid = 0;
     bk_sweep();
 }
@@ -522,6 +522,7 @@ static void q_apalache_start(const char *dir, const char *version) {
     q_apalache_pid = fork();
     if (!q_apalache_pid) {
         int null = open("/dev/null", O_WRONLY);
+        setpgid(0, 0);
         if (chdir(dir) || null < 0) _exit(MANYAN_ERROR);
         dup2(null, 1), dup2(null, 2);
         execl(tl_cat("%s/apalache/bin/apalache", c.where), "apalache", "server", tl_cat("--port=%d", q_apalache_port), (char *)NULL);
