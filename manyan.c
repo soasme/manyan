@@ -24415,13 +24415,13 @@ FRUN(fr_apply_var_slot) {   /* v[x], x a slot */
     return g && x ? apply_node(f, g, x) : NULL;
 }
 static inline __attribute__((always_inline)) Value *apply_node(Fast *f, Value *g, Value *x) {
+    if (g->kind == V_FCN && g->n && (x->kind == V_INT || x->kind == V_MODEL)) {   /* fcn_index's consecutive keys: x is that far from the first, if it is a key of that kind at all */
+        Value **keys = g->u.fcn.keys;
+        uint64_t i = (uint64_t)(x->u.i - keys[0]->u.i);
+        if (i < (uint64_t)g->n && keys[i]->kind == x->kind && keys[i]->u.i == x->u.i) return g->u.fcn.vals[i];
+    }
     if (g->kind == V_TUPLE && x->kind == V_INT && x->u.i >= 1 && x->u.i <= g->n) return g->u.fcn.vals[x->u.i - 1];
     if (g->kind == V_LAMBDA) return lambda_apply(g, x);   /* as fcn_apply */
-    if (g->kind == V_FCN && g->n && (x->kind == V_INT || x->kind == V_MODEL) && g->u.fcn.keys[0]->kind == x->kind &&
-        (x->kind == V_INT || g->u.fcn.keys[g->n - 1]->kind == V_MODEL)) {   /* fcn_index's consecutive keys */
-        int64_t i = x->u.i - g->u.fcn.keys[0]->u.i;
-        if (i >= 0 && i < g->n && g->u.fcn.keys[i]->kind == x->kind && g->u.fcn.keys[i]->u.i == x->u.i) return g->u.fcn.vals[i];
-    }
     if (g->kind == V_FCN && fast_atom(x) && g->n <= 64)   /* a key it has: of its kind, found by any of fcn_index's ways */
         for (int i = 0; i < g->n; i++)
             if (g->u.fcn.keys[i]->kind == x->kind && g->u.fcn.keys[i]->u.i == x->u.i) return g->u.fcn.vals[i];
