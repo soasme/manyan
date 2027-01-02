@@ -1,0 +1,16 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Temporal property Reaches was violated.
+
+Error: The following behavior constitutes a counter-example:
+
+State 1: <Initial predicate>
+x = 0
+
+State 2: <A(1) line 8, col 9 to line 8, col 18 of module fair_call_same_step>
+x = 1
+
+Back to state 1: <A(1) line 8, col 9 to line 8, col 18 of module fair_call_same_step>
+
+5 states generated, 2 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 2.
+exit 13
