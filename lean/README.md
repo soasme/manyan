@@ -159,14 +159,18 @@ in TLA⁺ (a first step may stutter). A quantifier over all values that TLC refu
 `\E x : x \in S /\ P` and `\A x : x \in S => P`, is read as the bounded form or the value it
 is (`\E x \in {e} : P`, `TRUE`, `e`, `\E x \in S : P`; `Expr.onePoint`, with `e` not mentioning
 `x`, `P` reading `x` as a constant: `x'` is `x`), so the proofs of the bounded forms apply;
-`den_onePoint` says it means the same in every model (Specifying Systems §16.1).
+`den_onePoint` says it means the same in every model (Specifying Systems §16.1). So is
+`[f EXCEPT ![k] = @]`, of a function written as `[x \in S |-> e]`, a record or a tuple and a key `k` that is a number
+or a string: `f` (`Expr.exceptSelf`, `except_at_self`), whether or not `k` is in `f`'s domain, as `@` is read only
+where it is.
 `CHOOSE x : x \in S /\ P`, which has several values, and any other quantifier over all
 values stay `unknown`, but a `\E` or `\A` over all values of another form is a Boolean whatever
 it is, so a `\/` or `/\` that another side decides is proved (`Core.unread`: `\E y : y = y + 1 /\ P`
 never has a value). A `LET F(p, ...) == b IN e` whose every application of `F` in `e`, reached through the arguments of
 operators and under a binder, in a record, an `EXCEPT`, a `CASE` or a nested `LET` (where no name it binds is
 `F` or one `b` has), has an argument that is a function over all of `Nat`, `Int` or `STRING` is read as `e` with each
-application `F(a, ...)` written as `LET p == a IN ... b` (`Expr.pushCall`, `den_pushCall`), which the walk of functions kept
+application `F(a, ...)` written as `LET p == a IN ... b` (`Expr.pushCall`, `den_pushCall`; an argument may be a name that a
+binder around the `LET` or on the way to the call has bound, which no operator is), which the walk of functions kept
 unevaluated reads. A module's definitions and assumptions are read so (`Module.rewriteForms`,
 in `checked`), and a line of such a module is `proved as written`: the
 definitions as written mean what they do read so (`scopeOf_forms`), where no definition or

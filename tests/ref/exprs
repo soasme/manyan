@@ -282,3 +282,11 @@ LET F(f) == f[3] IN [[a |-> 1] EXCEPT !.a = @ + F([i \in Nat |-> i])].a = 4
 LET F(f) == f[3] IN CASE F([i \in Nat |-> i]) = 3 -> TRUE [] OTHER -> FALSE
 LET F(f) == f[3] IN CASE 1 = 2 -> FALSE [] OTHER -> F([i \in Nat |-> i]) = 3
 LET F(f) == f[3] IN LET g == 1 IN F([i \in Nat |-> i]) = 3 /\ g = 1
+[<<[i \in Nat |-> i]>> EXCEPT ![1] = @ + 1][1][3] = 3
+LET At(f, k) == f[k] IN \A n \in {1, 2} : At([i \in Nat |-> i], n) = n
+LET At(f, k) == f[k] IN \E n \in {1, 2} : \A m \in {1, 2} : At([i \in Nat |-> i], m) = n
+LET At(f, k) == f[k] IN \A n \in {1, 2} : At([i \in Nat |-> i], n) = n + 1
+LET At(f, k) == f[k] IN \A n \in {1, 2} : LET n(a) == a IN At([i \in Nat |-> i], n) = n
+LET At(f, k) == f[k] IN \A n \in {1, 2} : LET m(a) == a IN At([i \in Nat |-> i], m) = n
+\A n \in {1, 2} : LET At(f, k) == f[k] IN At([i \in Nat |-> i], n) = n
+\A n \in {1, 2} : LET At(f, k) == f[k] IN LET n(a) == a IN At([i \in Nat |-> i], n) = n
