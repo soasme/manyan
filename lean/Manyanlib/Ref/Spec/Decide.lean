@@ -1895,8 +1895,8 @@ theorem propAtomMOk?_sound {O R vars : List _root_.String} {defs : List (_root_.
     {ρ : Env} {e : Expr} (h : propAtomMOk? θ O R vars defs ρ e = true) : PropAtomM θ O R vars defs ρ e :=
   propAtomKOk?_sound _ h
 
-/-- Whether an invariant is of `InvE`. -/
-def invOk? (θ : Kinds) (O R : List _root_.String)
+/-- Whether an invariant is an atom, or the name of a definition of no parameters that is one. -/
+def invAtom? (θ : Kinds) (O R : List _root_.String)
     (defs : List (_root_.String × List _root_.String × Expr)) (e : Expr) : Bool :=
   atomOk? θ O R e || match e with
   | .name y => match defs.lookup y with
@@ -1904,14 +1904,62 @@ def invOk? (θ : Kinds) (O R : List _root_.String)
     | _ => false
   | _ => false
 
-theorem invOk?_sound {O R : List _root_.String} {defs : List (_root_.String × List _root_.String × Expr)} {e : Expr}
-    (h : invOk? θ O R defs e = true) : InvE θ O R defs e := by
-  unfold invOk? at h
+theorem invAtom?_sound {O R : List _root_.String} {defs : List (_root_.String × List _root_.String × Expr)} {e : Expr}
+    (h : invAtom? θ O R defs e = true) : InvE θ O R defs e := by
+  unfold invAtom? at h
   rcases Bool.or_eq_true_iff.1 h with h | h
   · exact .atom (atomOk?_sound h)
   split at h
   · split at h
     · exact .name (mem_of_lookup ‹_›) (atomOk?_sound h)
+    · cases h
+  · cases h
+
+/-- Whether `e` is a side ref cannot evaluate (`OpenE`). -/
+def openE? : Expr → Bool
+  | .op o [.bind .choose x (.name "$any") body, _] => (o == "\\in" || o == "\\notin") && (unbindParts? .choose x body).isNone
+  | _ => false
+
+theorem openE?_sound {e : Expr} (h : openE? e = true) : OpenE e := by
+  unfold openE? at h
+  split at h
+  · simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, Option.isNone_iff_eq_none] at h
+    exact .mem h.1 h.2
+  · cases h
+
+/-- Whether `e` is `a \/ b`, `a` a side ref cannot evaluate and `b` an atom. -/
+def orOpen? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
+  | .op "\\/" [a, b] => openE? a && atomOk? θ O R b
+  | _ => false
+
+/-- Whether an invariant is of `InvE`. -/
+def invOk? (θ : Kinds) (O R : List _root_.String)
+    (defs : List (_root_.String × List _root_.String × Expr)) (e : Expr) : Bool :=
+  invAtom? θ O R defs e || orOpen? θ O R e || match e with
+  | .name y => match defs.lookup y with
+    | some ([], d) => orOpen? θ O R d
+    | _ => false
+  | _ => false
+
+theorem invOk?_sound {O R : List _root_.String} {defs : List (_root_.String × List _root_.String × Expr)} {e : Expr}
+    (h : invOk? θ O R defs e = true) : InvE θ O R defs e := by
+  unfold invOk? at h
+  rcases Bool.or_eq_true_iff.1 h with h | h
+  · rcases Bool.or_eq_true_iff.1 h with h | h
+    · exact invAtom?_sound h
+    · unfold orOpen? at h
+      split at h
+      · simp only [Bool.and_eq_true] at h
+        exact .orOpen (openE?_sound h.1) (atomOk?_sound h.2)
+      · cases h
+  split at h
+  · split at h
+    · rename_i hl
+      unfold orOpen? at h
+      split at h
+      · simp only [Bool.and_eq_true] at h
+        exact .nameOrOpen (mem_of_lookup hl) (openE?_sound h.1) (atomOk?_sound h.2)
+      · cases h
     · cases h
   · cases h
 

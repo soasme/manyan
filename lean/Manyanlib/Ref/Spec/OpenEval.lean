@@ -1,0 +1,103 @@
+import Manyanlib.Ref.Spec.Module
+
+/-!
+# A side ref cannot evaluate
+
+`(CHOOSE x : P) \in S`, of a `CHOOSE` over all values that `unbind?` does not read as a bounded one, has no value
+ref finds, whatever `S` is: `x` ranges over a set ref does not have (`constant "$any"`), so `ev` of the set is
+`unknown`, and each operator that needs its operand passes that on. A disjunction of such a side and a side ref
+does decide is decided by that side alone (`connective_or_open`).
+-/
+namespace Manyanlib.Ref.Spec.Model
+open Manyanlib.Ref
+
+theorem ev_any_err {w : World} {n : _root_.Nat} {σ : St} {ρ : Env} (hρ : ρ.lookup "$any" = none)
+    (hd : w.defs.lookup "$any" = none) (hv : w.vars.contains "$any" = false) {v : Val} :
+    (tie Oracle.exec w n).ev σ ρ (.name "$any") ≠ .ok v := by
+  intro h
+  cases n with
+  | zero => simp [tie, unknown, throw, throwThe, MonadExceptOf.throw] at h
+  | succ m =>
+    rw [tie_ev] at h
+    obtain ⟨v', h', -⟩ := map_ok h
+    have hl : (tie Oracle.exec w m).lookup ρ "$any" = none := by rw [lookup_eq, hρ, hd]; rfl
+    have hv' : "$any" ∉ w.vars := by simpa using hv
+    simp [Ctx.eval, hl, hv', Ctx.constant, unknown, throw, throwThe, MonadExceptOf.throw] at h'
+
+
+theorem ev_choose_any_err {w : World} {n : _root_.Nat} {σ : St} {ρ : Env} (hρ : ρ.lookup "$any" = none)
+    (hd : w.defs.lookup "$any" = none) (hv : w.vars.contains "$any" = false) {x : _root_.String} {body : Expr}
+    (hu : unbindParts? .choose x body = none) {v : Val} :
+    (tie Oracle.exec w n).ev σ ρ (.bind .choose x (.name "$any") body) ≠ .ok v := by
+  intro h
+  cases n with
+  | zero => simp [tie, unknown, throw, throwThe, MonadExceptOf.throw] at h
+  | succ m =>
+    rw [tie_ev] at h
+    obtain ⟨v', h', -⟩ := map_ok h
+    have hl : (tie Oracle.exec w m).lookup ρ "$any" = none := by rw [lookup_eq, hρ, hd]; rfl
+    have hv' : "$any" ∉ w.vars := by simpa using hv
+    have hun : (tie Oracle.exec w m).unbind ρ .choose x (.name "$any") body = none := by
+      simp [Ctx.unbind, hl, hv', unbind?, hu]
+    simp only [Ctx.eval, hun] at h'
+    obtain ⟨S, eS, -⟩ := bind_ok h'
+    obtain ⟨S0, es, -⟩ := bind_ok eS
+    exact ev_any_err hρ hd hv es
+
+/-- `(CHOOSE x : P) \in S` and `\notin`, of a `CHOOSE` over all values that is no point, has no value ref finds. -/
+theorem ev_open_mem {w : World} {n : _root_.Nat} {σ : St} {ρ : Env} (hρ : ρ.lookup "$any" = none)
+    (hd : w.defs.lookup "$any" = none) (hv : w.vars.contains "$any" = false) {o : _root_.String}
+    (ho : o = "\\in" ∨ o = "\\notin") (hρo : ρ.lookup o = none) (hdo : w.defs.lookup o = none)
+    {x : _root_.String} {body S : Expr} (hu : unbindParts? .choose x body = none) {v : Val} :
+    (tie Oracle.exec w n).ev σ ρ (.op o [.bind .choose x (.name "$any") body, S]) ≠ .ok v := by
+  intro h
+  cases n with
+  | zero => simp [tie, unknown, throw, throwThe, MonadExceptOf.throw] at h
+  | succ m =>
+    rw [tie_ev] at h
+    obtain ⟨v', h', -⟩ := map_ok h
+    have hl : (tie Oracle.exec w m).lookup ρ o = none := by rw [lookup_eq, hρo, hdo]; rfl
+    have hco : o ∈ coreOps := by rcases ho with rfl | rfl <;> decide
+    simp only [Ctx.eval] at h'
+    rcases op_shape (tie Oracle.exec w m) (σ := σ) (args := [.bind .choose x (.name "$any") body, S]) hl hco with
+      e1 | ⟨_, _, _, h1, -⟩ | ⟨_, _, h1, -⟩ | ⟨_, _, h1, -⟩
+    · rw [e1] at h'
+      obtain ⟨vs, e2, -⟩ := strictOp_ok h'
+      simp only [List.mapM_cons, List.mapM_nil, bind, Except.bind, pure, Except.pure] at e2
+      rcases ea : operand o ((tie Oracle.exec w m).ev σ ρ (.bind .choose x (.name "$any") body)) with _ | va
+      · rw [ea] at e2; cases e2
+      · exact ev_choose_any_err hρ hd hv hu (operand_ok_iff.1 ea)
+    all_goals (rcases ho with rfl | rfl <;> exact absurd h1 (by decide))
+    all_goals (rcases h1 with h1 | h1 <;> rcases ho with rfl | rfl <;> exact absurd h1 (by decide))
+
+/-- A side ref cannot evaluate: `(CHOOSE x : P) \in S` or `\notin` of a `CHOOSE` over all values that is no point. -/
+inductive OpenE : Expr → Prop
+  | mem {o x body S} : (o = "\\in" ∨ o = "\\notin") → unbindParts? .choose x body = none →
+      OpenE (.op o [.bind .choose x (.name "$any") body, S])
+
+theorem ev_open {w : World} {n : _root_.Nat} {σ : St} {ρ : Env} (hρ : ρ.lookup "$any" = none)
+    (hd : w.defs.lookup "$any" = none) (hv : w.vars.contains "$any" = false) {a : Expr} (oa : OpenE a)
+    (hl : ∀ o, (o = "\\in" ∨ o = "\\notin") → ρ.lookup o = none ∧ w.defs.lookup o = none) {v : Val} :
+    (tie Oracle.exec w n).ev σ ρ a ≠ .ok v := by
+  cases oa with
+  | mem ho hu => exact ev_open_mem hρ hd hv ho (hl _ ho).1 (hl _ ho).2 hu
+
+/-- Of `a \/ b` of an open `a`, ref finds TRUE only where it does of `b`. -/
+theorem connective_or_open {x y : Ref.M Bool} {e} (hx : x = .error e) {r : Bool}
+    (h : connective "\\/" x y = .ok r) : y = .ok true ∧ r = true := by
+  unfold connective at h
+  replace h := boolean_ok h
+  simp only [show ("\\/" == "/\\") = false from rfl, show ("\\/" == "\\/") = true from rfl, Bool.false_eq_true, ↓reduceIte] at h
+  subst hx
+  rcases y with (_ | _ | _) | b
+  · simp [anyOf, pure, Except.pure] at h
+  · simp [anyOf, pure, Except.pure] at h
+  · simp [anyOf, pure, Except.pure] at h
+  · cases b <;> simp [anyOf, pure, Except.pure] at h ⊢
+    · exact h
+
+theorem lookup_none_split {w : World} {ρ : Env} {x : _root_.String}
+    (h : (ρ.lookup x <|> w.defs.lookup x) = none) : ρ.lookup x = none ∧ w.defs.lookup x = none := by
+  cases h1 : ρ.lookup x <;> cases h2 : w.defs.lookup x <;> simp_all
+
+end Manyanlib.Ref.Spec.Model
