@@ -21,6 +21,8 @@ MODELS = {
     # 0 -> 1 or 2 -> 3 -> 4 -> 5 -> 0: the violation at 5 is 4 steps away, by two paths
     "Diamond": ("VARIABLE s\nInit == s = 0\nNext == \\/ s = 0 /\\ s' \\in {1, 2}\n        \\/ s \\in {1, 2} /\\ s' = 3\n"
                 "        \\/ s = 3 /\\ s' = 4\n        \\/ s = 4 /\\ s' = 5\n        \\/ s = 5 /\\ s' = 0\nInv == s # 5\n", "INIT Init\nNEXT Next\nINVARIANT Inv\n"),
+    # 300 successors of each state, and a counter: 1 + 300 + 300 + 300 states within 3 steps, whatever the engine and TLC
+    "Wide": ("VARIABLES x, y\nInit == x = 0 /\\ y = 0\nNext == x' \\in 0..299 /\\ y' = y + 1\n", "INIT Init\nNEXT Next\n"),
     # stops at 3: a deadlock 3 steps from the initial state
     "Stops": ("VARIABLE n\nInit == n = 0\nNext == n < 3 /\\ n' = n + 1\n", "INIT Init\nNEXT Next\n"),
 }
@@ -62,6 +64,9 @@ def main():
             check(code == 0 and "bounded" in out, f"{tag}: Diamond -length 3 is a bounded pass: {code}\n{out}")
             code, out, _ = run(manyan, d, "Diamond", *engine, "-length", "4")
             check(code == 12 and "State 5:" in out and "State 6:" not in out, f"{tag}: Diamond -length 4 finds it in 4 steps: {code}\n{out}")
+            code, out, _ = run(manyan, d, "Wide", *engine, "-length", "3")
+            check(code == 0 and "180301 states generated, 601 distinct states found" in out and "The depth of the complete state graph search is 3." in out,
+                  f"{tag}: Wide -length 3 visits 601 states: {code}\n{out}")
             # a deadlock is a state whose steps were taken: the bound stops before those of the last
             code, out, _ = run(manyan, d, "Stops", *engine, "-length", "3")
             check(code == 0 and "bounded" in out, f"{tag}: Stops -length 3 is no deadlock: {code}\n{out}")

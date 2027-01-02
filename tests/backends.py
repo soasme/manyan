@@ -1003,6 +1003,8 @@ def net_length(manyan, base, env):
     spec = "---- MODULE Count ----\nEXTENDS Naturals\nVARIABLE\n  \\* @type: Int;\n  n\nInit == n = 0\nNext == n' = n + 1\nInv == n < 5\n====\n"
     (base / "Count.tla").write_text(spec)
     (base / "Count.cfg").write_text("INIT Init\nNEXT Next\nINVARIANT Inv\n")
+    (base / "Wide.tla").write_text("---- MODULE Wide ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\nNext == x' \\in 0..299 /\\ y' = y + 1\n====\n")
+    (base / "Wide.cfg").write_text("INIT Init\nNEXT Next\n")
     for checker in ("tlc", "tlc-rs", "bbcvc-tla-rs"):
         for n in (3, 4):
             p = subprocess.run([manyan, "-backend", checker, "-length", str(n), "-config", "Count.cfg", "Count"], cwd=base, env=env, capture_output=True, text=True, timeout=900)
@@ -1011,7 +1013,9 @@ def net_length(manyan, base, env):
         for n in (5, 9):
             p = subprocess.run([manyan, "-backend", checker, "-length", str(n), "-config", "Count.cfg", "Count"], cwd=base, env=env, capture_output=True, text=True, timeout=900)
             check(p.returncode == 12 and "Invariant Inv is violated." in p.stdout and "State 6:" in p.stdout and "State 7:" not in p.stdout, f"{checker} -length {n}: {p.returncode}\n{p.stdout[-1500:]}{p.stderr[-1500:]}")
-        print(f"{checker}: -length 3 and 4 pass and say bounded, 5 finds it", flush=True)
+        p = subprocess.run([manyan, "-backend", checker, "-length", "3", "-config", "Wide.cfg", "Wide"], cwd=base, env=env, capture_output=True, text=True, timeout=900)
+        check(p.returncode == 0 and "180301 states generated, 601 distinct states found" in p.stdout, f"{checker}: Wide -length 3 visits the states Manyan's search does:\n{p.stdout[-1500:]}{p.stderr[-1500:]}")
+        print(f"{checker}: -length 3 and 4 pass and say bounded, 5 finds it, and 3 visits the states Manyan's search does", flush=True)
 
 
 def net_itf(manyan, base, env):
