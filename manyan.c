@@ -1460,8 +1460,10 @@ static int typed_models;
 #define ID_ATOM(k) ((k) < V_MODEL || ((k) == V_MODEL && !typed_models))
 static int mv_type(Value *v) { return typed_models && v->kind == V_MODEL && S((int)v->u.i)[1] == '_' && S((int)v->u.i)[2] ? S((int)v->u.i)[0] : 0; }
 static Value *mk_model(int id) {
+    Value **at = str_atom(id, 1);
+    if (*at) return *at;   /* typed_models was set as it was made */
     if (!strict && S(id)[1] == '_' && S(id)[2]) typed_models = 1;
-    return atom_of(str_atom(id, 1), V_MODEL, id);
+    return atom_of(at, V_MODEL, id);
 }
 
 /* One array of fields for each list of field names, in the permanent
@@ -3823,6 +3825,13 @@ static Value *mk_fcn_kept(List *keys, List *vals) {
 static inline uint64_t pair_hash(Value *f, int i, Value *val);
 
 static int fg_plain(Value *v);
+
+/* Whether hashing val is done or cannot fail: a part made of it costs a hashed
+   value no more, and raises no error the fingerprint would not. */
+static inline int hash_known(Value *val) {
+    return val->kind <= V_MODEL || (val->kind == V_SET ? val->u.set.hash != 0
+         : (val->kind == V_TUPLE || val->kind == V_FCN) && val->u.fcn.hash != 0) || fg_plain(val);
+}
 /* f with the value val at key, which is its i-th argument unless f is a lambda. */
 static Value *fcn_update(Value *f, int i, Value *key, Value *val) {
     Value *g = alloc_raw(sizeof(Value));
@@ -3843,9 +3852,7 @@ static Value *fcn_update(Value *f, int i, Value *key, Value *val) {
     /* Kept up to date only with a hash known, or of a plain value, which
        hashing cannot fail: TLC hashes a set when it fingerprints the
        state, where an error is its own. */
-    int known = val->kind <= V_MODEL || (val->kind == V_SET ? val->u.set.hash != 0
-              : (val->kind == V_TUPLE || val->kind == V_FCN) && val->u.fcn.hash != 0) || (f->u.fcn.hash && fg_plain(val));
-    if (f->u.fcn.hash && known) g->u.fcn.hash = f->u.fcn.hash - pair_hash(f, i, f->u.fcn.vals[i]) + pair_hash(f, i, val);
+    if (f->u.fcn.hash && hash_known(val)) g->u.fcn.hash = f->u.fcn.hash - pair_hash(f, i, f->u.fcn.vals[i]) + pair_hash(f, i, val);
     else g->u.fcn.hash = 0;
     return g;
 }
@@ -16966,7 +16973,7 @@ NATIVE(n_append) {
     Value *t = mk_tuple(x->n + 1);
     for (int i = 0; i < x->n; i++) t->u.fcn.vals[i] = x->u.fcn.vals[i];
     t->u.fcn.vals[x->n] = a[1];
-    if (x->u.fcn.hash && a[1]->kind <= V_MODEL) t->u.fcn.hash = x->u.fcn.hash + pair_hash(t, x->n, a[1]);
+    if (x->u.fcn.hash && hash_known(a[1])) t->u.fcn.hash = x->u.fcn.hash + pair_hash(t, x->n, a[1]);
     return t;
 }
 
@@ -20831,40 +20838,63 @@ static int unlisted(Value *v) {
     }
 }
 
+/* A boolean's, integer's, string's or model value's bytes: the leaves of nearly
+   every state, put where encode would be a call. */
+static inline int put_leaf(Buf *b, Value *v) {
+    if (v->kind == V_INT) put_tagged(b, 'i', v->u.i);
+    else if (v->kind == V_BOOL) buf_add(b, v->u.i ? "b\1" : "b\0", 2);
+    else if (v->kind == V_STR) put_tagged(b, 's', v->u.i);
+    else if (v->kind == V_MODEL) put_tagged(b, 'm', v->u.i);
+    else return 0;
+    return 1;
+}
+
+static void encode_other(Buf *b, Value *v);
+
 static void encode(Buf *b, Value *v) {
+    switch (v->kind) {
+    case V_INT: case V_BOOL: case V_STR: case V_MODEL: put_leaf(b, v); return;
+    case V_SET:   /* already enumerated */
+        put_tagged(b, 'S', v->n);
+        for (int i = 0; i < v->n; i++) if (!put_leaf(b, v->u.set.elems[i])) encode(b, v->u.set.elems[i]);
+        return;
+    case V_TUPLE: case V_FCN:
+        /* an empty function stays one, which TLC's EXCEPT only warns of,
+           but over an interval, a tuple to TLC; both fingerprint alike */
+        if (v->kind == V_FCN && v->n == 0) { put_tagged(b, v->range ? 'T' : 'F', 0); return; }
+        put_tagged(b, v->kind == V_TUPLE ? 'T' : v->made == MADE_RECORD ? 'R' : v->range ? 'N' : 'F', v->n);
+        for (int i = 0; i < v->n; i++) {
+            if (v->kind == V_FCN && !put_leaf(b, v->u.fcn.keys[i])) encode(b, v->u.fcn.keys[i]);
+            if (!put_leaf(b, v->u.fcn.vals[i])) encode(b, v->u.fcn.vals[i]);
+        }
+        return;
+    default: encode_other(b, v);
+    }
+}
+
+/* What is no leaf, set, tuple or function, and a set not enumerated. */
+static void encode_other(Buf *b, Value *v) {
     if (encoding_register && unlisted(v)) { encode_lazy(b, v); return; }
-    if (v->kind == V_LAMBDA) v = realize(v);
+    if (v->kind == V_LAMBDA) {
+        v = realize(v);
+        if (v->kind != V_LAMBDA) { encode(b, v); return; }
+    }
     if (encoding_register && v->kind == V_LAZY && v->lazy == L_ENUM) {
         put_tagged(b, 'E', v->n);
         for (int i = 0; i < v->n; i++) encode(b, v->u.l.a->u.set.elems[i]);
         return;
     }
     switch (v->kind) {
-    case V_BOOL: buf_add(b, v->u.i ? "b\1" : "b\0", 2); return;
-    case V_INT: put_tagged(b, 'i', v->u.i); return;
     case V_BIG:
         put_tagged(b, 'B', v->u.big.neg ? -v->n : v->n);
         for (int i = 0; i < v->n; i++) put_int(b, v->u.big.w[i]);
         return;
-    case V_STR: put_tagged(b, 's', v->u.i); return;
-    case V_MODEL: put_tagged(b, 'm', v->u.i); return;
     case V_INTERVAL: put_tagged(b, 'I', v->u.range.lo); put_int(b, v->u.range.hi); return;
-    case V_SET: case V_LAZY: {
+    case V_LAZY: {
         if (view_expr && !nsymmetry && set_is_infinite(v)) { encode_lazy(b, v); return; }
         Value *set = enumerate(v);
         put_tagged(b, 'S', set->n);
         for (int i = 0; i < set->n; i++) encode(b, set->u.set.elems[i]);
-        return;
-    }
-    case V_TUPLE: case V_FCN: {
-        /* an empty function stays one, which TLC's EXCEPT only warns of,
-           but over an interval, a tuple to TLC; both fingerprint alike */
-        if (v->kind == V_FCN && v->n == 0) { put_tagged(b, v->range ? 'T' : 'F', 0); return; }
-        put_tagged(b, v->kind == V_TUPLE ? 'T' : v->made == MADE_RECORD ? 'R' : v->range ? 'N' : 'F', v->n);
-        for (int i = 0; i < v->n; i++) {
-            if (v->kind == V_FCN) encode(b, v->u.fcn.keys[i]);
-            encode(b, v->u.fcn.vals[i]);
-        }
         return;
     }
     default:
@@ -20872,14 +20902,18 @@ static void encode(Buf *b, Value *v) {
     }
 }
 
-static int64_t get_int(const char **p) {
-    uint64_t z = (unsigned char)**p;
-    if (z < 0x80) { (*p)++; return (int64_t)(z >> 1 ^ -(z & 1)); }
-    z = 0;
+static int64_t get_int_long(const char **p) {
+    uint64_t z = 0;
     unsigned char c;
     int shift = 0;
     do { c = (unsigned char)*(*p)++; z |= (uint64_t)(c & 0x7f) << shift; shift += 7; } while (c & 0x80);
     return (int64_t)(z >> 1 ^ -(z & 1));
+}
+
+static inline int64_t get_int(const char **p) {
+    uint64_t z = (unsigned char)**p;
+    if (z < 0x80) { (*p)++; return (int64_t)(z >> 1 ^ -(z & 1)); }   /* most words: one byte */
+    return get_int_long(p);
 }
 
 static const char *interned_at(const char **p, uint32_t *id);
@@ -20907,6 +20941,16 @@ static int ids_on;
    interned whole, plus 1: a successor that keeps one is stored with it. */
 static Value **exp_vals;
 static uint32_t *exp_ids;
+
+/* The leaf decode would make of an integer, string or model value, where it
+   is not a call; NULL for any other. */
+static inline Value *decode_leaf(const char **p) {
+    char tag = **p;
+    if (tag != 'i' && tag != 's' && tag != 'm') return NULL;
+    (*p)++;
+    int64_t n = get_int(p);
+    return tag == 'i' ? mk_int(n) : tag == 's' ? mk_str((int)n) : mk_model((int)n);
+}
 
 /* A value of a state, with its hash: the successors that keep or update it
    need not hash it again. */
@@ -20990,7 +21034,8 @@ static Value *decode(const char **p) {
         Value *s = mk_set(n);
         unsigned before = decoded_as_written;
         for (int i = 0; i < n; i++) {
-            s->u.set.elems[i] = decode(p);
+            Value *x = decode_leaf(p);
+            s->u.set.elems[i] = x ? x : decode(p);
             if (decoded_as_written == before) sum += elem_hash(s->u.set.elems[i]);
         }
         s->u.set.hash = decoded_as_written == before ? sum : 0;
@@ -21001,7 +21046,8 @@ static Value *decode(const char **p) {
         Value *t = mk_tuple(n);
         unsigned before = decoded_as_written;
         for (int i = 0; i < n; i++) {
-            t->u.fcn.vals[i] = decode(p);
+            Value *x = decode_leaf(p);
+            t->u.fcn.vals[i] = x ? x : decode(p);
             if (decoded_as_written == before) sum += pair_hash(t, i, t->u.fcn.vals[i]);
         }
         t->u.fcn.hash = decoded_as_written == before ? sum : 0;
@@ -21012,8 +21058,10 @@ static Value *decode(const char **p) {
         Value *f = mk_fcn(n);
         unsigned before = decoded_as_written;
         for (int i = 0; i < n; i++) {
-            f->u.fcn.keys[i] = decode(p);
-            f->u.fcn.vals[i] = decode(p);
+            Value *k = decode_leaf(p), *x;
+            f->u.fcn.keys[i] = k ? k : decode(p);
+            x = decode_leaf(p);
+            f->u.fcn.vals[i] = x ? x : decode(p);
             if (decoded_as_written == before) sum += pair_hash(f, i, f->u.fcn.vals[i]);
         }
         f->u.fcn.hash = decoded_as_written == before ? sum : 0;
