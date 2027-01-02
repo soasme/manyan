@@ -646,9 +646,10 @@ namespace Manyanlib.Ref
 
 -- A quantifier over all values that TLC refuses, `\E x : x = e /\ P`, `\A x : x = e => P`, `\E x : x = e`,
 -- `CHOOSE x : x = e`, `\E x : x \in S /\ P` and `\A x : x \in S => P`, written as the bounded form or the
--- value it is, and `e = e` and `e # e` of an `e` with a quantifier over all values as `TRUE` and `FALSE`
--- (`Expr.onePoint`), means the same in every model of TLAPS's axioms, under any scope that binds none of
--- `=`, `#`, `/\`, `=>`, `\in` and `{}` (`Manyanlib/Ref/Spec/OnePoint.lean`).
+-- value it is, and `e = e`, `e # e`, `e \/ TRUE`, `e /\ FALSE` and `e => TRUE` of an `e` with a quantifier over all
+-- values, or that names a definition with one, as `TRUE`, `FALSE`, `TRUE`, `FALSE` and `TRUE`, and a `LET` of such a
+-- definition that is not used as its body (`Expr.onePoint`), means the same in every model of TLAPS's axioms, under
+-- any scope that binds none of `=`, `#`, `/\`, `\/`, `=>`, `\in` and `{}` (`Manyanlib/Ref/Spec/OnePoint.lean`).
 #assert_axioms Spec.Model.den_onePoint Spec.Model.den_rewriteForms
 -- an expression on standard input with those forms, which `manyan-sem` evaluates written as their bounded form or value, is
 -- the value it finds in every model (`model_value`, `model_same`)
