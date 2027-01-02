@@ -507,6 +507,8 @@ MUTANTS = [
      '| .error (.unknown why) => [s!"unknown: {why}"]\n', '| .error (.unknown _) => [s!"not proved: {fragmentWhy m cfg w (some md)} is not of the fragment"]\n'),
     ("an ASSUME read for a name it binds with no name of the module in scope", 'Manyanlib/Ref/Check.lean',
      'a.rebinds (scopeAt m.defs.length)', 'a.rebinds []'),
+    ("an ASSUME read for a name it binds with each name of the module in scope, those declared after it too", 'Manyanlib/Ref/Check.lean',
+     'm.assumeAt[i]?.getD (m.defs.length, m.consts ++ m.vars)', '(m.defs.length, m.consts ++ m.vars)'),
     ("a bare value allowed to bind a name it has bound already", 'Manyanlib/Ref/Check.lean',
      'if let some x := e.rebinds [] then undef', 'if let some x := (none : Option _root_.String) then undef'),
     ("a value not read for a name it binds twice before its answer", 'Main.lean',

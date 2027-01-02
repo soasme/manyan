@@ -167,6 +167,7 @@ ShadowAssumeC
 ShadowActC
 ShadowAssumeDef
 ShadowAssumeVar
+ShadowAssumeLate
 ShadowAssumeOk
 FwdSelf
 TupleBinders

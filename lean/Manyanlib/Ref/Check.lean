@@ -568,20 +568,21 @@ def checkScope (mods : List Module) (m : Module) (names := false) : M Unit := do
   -- what a definition binds is not a name in scope where it is
   let std := ((stdScope mods m).getD []).flatMap stdNames
   let top := ext.map (·.1) ++ std
-  -- a constant or variable is in scope after it is declared
-  let scopeAt (k : Nat) :=
-    let decls := (m.consts ++ m.vars).filter fun x => (m.declAt.lookup x).all (· ≤ k)
+  -- the names in scope after `k` definitions, and the constants and variables `decls` declared
+  let scopeAt (k : Nat) (decls : List String) :=
     top ++ decls ++ (m.defs.take k).map (·.1) ++ m.instances.flatMap fun i =>
       if i.after > k then [] else if i.name.isEmpty then (inst i).map (·.1) else [i.name]
   let mut k := 0
   for (d, ps, e) in m.defs do
     if written d then
-      if let some x := (Expr.lambda ps e).rebinds (scopeAt k) then
+      -- a constant or variable is in scope after it is declared
+      let decls := (m.consts ++ m.vars).filter fun x => (m.declAt.lookup x).all (· ≤ k)
+      if let some x := (Expr.lambda ps e).rebinds (scopeAt k decls) then
         undef s!"{x}, which {d} binds where {m.name} has it already"
     k := k + 1
-  -- an assumption has the module's names, each of its definitions too
-  for a in m.assumes do
-    if let some x := a.rebinds (scopeAt m.defs.length) then
+  for (a, i) in m.assumes.zipIdx do
+    let (j, ds) := m.assumeAt[i]?.getD (m.defs.length, m.consts ++ m.vars)
+    if let some x := a.rebinds (scopeAt j ds) then
       undef s!"{x}, which an ASSUME binds where {m.name} has it already"
   let some scope := stdScope mods m | pure ()
   -- its own, or of a module it extends or instantiates (a file of a standard module's name)
@@ -816,7 +817,7 @@ def flattenParts (mods : List Module) (m : Module) (over : List (String × Strin
       let e := hideLocals (← flattenParts mods e over fuel check)
       if check then checkClashes m.name out e
       out := { out with consts := e.consts ++ out.consts, vars := e.vars ++ out.vars, arities := e.arities ++ out.arities,
-                        defs := out.defs ++ e.defs, assumes := e.assumes ++ out.assumes }
+                        defs := out.defs ++ e.defs, assumes := e.assumes ++ out.assumes, assumeAt := [] }
   -- the root's own name an instance's module uses of a standard module, which the root's
   -- would take: the root's is `$user!x` instead (as `userOps` does), nothing else reads it
   let shadow ← if !root then pure [] else do

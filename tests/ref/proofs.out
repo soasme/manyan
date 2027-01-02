@@ -568,6 +568,9 @@ ShadowAssumeDef
 undefined: x, which an ASSUME binds where ShadowAssumeDef has it already
 ShadowAssumeVar
 undefined: x, which an ASSUME binds where ShadowAssumeVar has it already
+ShadowAssumeLate
+assumption 1 proved as written
+deadlock proved as written
 ShadowAssumeOk
 assumption 1 proved as written
 FwdSelf
