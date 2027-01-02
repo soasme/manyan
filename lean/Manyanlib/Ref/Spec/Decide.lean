@@ -330,7 +330,7 @@ def core? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
     (decide (o ∈ O) && !decide (o ∈ R) && !θ.sets o && kindsFit? θ O R o args && argsKind? θ O R o 0 args &&
       (args.attach.all fun ⟨a, _⟩ => opArgLike O a || setE? θ O R a) && lamsOk? θ O R o 0 args && noOpArgs? θ O args) ||
     match args with
-    | [a] => ((o == "'" || o == "UNCHANGED") && core? θ O R a) || (o == "ENABLED" && (θ.enab || θ.flat) && core? θ O R a) ||
+    | [a] => ((o == "'" || o == "UNCHANGED") && core? θ O R a) || (o == "ENABLED" && (θ.enab || θ.deep) && core? θ O R a) ||
         ((o == "Cardinality" || o == "IsFiniteSet" || o == "PrintT") && setE? θ O R a)
     | [a, b] => ((o == "\\in" || o == "\\notin") && core? θ O R a && setE? θ O R b) ||
         (o == "\\subseteq" && setE? θ O R a && setE? θ O R b) ||
@@ -340,7 +340,7 @@ def core? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
         ((o == "=" || o == "#") && partL? θ O R a && partL? θ O R b) ||
         ((o == "\\in" || o == "\\notin") && partE? θ O R a && partMem? θ O R b) ||
         ((o == "=" || o == "#") && setsM? θ O R a && setsM? θ O R b) ||
-        (o == "\\cdot" && θ.enab && core? θ O R a && core? θ O R b) ||
+        (o == "\\cdot" && (θ.enab || θ.deep) && core? θ O R a && core? θ O R b) ||
         (o == "\\cdot" && θ.cdotU && (namesIn a).all θ.ag && (namesIn b).all θ.ag && core? θ O R a && core? θ O R b) ||
         match a with
         | .name f => o == "app" && decide (f ∈ O) && decide (f ∈ R) && core? θ O R b
@@ -2641,6 +2641,14 @@ def enabOf (defs reached : List (_root_.String × List _root_.String × Expr)) :
 (`Core.cdotU`, `Kinds.cdotU`) where its operands read only the definitions `cleanOf` finds. -/
 def cdotOf (defs reached : List (_root_.String × List _root_.String × Expr)) : Bool :=
   (reached.any fun q => (subs q.2.2).any fun | .op "\\cdot" _ => true | _ => false) &&
+  !defs.all (fun q => !recsOf defs q.1) && false
+
+/-- Whether they have an `ENABLED` or an `A \cdot B` and the module a recursive operator, a recursive function or not: a world
+that answers `ENABLED` searches at a depth of its own, and the names stand for what an environment of that depth beneath the
+evaluation's gives them (`Kinds.shift`, `EnvRep.blind`); `ENABLED` and `\cdot` are then of the fragment (`Core.enabled`,
+`Core.cdot`). -/
+def deepOf (defs reached : List (_root_.String × List _root_.String × Expr)) : Bool :=
+  (reached.any fun q => (subs q.2.2).any fun | .op "ENABLED" _ | .op "\\cdot" _ => true | _ => false) &&
   !defs.all (fun q => !recsOf defs q.1)
 
 /-- The definitions `\cdot`'s operands may read beside a recursive operator: those reading only reserved names, names the
@@ -3111,7 +3119,7 @@ def kindsAt (m : Module) (cfg : Config) (defs : List (_root_.String × List _roo
       cfg.properties ++ cfg.constraints ++ cfg.actionConstraints ++ m.assumes.flatMap namesIn) ++
       m.assumes.map fun a => ("$assume", [], a)
   { kindsOf reached with
-    recursive := recsOf defs, flat := flatOf defs reached, enab := enabOf defs reached
+    recursive := recsOf defs, flat := flatOf defs reached, enab := enabOf defs reached, deep := deepOf defs reached
     cdotU := cdotOf defs reached, clean := cleanOf defs, bound := boundOf defs }
 
 /-- The order, sets and opaque definitions the `model_` theorems above

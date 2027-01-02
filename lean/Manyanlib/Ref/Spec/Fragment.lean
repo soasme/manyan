@@ -33,6 +33,11 @@ structure Kinds where
   world answers `ENABLED`, names stand for what an environment of that depth beneath the evaluation's gives them
   (`Kinds.shift`). -/
   depth : _root_.Nat := 11000
+  /-- The module has an `ENABLED` (or an `A \cdot B`) and a recursive operator, a recursive function or not: a world that
+  answers `ENABLED` searches at `depth`, and names stand for what an environment of that depth beneath the evaluation's
+  gives them (`Kinds.shift`); the search's own world, with no answer, raises the recursive functions of that environment to
+  its depth (`EnvRep.blind`). `ENABLED` and `\cdot` are then of the fragment (`Core.enabled`, `Core.cdot`). -/
+  deep : Bool := false
   /-- The module has no recursive operator, and an `ENABLED` (or `\cdot`) is read: `ENABLED` is then of the fragment
   (`Core.enabled`) beside recursive functions too, which `EnvRep.raiseFcn` carries to the search's depth. -/
   enab : Bool := false
@@ -57,14 +62,12 @@ def Kinds.recs (θ : Kinds) (x : _root_.String) : Bool := !θ.enab && θ.recursi
 theorem Kinds.recs_enab {θ : Kinds} (h : θ.enab = true) (x : _root_.String) : θ.recs x = false := by
   simp [Kinds.recs, h]
 
-/-- How much deeper than the evaluation's an environment's names stand for: where the module is `flat` beside a recursive
-operator (no `enab`) and a world answers `ENABLED`, the search's depth (`Kinds.depth`), so that no environment of the
-evaluation is shallower than the search (`enabledOk_oracle`); else none. Where no operator is recursive, `EnvRep.raise` and
-`EnvRep.raiseFcn` carry an environment to the search's depth instead. -/
+/-- How much deeper than the evaluation's an environment's names stand for: where the module is `deep` (an `ENABLED` or `\cdot`
+beside a recursive operator, with or without a recursive function) and a world answers `ENABLED`, the search's depth
+(`Kinds.depth`), so that no environment of the evaluation is shallower than the search (`enabledOk_oracle`); else none. Where no
+operator is recursive, `EnvRep.raise` and `EnvRep.raiseFcn` carry an environment to the search's depth instead. -/
 def Kinds.shift (θ : Kinds) (w : World) : _root_.Nat :=
-  if θ.flat && !θ.enab && w.enabled.isSome then θ.depth else 0
-
-theorem Kinds.shift_nonflat {θ : Kinds} (h : θ.flat = false) (w : World) : θ.shift w = 0 := by simp [Kinds.shift, h]
+  if θ.deep && !θ.enab && w.enabled.isSome then θ.depth else 0
 
 theorem Kinds.shift_enab {θ : Kinds} (h : θ.enab = true) (w : World) : θ.shift w = 0 := by simp [Kinds.shift, h]
 
@@ -515,9 +518,9 @@ inductive Core (θ : Kinds) : List _root_.String → List _root_.String → Expr
       y ∉ exceptNames → y ∉ R → SetE θ O R s → Core θ O R e → ¬ Mentions "$self" e → Core θ (x :: O) (x :: R) body → θ.cdotU = false →
       Core θ O R (.letIn x [] (.bind .fcn y s e) body)
   | prime {O R e} : Core θ O R e → Core θ O R (.op "'" [e])
-  | enabled {O R y} : (θ.enab = true ∨ θ.flat = true) → Core θ O R y → Core θ O R (.op "ENABLED" [y])
+  | enabled {O R y} : (θ.enab = true ∨ θ.deep = true) → Core θ O R y → Core θ O R (.op "ENABLED" [y])
   | unchanged {O R e} : Core θ O R e → Core θ O R (.op "UNCHANGED" [e])
-  | cdot {O R a b} : θ.enab = true → Core θ O R a → Core θ O R b → Core θ O R (.op "\\cdot" [a, b])
+  | cdot {O R a b} : (θ.enab = true ∨ θ.deep = true) → Core θ O R a → Core θ O R b → Core θ O R (.op "\\cdot" [a, b])
   /-- `A \cdot B` beside a recursive operator (`Kinds.cdotU`): the operands mention only names `Kinds.ag` allows. -/
   | cdotU {O R a b} : θ.cdotU = true → (∀ y, Mentions y a → θ.ag y = true) → (∀ y, Mentions y b → θ.ag y = true) →
       Core θ O R a → Core θ O R b → Core θ O R (.op "\\cdot" [a, b])
@@ -1136,12 +1139,12 @@ omit h in
 answer is the search of a world with no answer of its own, at a depth of its own (`enabledAt`, `cdotBy`): not one
 `eval_rep`'s induction on depth reaches, so `eval_rep` asks it of the world (`enabledOk_oracle`). -/
 def EnabledOk (M : Model U) (ι : _root_.String → U) (θ : Kinds) (Δ : Env) (w : World) : Prop :=
-  ((θ.enab = true ∨ θ.flat = true) → ∀ {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U},
+  ((θ.enab = true ∨ θ.deep = true) → ∀ {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U},
     StRep M ι σ m → ∀ {ρ : Env} {ρ' : Scope U} {A : Expr} {v : Val}, EnvRep M ι θ Δ w N O R ρ ρ' → Core θ O R A →
     (tie Oracle.exec w n).eval σ ρ (.op "ENABLED" [A]) = .ok v → Rep M ι v (M.den ρ' (.op "ENABLED" [A]) m)) ∧
   (∀ {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U},
     StRep M ι σ m → ∀ {ρ : Env} {ρ' : Scope U} {A B : Expr} {v : Val},
-    (θ.enab = true ∨ (θ.cdotU = true ∧ (∀ y, Mentions y A → θ.ag y = true) ∧ (∀ y, Mentions y B → θ.ag y = true))) →
+    (θ.enab = true ∨ θ.deep = true ∨ (θ.cdotU = true ∧ (∀ y, Mentions y A → θ.ag y = true) ∧ (∀ y, Mentions y B → θ.ag y = true))) →
     EnvRep M ι θ Δ w N O R ρ ρ' → Core θ O R A →
     Core θ O R B → (tie Oracle.exec w n).eval σ ρ (.op "\\cdot" [A, B]) = .ok v →
     Rep M ι v (M.den ρ' (.op "\\cdot" [A, B]) m))

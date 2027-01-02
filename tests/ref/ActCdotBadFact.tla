@@ -1,5 +1,6 @@
 ---- MODULE ActCdotBadFact ----
-\* As ActCdotBad, an operand reads the recursive operator, whose meaning the search's depth would change: not proved.
+\* As ActCdotBad, an operand reads the recursive operator: the names stand for what an environment of the search's depth gives
+\* them (Kinds.shift), so manyan-sem proof covers it.
 EXTENDS Naturals
 VARIABLE x
 RECURSIVE Fact(_)
