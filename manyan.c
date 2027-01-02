@@ -18326,21 +18326,21 @@ static void fp_init(int k) {
         }
 }
 
-static inline uint64_t fp_byte(uint64_t fp, unsigned b) { return (fp >> 8) ^ fp_slice[0][(b ^ (unsigned)fp) & 0xFF]; }
+static uint64_t fp_byte(uint64_t fp, unsigned b) { return (fp >> 8) ^ fp_slice[0][(b ^ (unsigned)fp) & 0xFF]; }
 
 /* The four bytes of x, lowest first. */
-static inline uint64_t fp_int(uint64_t fp, int64_t x) {
+static uint64_t fp_int(uint64_t fp, int64_t x) {
     uint64_t v = fp ^ (uint32_t)x;
     return (fp >> 32) ^ fp_slice[3][v & 0xFF] ^ fp_slice[2][v >> 8 & 0xFF] ^ fp_slice[1][v >> 16 & 0xFF] ^ fp_slice[0][v >> 24 & 0xFF];
 }
 
 /* A tag byte, then the four bytes of x. */
-static inline uint64_t fp_tag_int(uint64_t fp, unsigned tag, int64_t x) {
+static uint64_t fp_tag_int(uint64_t fp, unsigned tag, int64_t x) {
     uint64_t v = fp ^ (tag & 0xFF) ^ (uint64_t)(uint32_t)x << 8;
     return (fp >> 40) ^ fp_slice[4][v & 0xFF] ^ fp_slice[3][v >> 8 & 0xFF] ^ fp_slice[2][v >> 16 & 0xFF] ^ fp_slice[1][v >> 24 & 0xFF] ^ fp_slice[0][v >> 32 & 0xFF];
 }
 
-/* n bytes, eight at a time, the last fewer in one step too: k bytes leave the fingerprint's k low bytes to shift out, and each byte reads the slice for the bytes after it. */
+/* n bytes, eight at a time. */
 static uint64_t fp_bytes(uint64_t fp, const unsigned char *b, size_t n) {
     for (; n >= 8; b += 8, n -= 8) {
         uint64_t v = fp;
@@ -18348,19 +18348,8 @@ static uint64_t fp_bytes(uint64_t fp, const unsigned char *b, size_t n) {
         fp = fp_slice[7][v & 0xFF] ^ fp_slice[6][v >> 8 & 0xFF] ^ fp_slice[5][v >> 16 & 0xFF] ^ fp_slice[4][v >> 24 & 0xFF] ^
              fp_slice[3][v >> 32 & 0xFF] ^ fp_slice[2][v >> 40 & 0xFF] ^ fp_slice[1][v >> 48 & 0xFF] ^ fp_slice[0][v >> 56];
     }
-    if (!n) return fp;
-    uint64_t v = fp, r = fp >> 8 * n;
-    for (size_t i = 0; i < n; i++) v ^= (uint64_t)b[i] << 8 * i;
-    switch (n) {
-    case 7: r ^= fp_slice[6][v & 0xFF] ^ fp_slice[5][v >> 8 & 0xFF] ^ fp_slice[4][v >> 16 & 0xFF] ^ fp_slice[3][v >> 24 & 0xFF] ^ fp_slice[2][v >> 32 & 0xFF] ^ fp_slice[1][v >> 40 & 0xFF] ^ fp_slice[0][v >> 48 & 0xFF]; break;
-    case 6: r ^= fp_slice[5][v & 0xFF] ^ fp_slice[4][v >> 8 & 0xFF] ^ fp_slice[3][v >> 16 & 0xFF] ^ fp_slice[2][v >> 24 & 0xFF] ^ fp_slice[1][v >> 32 & 0xFF] ^ fp_slice[0][v >> 40 & 0xFF]; break;
-    case 5: r ^= fp_slice[4][v & 0xFF] ^ fp_slice[3][v >> 8 & 0xFF] ^ fp_slice[2][v >> 16 & 0xFF] ^ fp_slice[1][v >> 24 & 0xFF] ^ fp_slice[0][v >> 32 & 0xFF]; break;
-    case 4: r ^= fp_slice[3][v & 0xFF] ^ fp_slice[2][v >> 8 & 0xFF] ^ fp_slice[1][v >> 16 & 0xFF] ^ fp_slice[0][v >> 24 & 0xFF]; break;
-    case 3: r ^= fp_slice[2][v & 0xFF] ^ fp_slice[1][v >> 8 & 0xFF] ^ fp_slice[0][v >> 16 & 0xFF]; break;
-    case 2: r ^= fp_slice[1][v & 0xFF] ^ fp_slice[0][v >> 8 & 0xFF]; break;
-    default: r ^= fp_slice[0][v & 0xFF];
-    }
-    return r;
+    for (; n; n--) fp = fp_byte(fp, *b++);
+    return fp;
 }
 
 enum { FP_BOOL = 0, FP_INT = 1, FP_LONG = 2, FP_STRING = 3, FP_SET = 5, FP_FCN = 9, FP_MODEL = 21 };
