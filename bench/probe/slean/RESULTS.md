@@ -15,7 +15,7 @@ Question: should `lean/` (`lake build Manyanlib.Ref.Audit Manyanlib manyan-sem`,
 
 ## Setup
 
-- Machine: 4 vCPU, 15 GB, Linux x86_64. One run at a time; stock and slean alternated, never together.
+- Machine: 4 vCPU, 15 GB, Linux x86_64. One run at a time; stock and slean never ran together.
 - Tree: `origin/lean-fast` (`lean-toolchain` = `leanprover/lean4:v4.34.1`), a fresh copy per toolchain, `rm -rf .lake` before each "clean" row.
 - Stock: `Lean (version 4.34.1, x86_64-unknown-linux-gnu, commit 5045d0056413266e57c625dcd7c365b10e377c52, Release)`, Lake 5.0.0-src+5045d00, from the GitHub release `lean-4.34.1-linux.tar.zst`.
 - slean: release `v4.34.1-slean.1.31.0` (`lean --slean-version`: `slean 1.31.0`; reports the same Lean 4.34.1 version line and Lake 5.0.0-src+5045d00), `slean-4.34.1-slean.1.31.0-linux.tar.zst`, sha256 checked against the release's `SHA256SUMS`. It is the newest tag of slean for 4.34.1 (tags go up to 1.31.0).
@@ -42,7 +42,7 @@ Notes:
 
 - Full build, slean 198.0 s mean, stock 418.7 s mean: 2.11x.
 - Warm rows are one run each. slean stops early when a comment leaves a module's content unchanged (1 job for the comment in `Agree`, against 5 for stock), which is where its 5x comes from. When the edit adds a declaration, every importer rebuilds, and the gain falls to about 2x.
-- `make test-sem` takes the toolchain from `PATH` (it calls `lake`), so no Makefile change was needed. It includes a 300 s-scale TLC/`sem-*` part that does not depend on the toolchain; the build part is where the time differs. The memory figure is the whole make tree, several processes at once.
+- `make test-sem` takes the toolchain from `PATH` (it calls `lake`), so no Makefile change was needed. It also runs the TLC and `sem-*` checks, which use the same `manyan-sem`-independent Java and Python steps in both; I did not time the parts separately. The memory figure is the whole make tree, several processes at once.
 - The two `make test-sem` runs printed the same 58 result lines (`diff` empty), including `650 behavior, 59 unknown, 6 undefined, 4 not a behavior, 1 timeout of 720 traces TLC prints` and `1155 no verdict, 786 agrees, ...`.
 
 ## Equivalence
@@ -79,7 +79,7 @@ Not done: a soundness hole that slean has and stock does not is a search, not a 
 - First `make test-sem` on stock stopped in `tests/lean_snippets.py` (`git ls-files` exit 128): my copy of the tree was not a git repository. My setup, not slean. I ran `git init` in both copies and reran; that rerun is the number in the table.
 - The first `--olean` run of slean failed at once (`lake` not on `PATH` in my script). Fixed and rerun.
 - Nothing failed in slean itself. No slean crash, error, or output difference was seen.
-- slean 1.31.0 does not write `.olean` files by default, so the Makefile's `check-kernel` step on a slean build runs slean's `leanchecker` on `.slean`. The stock checker row above came from a separate `lake build --olean`.
+- slean 1.31.0 does not write `.olean` files by default, so the Makefile's `check-kernel` step on a slean build ran slean's own `leanchecker` (it exited 0; I did not inspect what it read). The stock checker row above came from a separate `lake build --olean`.
 - Not measured: Lean versions other than 4.34.1, CI cold-start (download, unpack), Windows and macOS, slean's `.slean` CDN (off: no Mathlib here), repeated runs beyond the two full builds (so the other ratios have unknown noise; the two full stock builds differ by 16 s, 4%).
 
 ## Reproduce
