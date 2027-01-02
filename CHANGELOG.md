@@ -1,5 +1,26 @@
 Unreleased:
 
+2027-01-03 0.40.4:
+
+POSTLINE
+
+Fixed:
+
+- `-jit` no longer crashes under SYMMETRY when the first state it fingerprints comes before the first record of a variable (Percolator's Test1), and gives the default engine's counts there; a permuted layout no longer answers with another permutation's kept hash; and an `EXCEPT` that sets a sequence's cell to an operator without arguments is lowered without a crash (#2178, #2175, #2176).
+- `-jit` keeps far less memory: MCSequential, killed at 13.3 GB before, peaks at 1.2 GB (Massif), and SYMMETRY of many values no longer reserves gigabytes of hash tables (#2183, #2177, #2179). `tests/jit_memory.py` runs it under `ulimit -v`.
+- A variable left unassigned under a `VIEW` is reported as TLC does, in checking, simulation and a spec without a next state, instead of read as a null value (#2182, #2172).
+- `-symbolic` refuses a model where a behavior leaves 64-bit integers, naming the value, where it answered as if it had not (#2170). It is slower on some models (MC_ERC20, 68 to 100 s) and refuses a deadlock within 64 bits when another behavior overflows; a follow-up scopes the refusal.
+
+Changed:
+
+- `-jit` fingerprints a state under SYMMETRY in one walk of its words for every permutation (#2173), and stores and loads a state's leaves without a call each (#2171).
+- Workers read a state through the search's cache of shared values, as a single process does, instead of decoding each value again (#2166).
+- `Apalache` and `Variants` are standard modules in explicit-state checking; a module of that name beside the spec still wins (#2165).
+- `ev_call` keeps #843's TLCEval case out of line (#2161, part of #2121).
+- `make bench` measures `-jit` beside the default engine, and checks that both find the same counts (#2186).
+
+Also: design specs and measures of what Quint's `verify` and `run` need from Manyan and how they route through `-backend` (#2159, #2160). #2162, a slow `expr_level` on shared IR that fuzz-ir found in 0.40.3, is not fixed in this release.
+
 2027-01-02 0.40.3:
 
 Manyan 0.40.3: -jit checks the partition model in 1.9 billion instructions, down from 8.0, by keeping sets of sets as bit sets. The default engine takes 3.3 and is unchanged. Install: https://manyan.julin.ai/install.sh
