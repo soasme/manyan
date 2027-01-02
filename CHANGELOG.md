@@ -2,7 +2,7 @@ Unreleased:
 
 2027-01-02 0.40.3:
 
-Manyan 0.40.3 makes -jit check partition in 1.9 billion instructions, not 8.0: a set of sets is written as bits, not built by the default engine, which takes 3.3. The default engine is unchanged. Install: https://manyan.julin.ai/install.sh
+Manyan 0.40.3: -jit checks the partition model in 1.9 billion instructions, down from 8.0, by keeping sets of sets as bit sets. The default engine takes 3.3 and is unchanged. Install: https://manyan.julin.ai/install.sh
 
 Changed:
 
