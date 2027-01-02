@@ -263,11 +263,12 @@ namespace Manyanlib.Ref
 -- An invariant `ref model` reports violated, of a module and specification of the fragment, the invariant of it
 -- or `ENABLED` of it (`InvE`), is false at a state a run of the specification reaches, in every model where the
 -- constants are as ref has them (`Manyanlib/Ref/Spec/Complete.lean`).
--- `InvE` has also `a \/ b` of a side `a` ref has no value for, `(CHOOSE x : P) \in S` or `\notin` of a `CHOOSE` over all values
--- that `unbind?` does not read as bounded (`OpenE`), and an atom `b`, and the name of a definition that is one: whatever `S` is,
--- ref has no value for `a` (`ev_open`), so where it finds the disjunction TRUE it is `b` that it finds TRUE
--- (`connective_or_open`), and every model has the disjunction TRUE (`orOpen_den`, used by `invE_den`).
-#assert_axioms Spec.Model.ev_open Spec.Model.connective_or_open Spec.Model.orOpen_den
+-- `InvE` has also a formula of `SideE`, and the name of a definition that is one: an atom, a side ref has no value for,
+-- or `a /\ b`, `a \/ b`, `a => b` or `IF p THEN a ELSE b` of such formulas. The side ref has no value for is
+-- `(CHOOSE x : P) \in S`, `\notin`, `=` or `#` of a `CHOOSE` over all values that `unbind?` does not read as bounded
+-- (`OpenR`), whatever `S` or the other side is, and `~` of one (`ev_openR`); so where ref finds a connective TRUE or FALSE
+-- it is the other side that decides it, and every model has it so (`sideE_den`, used by `invE_den`).
+#assert_axioms Spec.Model.ev_openR Spec.Model.sideE_den
 #assert_axioms Spec.Model.ModOk.lookup_def Spec.Model.invariant_den
 #assert_axioms Spec.Model.invariant_violated
 -- An invariant `ref model` reports not violated holds at every state of every behavior of the specification, in
