@@ -31,6 +31,7 @@ DIFFERS = {
     "book/instance_enabled_kept": "§17.8: main's manyan-sem lacks #894; #894 removes this",
     "config/module_override_constraint": "manyan-sem applies a [M] cfg override to the definition the cfg names; TLC (whose cfg language this is) applies it only to references in the spec (#1238)",
     "config/module_override_invariant": "manyan-sem applies a [M] cfg override to the definition the cfg names; TLC (whose cfg language this is) applies it only to references in the spec (#1238)",
+    "modules/monolith_apalache": "manyan-sem has no text of Apalache, which Manyan builds in, so the spec's own Apalache module in its file is the one it reads (lean/README.md)",
     "config/cfg_replace_instance": "manyan-sem applies an unscoped cfg replacement inside an instanced module; TLC (whose cfg language this is) changes only the root's references (#1272)",
 }
 
