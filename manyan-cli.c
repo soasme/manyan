@@ -4728,13 +4728,45 @@ static char *bk_jars(const char *dir) {
     return path.s;
 }
 
-/* The project's tlasm_modules, which TLC is to search as Manyan does, or
-   NULL: none, or the user gives TLC a TLA-Library. */
-static char *bk_library(const char *dir) {
-    char *root = cli_tlasm_root(dir), *modules = root ? tl_cat("%stlasm_modules", root) : NULL;
+/* The modules Manyan has built in that a checker is not given by its own
+   library: a spec that EXTENDS them is found (docs/backends.md). */
+static const char *const bk_builtin[] = {"Apalache", "Variants", NULL};
+
+/* Puts each of them in the directory links, but one a file of it is: the
+   spec's and tlasm_modules' own are the user's. */
+static void bk_write_builtin(const char *links) {
+    for (int i = 0; bk_builtin[i]; i++) {
+        char *path = tl_cat("%s/%s.tla", links, bk_builtin[i]);
+        struct stat st;
+        if (!lstat(path, &st)) continue;
+        FILE *f = fopen(path, "wb");
+        const char *text = manyan_std_source(bk_builtin[i]);
+        if (!f || fputs(text, f) == EOF || fclose(f)) bk_die("cannot write %s", path);
+    }
+}
+
+/* Whether the user gives TLC a TLA-Library, which stands. */
+static int bk_user_library(void) {
     const char *given = getenv("JAVA_TOOL_OPTIONS");
-    struct stat st;
-    return modules && !stat(modules, &st) && S_ISDIR(st.st_mode) && !(given && strstr(given, "-DTLA-Library=")) ? modules : NULL;
+    return given && strstr(given, "-DTLA-Library=");
+}
+
+/* The library Manyan gives a checker: a directory in tmp, with a link to each
+   module of the project's tlasm_modules, then the modules built in that it has
+   none of. Made once. */
+static char *bk_library(const char *dir, const char *tmp) {
+    static char *made;
+    if (made) return made;
+    made = tl_cat("%s/library", tmp);
+    if (mkdir(made, 0777)) bk_die("cannot make %s", made);
+    char *root = cli_tlasm_root(dir), *from = root ? tl_cat("%stlasm_modules/", bk_abs(root)) : NULL;
+    DIR *d = from ? opendir(from) : NULL;
+    for (struct dirent *e; d && (e = readdir(d));)
+        if (tl_ends(e->d_name, ".tla") && symlink(tl_cat("%s%s", from, e->d_name), tl_cat("%s/%s", made, e->d_name)))
+            bk_die("cannot link %s%s in %s", from, e->d_name, made);
+    if (d) closedir(d);
+    bk_write_builtin(made);
+    return made;
 }
 
 /* How each checker but TLC takes a directory of modules, from its README,
@@ -4775,15 +4807,16 @@ static int bk_has_modules(const char *dir) {
    directory only (#2076): to the .tla and .cfg files of dir, then to the
    modules of tlasm_modules that dir has none of. The spec as written, in it.
    The links go with the scratch directory; none is in the project. */
-static char *bk_links(const char *links, const char *dir, const char *spec) {
-    char *from[2] = {bk_abs(dir), tl_cat("%stlasm_modules/", bk_abs(cli_tlasm_root(dir)))};
+static char *bk_links(const char *links, const char *dir, const char *spec, int builtin) {
+    char *root = cli_tlasm_root(dir), *from[2] = {bk_abs(dir), root ? tl_cat("%stlasm_modules/", bk_abs(root)) : NULL};
     for (int k = 0; k < 2; k++) {
-        DIR *d = opendir(from[k]);
+        DIR *d = from[k] ? opendir(from[k]) : NULL;
         for (struct dirent *e; d && (e = readdir(d));)
             if ((tl_ends(e->d_name, ".tla") || (!k && tl_ends(e->d_name, ".cfg"))) && symlink(tl_cat("%s%s", from[k], e->d_name), tl_cat("%s/%s", links, e->d_name)) && errno != EEXIST)
                 bk_die("cannot link %s%s in %s", from[k], e->d_name, links);
         if (d) closedir(d);
     }
+    if (builtin) bk_write_builtin(links);
     const char *slash = strrchr(spec, '/');
     return tl_cat("%s/%s", links, slash ? slash + 1 : spec);
 }
@@ -4804,19 +4837,19 @@ static void bk_absolute(char **v, int n) {
     }
 }
 
-/* Gives a checker but TLC the project's tlasm_modules, in a or in its
-   environment, or says that it cannot see them; prefix is how many of a are
+/* Gives a checker but TLC its library (bk_library), in a or in its
+   environment, or says that it cannot see it; prefix is how many of a are
    the run's own leading words. */
-static void bk_give_library(const char *name, const char *dir, BkArgs *a, int prefix) {
-    if (!strcmp(name, "manyan") || !bk_has_modules(dir)) return;   /* Manyan reads them itself */
+static void bk_give_library(const char *name, const char *dir, const char *tmp, BkArgs *a, int prefix) {
+    if (!strcmp(name, "manyan")) return;   /* Manyan reads them itself */
     int i = 0, n = (int)(sizeof bk_libraries / sizeof *bk_libraries);
     while (i < n && strcmp(bk_libraries[i].checker, name)) i++;
     if (i == n) {
-        if (!bk_in(bk_linked, name)) fprintf(stderr, "manyan: %s has no library path: the modules of tlasm_modules are not visible to it\n", name);
+        if (!bk_in(bk_linked, name)) fprintf(stderr, "manyan: %s has no library path: Apalache, Variants and the modules of tlasm_modules are not visible to it\n", name);
         return;
     }
     const char *flag = bk_libraries[i].flag, *variable = bk_libraries[i].variable;
-    char *library = tl_cat("%stlasm_modules", cli_tlasm_root(dir));
+    char *library = bk_library(dir, tmp);
     if (variable) {
 #if FORKS
         if (!getenv(variable)) setenv(variable, library, 1);
@@ -4825,7 +4858,7 @@ static void bk_give_library(const char *name, const char *dir, BkArgs *a, int pr
     }
     int joined = flag[strlen(flag) - 1] == '=';
     if (joined) {
-        if (!bk_library(dir)) return;   /* the user's TLA-Library stands */
+        if (bk_user_library()) return;   /* the user's TLA-Library stands */
         if (strchr(library, ':')) bk_die("TLA-Library cannot name a directory with a ':': %s", library);
     }
     int at = bk_libraries[i].first ? 0 : prefix, added = joined ? 1 : 2, had = a->n;
@@ -4867,7 +4900,8 @@ static int bk_run(int argc, char **argv) {
     /* TLC's own script gives it its jar alone and no property: with a
        project's jars or tlasm_modules, run its Java as the script does */
     int tlc = !strcmp(name, "tlc");
-    const char *jars = tlc ? bk_jars(dir) : "", *library = tlc ? bk_library(dir) : NULL;
+    int upstream = program && strcmp(program, tl_cat("%s/bin/%s", name, name));   /* takes no library, so is given none unless the project has modules */
+    const char *jars = tlc ? bk_jars(dir) : "", *library = tlc && !bk_user_library() && (!upstream || bk_has_modules(dir)) ? bk_library(dir, tmp) : NULL;
     /* a "file" entry's run is the whole command, its program first; for a
        checker whose options are translated, what it says of the module, the
        config and tmp is left to the translation */
@@ -4881,12 +4915,13 @@ static int bk_run(int argc, char **argv) {
         tl_set(command, NULL, tl_string(at ? tl_cat("%.*s%s%s%s", (int)(at - w), w, exe, jars, at + 6) : w));
     }
     CliJson *words = single && !family ? command : !single && run && run->kind == 'a' ? run : NULL;
-    if (bk_in(bk_linked, name) && bk_has_modules(dir)) av[argc - 1] = bk_links(tmp, dir, spec);
+    /* Apalache has the two modules; with none of tlasm_modules' its spec runs where it was */
+    if (bk_in(bk_linked, name) && (strcmp(name, "apalache") || bk_has_modules(dir))) av[argc - 1] = bk_links(tmp, dir, spec, strcmp(name, "apalache"));
     if (enter && chdir(dir)) bk_die("cannot enter %s", dir);
     BkArgs a = bk_translate(name, family, words, argc - 3, av + 3, tmp, &scan);
     int prefix = 0;   /* the run's leading words, as bk_translate puts them first */
     for (int i = 0; !family && words && i < words->n && words->v[i]->kind == 's' && words->v[i]->s[0] != '-' && !strchr(words->v[i]->s, '{'); i++) prefix++;
-    if (strcmp(name, "tlc")) bk_give_library(name, dir, &a, prefix);
+    if (strcmp(name, "tlc")) bk_give_library(name, dir, tmp, &a, prefix);
     char *args[a.n + command->n + 7];
     int n = 0;
     if (single) {
@@ -4895,7 +4930,7 @@ static int bk_run(int argc, char **argv) {
             if (!i && library) args[n++] = tl_cat("-DTLA-Library=%s", library);
         }
     } else if (*jars || library) {
-        if (program && strcmp(program, tl_cat("%s/bin/%s", name, name))) bk_die("an upstream's build of tlc takes no jars and no TLA-Library");
+        if (upstream) bk_die("an upstream's build of tlc takes no jars and no TLA-Library");
         if (library && strchr(library, ':')) bk_die("TLA-Library cannot name a directory with a ':': %s", library);
         args[n++] = tl_cat("%s/%s/jre/bin/java", c.where, name);
         args[n++] = "-XX:+UseParallelGC";
