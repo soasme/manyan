@@ -225,9 +225,9 @@ static atomic_int cancel_state;   /* 0 no check runs, 1 one does (or a step of a
 static atomic_int interrupted;    /* manyan_interrupt did: it reports nothing */
 static void limit_reached(void);
 static void limits_stop(void);
+static unsigned limit_polls;
 #if !FORKS
 static int limited;   /* one is given */
-static unsigned limit_polls;
 static void limit_sample(void);
 #endif
 static inline void limit_poll(void) {
@@ -18589,14 +18589,19 @@ static void bind_natives(int first) {
     for (int i = first; i < nmodules; i++) {
         Module *m = modules[i];
         if (strict && m->supplied && builtin_module(m->name)) continue;
+        int nmine = 0, *mine;   /* the natives of m, looked for once, not for each of its definitions */
+        for (int k = 0; natives[k].module; k++) nmine += strcmp(natives[k].module, S(m->name)) == 0;
+        mine = xmalloc(sizeof(int) * (size_t)(nmine + 1));
+        for (int k = 0, j = 0; natives[k].module; k++) if (strcmp(natives[k].module, S(m->name)) == 0) mine[j++] = k;
         for (int u = 0; u < m->nunits; u++) {
             Def *d = m->units[u].def;
             if (m->units[u].kind != 0 || !d) continue;
             if (strict && m->supplied && keeps_definition(m, d)) continue;
             if (d->nparams == 2 && d->body && d->body->kind == X_FILTER && d->body->args[0]->kind == K_EQ && d->body->bounds[0].set->kind == K_SUBSET
                 && !strcmp(S(m->name), "FiniteSetsExt") && !strcmp(S(d->name), "kSubset")) d->body->ksubset = 1;
-            for (int k = 0; natives[k].module; k++)
-                if (strcmp(natives[k].module, S(m->name)) == 0 && strcmp(natives[k].name, S(d->name)) == 0
+            for (int j = 0; j < nmine; j++) {
+                int k = mine[j];
+                if (strcmp(natives[k].name, S(d->name)) == 0
                     && (native_arity(natives[k].method) < 0 || d->nparams == native_arity(natives[k].method))) {
                     d->native = natives[k].fn;
                     d->lazy = native_arity(natives[k].method) < 0;
@@ -18611,6 +18616,7 @@ static void bind_natives(int first) {
                                named ? "" : cls, named ? "" : ".", m);
                     d->java = buf_take(&b);
                 }
+            }
             for (int k = 0; k < ndefined; k++)
                 if (!strcmp(defined[k].module, S(m->name)) && !strcmp(defined[k].name, S(d->name))
                     && (defined[k].arity == MANYAN_LAZY || d->nparams == defined[k].arity)) {
@@ -18619,6 +18625,7 @@ static void bind_natives(int first) {
                     d->java = defined[k].java;
                 }
         }
+        xfree(mine);
     }
 }
 
@@ -43519,7 +43526,7 @@ static const char *sany_builtins[] = {
 };
 
 static void ctx_put(CtxNames *c, CtxName e) {
-    for (int i = 0; i < c->n; i++) if (c->a[i].module == e.module && strcmp(c->a[i].name, e.name) == 0) return;
+    for (int i = 0; i < c->n; i++) if (c->a[i].module == e.module && c->a[i].name == e.name) return;   /* interned: one string, one address */
     if (c->n == c->cap) {
         c->cap = c->cap ? c->cap * 2 : 64;
         c->a = xrealloc(c->a, sizeof(CtxName) * (size_t)c->cap);
@@ -59062,7 +59069,8 @@ static int format_file(const char *spec) {
 /* ---------------------------------------------------------------- limits */
 
 /* -timeout and -memory. A thread samples the clock and the memory every
-   10 ms, or less often where that takes long, and raises limit_hit; the
+   10 ms, or less often where that takes long (it starts 10 ms into a check
+   with no -timeout: limits_start), and raises limit_hit; the
    search, at its next limit_poll, reports what it has so far and stops,
    its workers killed, as at an error. A build without threads samples as
    it polls. */
@@ -59183,7 +59191,7 @@ static void limit_sample(void) {
 
 #if FORKS
 static pthread_t limit_thread;
-static int limited, limit_wake[2];   /* it runs, until told by the pipe */
+static int limit_running, limit_wake[2];   /* it runs, until told by the pipe */
 static void *limit_watch(void *none) {
     struct pollfd wake = {.fd = limit_wake[0], .events = POLLIN};
     for (int wait = 0; !poll(&wake, 1, wait);) {
@@ -59196,41 +59204,66 @@ static void *limit_watch(void *none) {
     }
     return none;
 }
-#endif
 
-/* The limits hold from now, until limits_stop: 0 if they cannot. */
-static int limits_start(void) {
-    if (!time_limit && !memory_budget) return 1;
-    clock_gettime(CLOCK_MONOTONIC, &limited_at);
-#if FORKS
+static int limit_start_thread(void) {
     if (pipe(limit_wake)) return 0;
     sigset_t all, was;   /* a caller's signals are for its threads */
     sigfillset(&all);
     pthread_sigmask(SIG_SETMASK, &all, &was);
-    limited = !pthread_create(&limit_thread, NULL, limit_watch, NULL);
+    limit_running = !pthread_create(&limit_thread, NULL, limit_watch, NULL);
     pthread_sigmask(SIG_SETMASK, &was, NULL);
-    if (!limited) close(limit_wake[0]), close(limit_wake[1]);
+    if (!limit_running) close(limit_wake[0]), close(limit_wake[1]);
+    return limit_running;
+}
+#endif
+
+/* The limits hold from now, until limits_stop: 0 if they cannot. With only
+   a memory budget (no -timeout, whose first sample is due at once), the
+   thread waits: a check that ends in a few milliseconds is over before a
+   sample could stop it, and starting the thread and joining it costs
+   0.3 ms. Until a limit_poll finds the check 10 ms old, limit_hit says
+   LIMIT_LATE, which no limit is, and each poll takes limit_reached. */
+#define LIMIT_LATE (-1)
+static int limits_start(void) {
+    if (!time_limit && !memory_budget) return 1;
+    clock_gettime(CLOCK_MONOTONIC, &limited_at);
+#if FORKS
+    if (time_limit) return limit_start_thread();
+    int none = 0;   /* a cancel before this stays */
+    atomic_compare_exchange_strong(&limit_hit, &none, LIMIT_LATE);
+    return 1;
 #else
     limited = 1;
-#endif
     return limited;
+#endif
 }
 
 static void limits_stop(void) {
 #if FORKS
-    if (limited) {
+    if (limit_running) {
         while (write(limit_wake[1], "", 1) < 0 && errno == EINTR) {}
         pthread_join(limit_thread, NULL);
         close(limit_wake[0]), close(limit_wake[1]);
     }
-#endif
+    limit_running = 0;
+#else
     limited = 0;
+#endif
     limit_hit = 0;
 }
 
 /* Reports the limit hit, and stops the check with its status; goes on
    where it no longer is, as when an error began to be reported meanwhile. */
 static void limit_reached(void) {
+#if FORKS
+    int late = LIMIT_LATE;
+    if (atomic_load(&limit_hit) == LIMIT_LATE) {   /* the thread's start is due, not a limit */
+        if (++limit_polls % 256 || limit_seconds() < 0.01 || !atomic_compare_exchange_strong(&limit_hit, &late, 0)) return;
+        if (!limit_start_thread() && memory_defaulted) memory_budget = 0, memory_defaulted = 0;   /* no limit of the caller's to keep */
+        else if (!limit_running) fputs("manyan: -timeout and -memory cannot be kept on this system\n", stderr), stop(MANYAN_ERROR);
+        return;
+    }
+#endif
     limit_hit = 0;
     limit_sample();
     int hit = limit_hit;
@@ -59253,7 +59286,10 @@ static void limit_reached(void) {
 }
 
 /* Every global as the program starts, but for what manyan_define and
-   manyan_module registered: each check is the first. */
+   manyan_module registered: each check is the first. The first check of a
+   process finds them so, the zeros of its image, and clears none (the
+   tables are megabytes, a page fault each). */
+static int ran_check;
 static void reset_check(void) {
     init_goes_on = 0, initial_count = 0;
     jit_abandon(), ly_comp_abandon();   /* a build of the check before */
@@ -59262,7 +59298,7 @@ static void reset_check(void) {
     layout_reset();
     if (user_file) fclose(user_file);
     if (dump_file) fclose(dump_file);
-#define Z(x) memset(&(x), 0, sizeof(x))
+#define Z(x) do { if (ran_check) memset(&(x), 0, sizeof(x)); } while (0)
     Z(op_memo); Z(nop_memo);
     Z(jit_nodes); Z(njit_nodes); Z(capjit_nodes); Z(jit_builds); Z(jit_last); Z(jit_looked); Z(jit_loads); Z(forked_jit); xfree(jit_twins); Z(jit_twins); Z(jit_twin_cap); Z(njit_twins); Z(jit_checked); jit_pass = -1; Z(perm_arena); Z(scratch_arena); Z(scratch_resets); Z(regions); Z(nregions); Z(strs); Z(nstrs);
     Z(capstrs); Z(str_table); Z(str_table_size); Z(shared_nstrs); Z(str_chars); Z(str_chars_used); Z(str_chars_size); Z(str_atoms); Z(typed_models); Z(in_worker); Z(exit_requested); Z(handler);
@@ -59364,9 +59400,8 @@ static void reset_check(void) {
     Z(dist_frozen); Z(inv_next); Z(time_limit); Z(memory_budget); Z(memory_defaulted); Z(memory_of_all); Z(reporting); Z(counted_size); Z(limited_at); Z(memory_before);
 #if FORKS
     Z(limit_thread); Z(limit_wake);
-#else
-    Z(limit_polls);
 #endif
+    Z(limit_polls);
     if (!dist_remote) Z(inv_first);   /* a worker's is the coordinator's */
     sym_ovf_guard = L_TRUE;
     coverage = dfid_max = -1;
@@ -59399,6 +59434,7 @@ static void reset_check(void) {
     sym_length = 10;
     sym_max_error = 1;
     ty_int = (Type){.kind = TY_INT}, ty_bool = (Type){.kind = TY_BOOL}, ty_str = (Type){.kind = TY_STR}, ty_real = (Type){.kind = TY_REAL};
+    ran_check = 1;
 }
 
 /* The module of TLC's that writes -dumpTrace FORMAT: _JsonTrace, _TLAPlusCounterExample. */

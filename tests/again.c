@@ -36,11 +36,11 @@ static int globals(Range *r) {
 }
 
 /* Whether p is in what a check keeps: the registrations, the result the
-   executable writes, and stdio's. */
+   executable writes, that a check has run, and stdio's. */
 static int registered(const uint8_t *p) {
     const struct { const void *p; size_t n; } k[] = {
         {&library, sizeof library}, {&nlibrary, sizeof nlibrary}, {&defined, sizeof defined}, {&ndefined, sizeof ndefined},
-        {&main_result, sizeof main_result}, {&validate_report, sizeof validate_report},
+        {&main_result, sizeof main_result}, {&ran_check, sizeof ran_check}, {&validate_report, sizeof validate_report},
         {&stdout, sizeof stdout}, {&stderr, sizeof stderr}, {&stdin, sizeof stdin}};
     for (size_t i = 0; i < sizeof k / sizeof *k; i++)
         if (p >= (const uint8_t *)k[i].p && p < (const uint8_t *)k[i].p + k[i].n) return 1;

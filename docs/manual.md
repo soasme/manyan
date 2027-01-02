@@ -674,13 +674,15 @@ they share, exactly; on Windows all they have resident, shared pages in
 each; in WebAssembly what the heap grows by.
 
 Both are met between two steps of the evaluation, not at once. The memory
-is sampled every 10 ms, so the check passes its budget by what it touches
-until the next sample: 3 to 65 MB in our measurements, the most with three
-processes filling memory at once. Leave that much between SIZE and a limit
-that kills, as a container's. The time is met within a few hundredths of a
-second, or some tenths where the check has much memory to give back. What
-runs without a step between, as a program of the spec's, a native operator
-of a library's caller or the writing of a checkpoint, ends first.
+is sampled every 10 ms, the first time 10 ms into the check (one that ends
+sooner is not sampled; with -timeout, the first sample is at the start), so
+the check passes its budget by what it touches until the next sample: 3 to
+65 MB in our measurements, the most with three processes filling memory at
+once. Leave that much between SIZE and a limit that kills, as a container's.
+The time is met within a few hundredths of a second, or some tenths where the
+check has much memory to give back. What runs without a step between, as a
+program of the spec's, a native operator of a library's caller or the writing
+of a checkpoint, ends first.
 
 With `-coordinator` the limits are the coordinator's and its own
 processes'. Workers that joined end with the check, but have no limit of

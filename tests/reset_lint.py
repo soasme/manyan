@@ -33,7 +33,7 @@ KEPT = {
         "jit_built njit_built capjit_built jit_gn njit_gn capjit_gn jit_index jit_index_cap ly_fail_kind ly_fail_line "
         "ly_real_emit psearch_shared sym_replay_status ly_comp_wait",
     "a build abandoned by reset_check, with its code": "ly_build",
-    "put back by what set them, however the check ends": "cancel_state memory_default limit_hit interrupted hushed limited nrun_files run_path peers call_primes.depth ly_probing",
+    "put back by what set them, however the check ends": "cancel_state memory_default limit_hit interrupted hushed limited limit_running nrun_files run_path peers call_primes.depth ly_probing",
     # functions' statics, as function.name
     "rewritten by each call before it is read": "manyan_error_at.module dist_poll.fds",
     "zeros, only read": "sim_alone.none sim_alone.first",
