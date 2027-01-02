@@ -1,5 +1,14 @@
 Unreleased:
 
+2027-01-02 0.40.3:
+
+Manyan 0.40.3: -jit checks the partition model in 1.9 billion instructions, down from 8.0, by keeping sets of sets as bit sets. The default engine takes 3.3 and is unchanged. Install: https://manyan.julin.ai/install.sh
+
+Changed:
+
+- `-jit` writes `S \cup {...}` and `S \ {...}` of a variable that is a set of sets as bits, keeps the packed words of values up to 2048 bits, and runs `\E` and `\A` over `S \ T` as S tested against T's bits. Instructions (cachegrind, `-workers 1`, `MANYAN_COMP_WAIT=1`): partition 8.0 to 1.9 billion, where the default engine takes 3.3; closure with `MANYAN_COMP_WAIT=0` 9.2 to 6.1, where it takes 6.7. The other bench specs are unchanged, and so are the state counts (#2148, #2135).
+- Also: the roadmap names native CTL support as considered, with its scope and open questions (#2151, #2150).
+
 2027-01-02 0.40.2:
 
 Manyan 0.40.2 checks Raft models with a VIEW and a SYMMETRY in a sixth of the instructions, with the same states, and -jit no longer repacks a state per action. It fixes ENABLED through INSTANCE, -nowarning and -coordinator's memory. Install: https://manyan.julin.ai/install.sh
