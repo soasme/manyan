@@ -265,8 +265,8 @@ namespace Manyanlib.Ref
 -- constants are as ref has them (`Manyanlib/Ref/Spec/Complete.lean`).
 -- `InvE` has also a formula of `SideE`, and the name of a definition that is one: an atom, a side ref has no value for,
 -- or `a /\ b`, `a \/ b`, `a => b` or `IF p THEN a ELSE b` of such formulas. The side ref has no value for is
--- `(CHOOSE x : P) \in S`, `\notin`, `=` or `#` of a `CHOOSE` over all values that `unbind?` does not read as bounded
--- (`OpenR`), whatever `S` or the other side is, and `~` of one (`ev_openR`); so where ref finds a connective TRUE or FALSE
+-- `(CHOOSE x : P) \in S` or `\notin`, whatever `S` is, or `=` or `#` with a `v` written another way, of a `CHOOSE` over all
+-- values that `unbind?` does not read as bounded, and `~` of one (`OpenR`, `ev_openR`); so where ref finds a connective TRUE or FALSE
 -- it is the other side that decides it, and every model has it so (`sideE_den`, used by `invE_den`).
 #assert_axioms Spec.Model.ev_openR Spec.Model.sideE_den
 #assert_axioms Spec.Model.ModOk.lookup_def Spec.Model.invariant_den
