@@ -586,8 +586,7 @@ checks with no `-DTLA-Library`. In explicit state the operators are
 the untyped ones: `Skolem`, `Expand` and `ConstCardinality` are the
 identity, `Guess` an element, `Gen` the empty set (with a warning on standard
 error, once: Apalache's `Gen` is any value of its type, which an explicit search
-cannot enumerate, so the verdict may not hold for Apalache), `FunAsSeq(f, len, cap)` the
-first `len` values of `f`, which is over `1..len`, a variant a record of one
+cannot enumerate, so the verdict may not hold for Apalache), a variant a record of one
 field named by its tag ([design](../specs/quint-modules/QuintModules.tla)).
 A file of that name beside the specification wins, and `-backend` gives both to a checker that takes a library ([backends.md](backends.md#installed-modules)).
 
