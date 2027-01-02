@@ -29,7 +29,8 @@ The reason is in `SKIP` of `tests/apalache_port.py`.
   miss behaviors.
 - SafeMath, SafeMath_2: integers of more than 64 bits. Not planned: the
   evaluator every counterexample is replayed through has 64-bit integers
-  (TLC 32-bit), and bignums there would slow every model checked.
+  (TLC 32-bit), and bignums there would slow every model checked. A
+  behavior that leaves 64 bits is refused, naming the value.
 - TestFunctions: Apalache itself runs out of 4 GB.
 
 ### Specifications Apalache refuses

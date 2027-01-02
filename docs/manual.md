@@ -546,7 +546,14 @@ Not supported, by decision: functions over an infinite domain, and
 integers beyond 64 bits. A counterexample is replayed through the
 evaluator, whose integers are 64 bits (TLC's are 32), and whose
 functions are finite, as TLC's are; Apalache's own verdict on such a
-function is wrong where it is tested (InfDomFun). [Apalache
+function is wrong where it is tested (InfDomFun). A model with an integer
+beyond 64 bits, a numeral or a sum, difference, product or quotient that
+some behavior reaches, is refused with a message naming the value, unless
+a violation is shown, which is a behavior in 64 bits and is the answer
+TLA⁺'s integers give too; never no error or a deadlock where another
+behavior leaves 64 bits. An element chosen from `Int` or `Nat` or by `Gen`
+is a word of 64 bits, though its set has more, and only of 32 bits is it
+asked whether an operation leaves 64. [Apalache
 gaps](apalache-gaps.md) tracks what Apalache does that `-symbolic` does not.
 
 ## Type checking (experimental)
@@ -978,7 +985,7 @@ make fuzz-joints       # features forced together, errors in them: Manyan, lean/
 make fuzz-model-simulate  # the same with -simulate: each error found is one, by a behavior of the spec
 make fuzz-model-symbolic  # the same, typed for Apalache, with -symbolic and a random -length
 make bench             # times Manyan against TLC; writes docs/benchmark.md
-make test-symbolic     # tests/symbolic with -symbolic
+make test-symbolic     # tests/symbolic with -symbolic; its wide_* models also against the explicit engine
 make test-symbolic-oracle  # also runs Apalache 0.63.0 on every test (downloads it)
 make bless-symbolic ONLY=name  # writes a test's expected outcome from Apalache
 make full-bench-symbolic  # tlaplus/Examples' Apalache models; writes docs/symbolic-bench.md
