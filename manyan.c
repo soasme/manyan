@@ -18309,7 +18309,7 @@ static const uint64_t fp_polys[] = {
     0xa3cd71299c8b3bfdULL, 0x845b8031ef886f35ULL, 0x91f5a5fa9c5515a5ULL,
 };
 static int fp_poly;   /* -fp */
-static uint64_t fp_slice[8][256];   /* [k][b]: the fingerprint after the byte b and then k bytes of 0, from 0: a step of bytes, as a CRC's slices, takes one lookup each, not one after the other */
+static uint64_t fp_slice[8][256];   /* [k][b]: the fingerprint of the byte b and k bytes of 0 after it, from 0. As a CRC's slices, they give each byte of a group one lookup, none waiting for another */
 
 static void fp_init(int k) {
     uint64_t power[72], t = 0x8000000000000000ULL, poly = fp_polys[fp_poly = k];
@@ -18340,7 +18340,7 @@ static inline uint64_t fp_tag_int(uint64_t fp, unsigned tag, int64_t x) {
     return (fp >> 40) ^ fp_slice[4][v & 0xFF] ^ fp_slice[3][v >> 8 & 0xFF] ^ fp_slice[2][v >> 16 & 0xFF] ^ fp_slice[1][v >> 24 & 0xFF] ^ fp_slice[0][v >> 32 & 0xFF];
 }
 
-/* n bytes, eight at a time, the last fewer in one step too: k bytes leave the fingerprint's k low bytes to shift out, and each byte reads the slice for the bytes after it. */
+/* n bytes, eight at a time, the last fewer in one step too: n bytes shift the n low bytes out of the fingerprint. */
 static uint64_t fp_bytes(uint64_t fp, const unsigned char *b, size_t n) {
     for (; n >= 8; b += 8, n -= 8) {
         uint64_t v = fp;
@@ -18351,13 +18351,13 @@ static uint64_t fp_bytes(uint64_t fp, const unsigned char *b, size_t n) {
     if (!n) return fp;
     uint64_t v = fp, r = fp >> 8 * n;
     for (size_t i = 0; i < n; i++) v ^= (uint64_t)b[i] << 8 * i;
-    switch (n) {
-    case 7: r ^= fp_slice[6][v & 0xFF] ^ fp_slice[5][v >> 8 & 0xFF] ^ fp_slice[4][v >> 16 & 0xFF] ^ fp_slice[3][v >> 24 & 0xFF] ^ fp_slice[2][v >> 32 & 0xFF] ^ fp_slice[1][v >> 40 & 0xFF] ^ fp_slice[0][v >> 48 & 0xFF]; break;
-    case 6: r ^= fp_slice[5][v & 0xFF] ^ fp_slice[4][v >> 8 & 0xFF] ^ fp_slice[3][v >> 16 & 0xFF] ^ fp_slice[2][v >> 24 & 0xFF] ^ fp_slice[1][v >> 32 & 0xFF] ^ fp_slice[0][v >> 40 & 0xFF]; break;
-    case 5: r ^= fp_slice[4][v & 0xFF] ^ fp_slice[3][v >> 8 & 0xFF] ^ fp_slice[2][v >> 16 & 0xFF] ^ fp_slice[1][v >> 24 & 0xFF] ^ fp_slice[0][v >> 32 & 0xFF]; break;
-    case 4: r ^= fp_slice[3][v & 0xFF] ^ fp_slice[2][v >> 8 & 0xFF] ^ fp_slice[1][v >> 16 & 0xFF] ^ fp_slice[0][v >> 24 & 0xFF]; break;
-    case 3: r ^= fp_slice[2][v & 0xFF] ^ fp_slice[1][v >> 8 & 0xFF] ^ fp_slice[0][v >> 16 & 0xFF]; break;
-    case 2: r ^= fp_slice[1][v & 0xFF] ^ fp_slice[0][v >> 8 & 0xFF]; break;
+    switch (n) {   /* the byte i reads the slice of the n - 1 - i after it */
+    case 7: r ^= fp_slice[6][v & 0xFF], v >>= 8;   /* fall through */
+    case 6: r ^= fp_slice[5][v & 0xFF], v >>= 8;   /* fall through */
+    case 5: r ^= fp_slice[4][v & 0xFF], v >>= 8;   /* fall through */
+    case 4: r ^= fp_slice[3][v & 0xFF], v >>= 8;   /* fall through */
+    case 3: r ^= fp_slice[2][v & 0xFF], v >>= 8;   /* fall through */
+    case 2: r ^= fp_slice[1][v & 0xFF], v >>= 8;   /* fall through */
     default: r ^= fp_slice[0][v & 0xFF];
     }
     return r;
