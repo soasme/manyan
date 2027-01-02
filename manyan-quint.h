@@ -428,8 +428,6 @@ static const unsigned char q_service[] = {
     0x70, 0x72, 0x6f, 0x74, 0x6f, 0x33,
 };
 
-static const char *const q_service_name = "shai.cmdExecutor.CmdExecutor";
-
 /* One request of the reflection stream, answered: the services we serve, or
    the file that declares the service. */
 static void q_reflect(QH2 *h, const CliBuf *m) {
