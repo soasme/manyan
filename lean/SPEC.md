@@ -7,7 +7,7 @@ TLA⁺ model checker, not only cross-checked by tests.
 The statement exists: `Manyanlib/Ref/Spec/` ports TLAPS's object logic, and
 `Den.lean`, `Temporal.lean` and `Instance.lean` give each construct its meaning in it.
 Most theorems are stated against it. Three kinds are not, or not yet
-(the list, with the evidence for each, is in [ROADMAP.md](ROADMAP.md)):
+(the list is in [What a green build proves](README.md#what-a-green-build-proves)):
 
 - 19 theorems of `Ref/Audit.lean` (`Frag.mono`, `Frag.good`, `Frag.twins`, `Fits.eq_good`,
   `Fits.functional`, and `len_def` to `isFiniteSet_def`) are stated against the
@@ -73,8 +73,8 @@ Lasso's verified LTL checker is not a dependency. #278 proposes it as a cross-ch
 
 1. Constant expressions: `Sem`'s answers hold in every model for the fragment
    (`Spec.Model.ev_sound`, `model_value`, `fragmentOf?_sound` and the row theorems
-   of ROADMAP.md). Done for 42 of the 49 constructs on lean-fast by the recount
-   in #2125, with the caveats of #2195.
+   of the [verification matrix](README.md#verification-matrix)). Done for 42 of the
+   49 constructs on lean-fast by the recount in #2125, with the caveats of #2195.
 2. Enumeration: the states `Gen` finds are exactly those `Init` and `Next` allow, in
    every model, for the fragment (`genStates_M`, `states_M`).
 3. Model checking: invariants, deadlock, properties, of the behaviors of
@@ -98,5 +98,6 @@ Lasso's verified LTL checker is not a dependency. #278 proposes it as a cross-ch
 - The Lean kernel and compiler. The kernel is rechecked by `leanchecker`, and once
   by a second independent kernel.
 
-[ROADMAP.md](ROADMAP.md) lists the trusted files with their sizes, the assumptions
-each theorem carries, the review's findings and the plan.
+[README.md](README.md#what-a-green-build-proves) lists the trusted files with their sizes
+and the assumptions each theorem carries, and [docs/roadmap.md](../docs/roadmap.md),
+section 5, the plan.
