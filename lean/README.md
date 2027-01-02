@@ -1030,29 +1030,25 @@ oracle (`Manyanlib/Ref/Seqs.lean`):
 Those proofs restate each definition by hand. `Manyanlib/Ref/Modules.lean` takes
 the definitions as Sequences.tla writes them, the text manyan-sem's parser
 reads (`#guard`) and `tests/ref_modules.py` finds in the TLC jar's
-module, and proves the fragment's denotations of the built-ins are the
-denotations of their definitions, under any environment with `Nat` the
-naturals and a `CHOOSE` that chooses: `Len(s) == CHOOSE n \in Nat :
-DOMAIN s = 1..n`, `Head(s) == s[1]`, `Tail`, `Append(s, e) == s \o
-<<e>>` and `\o`, the last three with the same domain and the same value
-at each element of it, and `Seq(S) == UNION {[1..n -> S] : n \in Nat}`
-with the same members (`len_def`, `head_def`, `tail_def`, `append_def`,
-`concat_def`, `seq_def`). `Tail(<< >>)` is a `CASE` with no arm to take, which TLA⁺
-leaves unspecified, and `tail_def` is of sequences not empty. The jar's
+module, and `Manyanlib/Ref/Spec/StdModules.lean` proves that `Spec.Model.den` of each is that of the operator it
+defines, in every model of TLAPS's axioms and under any scope that binds none of the operators' names: `Len(s) ==
+CHOOSE n \in Nat : DOMAIN s = 1..n`, `Head(s) == s[1]`, `Tail`, `Append(s, e) == s \o
+<<e>>`, `\o` and `Seq(S) == UNION {[1..n -> S] : n \in Nat}` (`len_def`, `head_def`,
+`tail_def`, `append_def`, `concat_def`, `seq_def`). `Tail(<< >>)` is a `CASE` with no arm to take, which TLA⁺
+leaves unspecified; its two sides are the same `CASE`. The jar's
 Naturals is a stub, TLC building arithmetic in, so `..`, `\div` and `%`
 are proved against *Specifying Systems*' own module
 (`tests/SpecifyingSystems/Naturals.tla`, from tlaplus/Examples), with
 `R!Int` the integers: `a \div b == CHOOSE n \in R!Int : \E r \in 0 ..
 (b-1) : a = b * n + r`, which makes it floor division, and `a % b == a -
-b * (a \div b)`, of `b > 0` (`range_def`, `div_def`, `mod_def`); `\geq`, `<` and `>` from
+b * (a \div b)` (`range_def`, `div_def`, `mod_def`); `\geq`, `<` and `>` from
 `\leq` (`order_defs`), and Integers' `-. a == 0 - a` (`neg_def`).
 FiniteSets' `Cardinality(S)` recurs, `CS[T \in SUBSET S]`, on sets of
-sets, which the fragment's recursive functions do not reach; of a finite
-`S`, every `CS` that recurs as the definition says, whatever `CHOOSE`
-chooses, is `Den.card` at `S` (`cardinality_def`), and `Den.card` so
+sets: of a finite `S`, every `CS` that recurs as the definition says, whatever `CHOOSE`
+chooses, counts `S`'s members (`card_fix`), and `Cardinality` so
 recurs (`card_recurs`). `IsFiniteSet(S) == \E seq \in Seq(S) : \A s \in
-S : \E n \in 1..Len(seq) : seq[n] = s` holds just where `S` has a number
-of members, `Den.Count` (`isFiniteSet_def`).
+S : \E n \in 1..Len(seq) : seq[n] = s` holds just where `S` has a list
+of members (`isFiniteSet_def`).
 
 And of sets, in any context whose `=` is `Val.feq` where it answers, as
 each depth's is (`eqSound_tie`), and of sets with nothing kept
