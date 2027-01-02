@@ -13,11 +13,13 @@
 #if defined(_WIN32) || SIZE_MAX <= UINT32_MAX   /* no fork: as manyan.c's FORKS */
 
 ManyanCompBuild *_Owned _Nullable manyan_comp_build(const char *__counted_by(n) src, size_t n) { (void)src, (void)n; return NULL; }
+__unsafe ManyanCompBuild *_Owned _Nullable manyan_comp_build_parts(const char *__unsafe_indexable const *__unsafe_indexable src, const size_t *__unsafe_indexable n, int nparts) { (void)src, (void)n, (void)nparts; return NULL; }
 int manyan_comp_done(ManyanCompBuild *b, int wait) { (void)b, (void)wait; return 1; }
 void *_Owned _Nullable manyan_comp_load(ManyanCompBuild *_Owned b) { free(b); return NULL; }
 void manyan_comp_abandon(ManyanCompBuild *_Owned b) { free(b); }
 void manyan_comp_stop(ManyanCompBuild *_Nullable b) { (void)b; }
 void *_Nullable manyan_comp_symbol(void *lib, const char *__null_terminated name) { (void)lib, (void)name; return NULL; }
+static int ncpus(void) { return 1; }
 
 #else
 #include <dlfcn.h>
@@ -27,8 +29,8 @@ void *_Nullable manyan_comp_symbol(void *lib, const char *__null_terminated name
 
 struct ManyanCompBuild {
     pid_t pid, owner;
-    int status, done;
-    char dir[4096], src[4200], lib[4200];
+    int status, done, nparts;
+    char dir[4096], lib[4200];
 };
 
 /* What safecc takes on trust of libc: a path snprintf or mkdtemp wrote in
@@ -36,43 +38,110 @@ struct ManyanCompBuild {
 __unsafe static const char *__null_terminated path(const char *__counted_by(n) p, size_t n) { (void)n; return __unsafe_forge_null_terminated(const char *, p); }
 #define PATH(b) path(b, sizeof b)
 __unsafe static int made_dir(char *__counted_by(n) dir, size_t n) { (void)n; return mkdtemp(dir) != NULL; }
-__unsafe static void run_cc(const char *__null_terminated cc, const char *__null_terminated lib, const char *__null_terminated src) {
+
+/* Part i of the code (ext 'c') and what cc makes of it (ext 'o'), in the build's directory. */
+__unsafe static void part_path(const ManyanCompBuild *b, int i, char ext, char *out, size_t n) {
+    if (b->nparts == 1) snprintf(out, n, "%s/jit.%c", b->dir, ext);
+    else snprintf(out, n, "%s/jit-%d.%c", b->dir, i, ext);
+}
+
 #ifdef __linux__   /* no libc of its own, nor its headers: a static Manyan's glibc loads no other (#146) */
-    execlp(cc, cc, "-O1", "-fPIC", "-shared", "-nostdlib", "-ffreestanding", "-w", "-o", lib, src, (char *)NULL);
+#define FREESTANDING "-nostdlib", "-ffreestanding",
 #else
-    execlp(cc, cc, "-O1", "-fPIC", "-shared", "-w", "-o", lib, src, (char *)NULL);
+#define FREESTANDING
 #endif
+__unsafe static void run_cc(const char *__null_terminated cc, const char *__null_terminated lib, const char *__null_terminated src) {
+    execlp(cc, cc, "-O1", "-fPIC", "-shared", FREESTANDING "-w", "-o", lib, src, (char *)NULL);
+}
+__unsafe static void run_cc_part(const char *__null_terminated cc, const char *__null_terminated obj, const char *__null_terminated src) {
+    execlp(cc, cc, "-O1", "-fPIC", "-c", FREESTANDING "-w", "-o", obj, src, (char *)NULL);
+}
+__unsafe static void run_link(const char *__null_terminated cc, const char *__null_terminated lib, const char *__unsafe_indexable *__unsafe_indexable objs, int n) {
+    const char *argv[64 + 8];
+    int k = 0;
+    argv[k++] = cc, argv[k++] = "-shared";
+#ifdef __linux__
+    argv[k++] = "-nostdlib";
+#endif
+    argv[k++] = "-o", argv[k++] = lib;
+    for (int i = 0; i < n; i++) argv[k++] = objs[i];
+    argv[k] = NULL;
+    execvp(cc, (char *const *)argv);
+}
+static int ncpus(void) {
+    long n = sysconf(_SC_NPROCESSORS_ONLN);
+    return n < 1 ? 1 : n > 64 ? 64 : (int)n;
 }
 __unsafe static void *__single _Owned _Nullable library(const char *__null_terminated lib) { return dlopen(lib, RTLD_NOW | RTLD_LOCAL); }
 __unsafe static void *_Nullable symbol(void *lib, const char *__null_terminated name) { return dlsym(lib, name); }
 
 static void files_gone(ManyanCompBuild *b) {
-    if (!getenv("MANYAN_JIT_KEEP")) unlink(PATH(b->src)), unlink(PATH(b->lib)), rmdir(PATH(b->dir));
+    if (getenv("MANYAN_JIT_KEEP")) return;
+    char f[4200];
+    for (int i = 0; i < b->nparts; i++) {
+        part_path(b, i, 'c', f, sizeof f), unlink(PATH(f));
+        if (b->nparts > 1) part_path(b, i, 'o', f, sizeof f), unlink(PATH(f));
+    }
+    unlink(PATH(b->lib)), rmdir(PATH(b->dir));
 }
 
-ManyanCompBuild *_Owned _Nullable manyan_comp_build(const char *__counted_by(n) src, size_t n) {
+/* What a build of several parts does in its child: cc on each in turn at once, then the library from their objects. */
+__unsafe static _Noreturn void build_parts(const ManyanCompBuild *b) {
+    const char *_Nullable cc = getenv("MANYAN_JIT_CC");
+    const char *__null_terminated c = cc && *cc ? cc : "cc";
+    char src[64][4200], obj[64][4200];
+    const char *__unsafe_indexable objs[64];
+    for (int i = 0; i < b->nparts; i++) {
+        part_path(b, i, 'c', src[i], sizeof src[i]), part_path(b, i, 'o', obj[i], sizeof obj[i]);
+        objs[i] = PATH(obj[i]);
+        if (fork() == 0) run_cc_part(c, objs[i], PATH(src[i])), _exit(127);
+    }
+    int bad = 0, status;
+    for (int i = 0; i < b->nparts; i++)
+        if (wait(&status) < 0 || !WIFEXITED(status) || WEXITSTATUS(status)) bad = 1;
+    if (!bad) run_link(c, PATH(b->lib), objs, b->nparts);
+    _exit(127);
+}
+
+/* Starts cc on the n parts of the code, which are one library. */
+__unsafe ManyanCompBuild *_Owned _Nullable manyan_comp_build_parts(const char *__unsafe_indexable const *__unsafe_indexable src, const size_t *__unsafe_indexable n, int nparts) {
+    if (nparts < 1 || nparts > 64) return NULL;
     ManyanCompBuild *_Owned _Nullable b = calloc(1, sizeof *b);
     if (!b) return NULL;
     const char *_Nullable tmp = getenv("TMPDIR");
     snprintf(b->dir, sizeof b->dir, "%s/manyan-jit-XXXXXX", tmp && *tmp ? tmp : "/tmp");
     if (!made_dir(b->dir, sizeof b->dir)) { free(b); return NULL; }
-    const char *__null_terminated dir = PATH(b->dir);
-    snprintf(b->src, sizeof b->src, "%s/jit.c", dir);
-    snprintf(b->lib, sizeof b->lib, "%s/jit.so", dir);
-    FILE *_Nullable fp = fopen(PATH(b->src), "w");
-    int ok = fp && fwrite(src, 1, n, fp) == n;
-    if (fp && fclose(fp)) ok = 0;   /* closed even when its flush fails, as on a full disk */
+    b->nparts = nparts;
+    snprintf(b->lib, sizeof b->lib, "%s/jit.so", PATH(b->dir));
+    int ok = 1;
+    for (int i = 0; i < nparts && ok; i++) {
+        char f[4200];
+        part_path(b, i, 'c', f, sizeof f);
+        FILE *_Nullable fp = fopen(PATH(f), "w");
+        ok = fp && fwrite(__unsafe_forge_bidi_indexable(const char *, src[i], n[i]), 1, n[i], fp) == n[i];
+        if (fp && fclose(fp)) ok = 0;   /* closed even when its flush fails, as on a full disk */
+    }
     pid_t pid = ok ? fork() : -1;
     if (pid == 0) {
         setpgid(0, 0);
-        const char *__null_terminated lib = PATH(b->lib), *__null_terminated c = PATH(b->src);
+        if (nparts > 1) build_parts(b);
+        char f[4200];
+        part_path(b, 0, 'c', f, sizeof f);
         const char *_Nullable cc = getenv("MANYAN_JIT_CC");
-        run_cc(cc && *cc ? cc : "cc", lib, c);
+        run_cc(cc && *cc ? cc : "cc", PATH(b->lib), PATH(f));
         _exit(127);
     }
     if (pid < 0) { files_gone(b); free(b); return NULL; }
     setpgid(pid, pid);
     b->pid = pid, b->owner = getpid();
+    return b;
+}
+
+__unsafe ManyanCompBuild *_Owned _Nullable manyan_comp_build(const char *__counted_by(n) src, size_t n) {
+    const char *__unsafe_indexable one = src;
+    size_t len = n;
+    ManyanCompBuild *_Owned _Nullable b = NULL;
+    __unsafe { b = manyan_comp_build_parts(&one, &len, 1); }
     return b;
 }
 
@@ -180,6 +249,8 @@ struct ManyanCompUnit {
     Made *_Owned _Nullable __counted_by(capmade) made;
     size_t capbody, nbody;
     Body *_Owned _Nullable __counted_by(capbody) bodies;
+    size_t capentry, nentry;
+    Body *_Owned _Nullable __counted_by(capentry) entries;   /* the functions the library exports, in code */
     int nfn;
 };
 
@@ -199,7 +270,7 @@ size_t manyan_comp_unit_size(const ManyanCompUnit *u) { return u->code.n + u->pr
 
 void manyan_comp_unit_free(ManyanCompUnit *_Owned _Nullable u) {
     if (!u) return;
-    free(_Take(u->ln.t)), free(_Take(u->keys.s)), free(_Take(u->made)), free(_Take(u->bodies)), free(_Take(u->code.s)), free(_Take(u->protos.s)), free(_Take(u->vars));
+    free(_Take(u->ln.t)), free(_Take(u->keys.s)), free(_Take(u->made)), free(_Take(u->bodies)), free(_Take(u->entries)), free(_Take(u->code.s)), free(_Take(u->protos.s)), free(_Take(u->vars));
     free(u);
 }
 
@@ -400,7 +471,9 @@ static void place(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompNo
         place(u, tr, t, arg(tr, x, 0));
         put(t, "{ int key = ");
         value_id(u, tr, t, arg(tr, x, 1));
-        put(t, ";\nat += 2 + (int64_t)A->slot_of(T[%d], key) * %lld; }\n", tnum(u, arg(tr, x, 0)->layout), (long long)x->bits);
+        put(t, ";\nint cls = CLS[key], sl = cls < *(int *)T[%d] ? (*(int **)T[%d])[cls] : 0;\n"
+               "at += 2 + (int64_t)(sl > 0 ? sl - 1 : A->slot_of(T[%d], key)) * %lld; }\n",
+            tnum(u, x->ntab), tnum(u, x->tab), tnum(u, arg(tr, x, 0)->layout), (long long)x->bits);
         return;
     case LN_TARGET:
         put(t, "w = NXT(%lld), at = 0;\n", (long long)x->k);
@@ -612,7 +685,10 @@ static void expr_id(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanComp
     case LN_DOT: helper(u, tr, t, x); return;
     case LN_TOINT:
         if (arg(tr, x, 0)->op == LN_READ && arg(tr, x, 0)->atom) { helper(u, tr, t, x); return; }
-        break;
+        put(t, "A->toint(");   /* of the id of what it is of, found first: that may intern, moving the checker's values */
+        expr_id(u, tr, t, arg(tr, x, 0));
+        put(t, ")");
+        return;
     case LN_EVAL: if (x->n <= 15) { helper(u, tr, t, x); return; } break;
     default: if (x->t == LT_B) { put(t, "(int64_t)"); expr_b(u, tr, t, x); return; } break;
     }
@@ -624,6 +700,12 @@ static void write_value(ManyanCompUnit *u, const Tree *tr, Text *t, const Manyan
     if (x->t == LT_I && l->atom) {
         put(t, "A->write_int(T[%d], %s, %s, ", tnum(u, l->layout), w, at);
         expr_id(u, tr, t, x);
+    } else if (l->atom && l->ids) {   /* the rank of the id, as ly_rank_put finds it where it is known, put in its bits */
+        put(t, "{ int id = ");
+        value_id(u, tr, t, x);
+        put(t, ";\nLyIds *ids = *(LyIds **)T[%d];\nint r = ids && id < ids->n && ids->ok[id] != -2 ? (ids->ok[id] ? ids->rank[CLS[id]] : -1) : A->rank_put(T[%d], id);\n"
+               "if (r < 0) A->fail();\nSET(%s, %s, %lld, (uint64_t)r); }\n", tnum(u, l->ids), tnum(u, l->layout), w, at, (long long)l->bits);
+        return;
     } else {
         put(t, "A->write(T[%d], %s, %s, ", tnum(u, l->layout), w, at);
         value_id(u, tr, t, x);
@@ -883,14 +965,31 @@ static int formula_fn(ManyanCompUnit *u, const Tree *tr, const ManyanCompNode *s
     return made_as(u, entry, fn_end(u, &body, fn));
 }
 
+/* What a function the library exports was written as, at code[at]. */
+__unsafe static void exported(ManyanCompUnit *u, size_t at) {
+    if (!u->entries || u->nentry >= u->capentry) {
+        if (u->capentry > INT_MAX / 2) { u->code.oom = 1; return; }
+        size_t cap = u->capentry ? 2 * u->capentry : 32;
+        Body *_Owned _Nullable more = calloc(cap, sizeof *more);
+        if (!more) { u->code.oom = 1; return; }
+        for (size_t i = 0; u->entries && i < u->nentry && i < u->capentry; i++) more[i] = u->entries[i];
+        free(_Take(u->entries));
+        u->capentry = cap;
+        u->entries = more;
+    }
+    u->entries[u->nentry++] = (Body){at, u->code.n - at, 0, 0};
+}
+
 int manyan_comp_action(ManyanCompUnit *u, const ManyanCompNode *__counted_by(n) node, int n, const char *__null_terminated name) {
     Tree tr = {node, n};
     int nfn = u->nfn;
-    size_t ncode = u->code.n, nprotos = u->protos.n, nkeys = u->keys.n, nmade = u->nmade, nbody = u->nbody, nln = u->nln;
+    size_t ncode = u->code.n, nprotos = u->protos.n, nkeys = u->keys.n, nmade = u->nmade, nbody = u->nbody, nln = u->nln, nentry = u->nentry;
     int fn = gen_fn(u, &tr, 0, &(Kont){0, 0}, 0);
+    size_t at = u->code.n;
     put(&u->code, "void %s(void) { g%d(); }\n", name, fn);
+    exported(u, at);
     if (!u->code.oom && !u->protos.oom && !u->keys.oom) return 1;
-    u->code.n = ncode, u->protos.n = nprotos, u->keys.n = nkeys, u->nfn = nfn, u->nmade = nmade, u->nbody = nbody, u->nln = nln;   /* as before it */
+    u->code.n = ncode, u->protos.n = nprotos, u->keys.n = nkeys, u->nfn = nfn, u->nmade = nmade, u->nbody = nbody, u->nln = nln, u->nentry = nentry;   /* as before it */
     u->code.oom = u->protos.oom = u->keys.oom = 0;
     return 0;
 }
@@ -899,18 +998,44 @@ int manyan_comp_action(ManyanCompUnit *u, const ManyanCompNode *__counted_by(n) 
    arguments: 1 if it holds of the state (CUR), else 0. */
 int manyan_comp_formula(ManyanCompUnit *u, const ManyanCompNode *__counted_by(n) nodes, int n, const char *__null_terminated name) {
     Tree tr = {nodes, n};
-    size_t ncode = u->code.n, nprotos = u->protos.n, nkeys = u->keys.n, nmade = u->nmade, nbody = u->nbody, nln = u->nln;
+    size_t ncode = u->code.n, nprotos = u->protos.n, nkeys = u->keys.n, nmade = u->nmade, nbody = u->nbody, nln = u->nln, nentry = u->nentry;
     int nfn = u->nfn;
     Text body = {0};
     put(&body, "int %s(void) { return ", name);
     expr_b(u, &tr, &body, node(&tr, 0));
     put(&body, "; }\n");
+    size_t at = u->code.n;
     add_text(&u->code, &body);
+    exported(u, at);
     u->code.oom |= body.oom;
     free(_Take(body.s));
     if (!u->code.oom && !u->protos.oom && !u->keys.oom) return 1;
-    u->code.n = ncode, u->protos.n = nprotos, u->keys.n = nkeys, u->nfn = nfn, u->nmade = nmade, u->nbody = nbody, u->nln = nln;
+    u->code.n = ncode, u->protos.n = nprotos, u->keys.n = nkeys, u->nfn = nfn, u->nmade = nmade, u->nbody = nbody, u->nln = nln, u->nentry = nentry;
     u->code.oom = u->protos.oom = u->keys.oom = 0;
+    return 0;
+}
+
+/* The fingerprint of a state's words (manyan_comp_fingerprint). */
+int manyan_comp_fingerprint(ManyanCompUnit *u, const ManyanCompFpVar *__counted_by(nvars) v, int nvars, const char *__null_terminated name) {
+    if (nvars < 1 || nvars != u->nvars) return 0;
+    size_t ncode = u->code.n, nentry = u->nentry;
+    Text t = {0};
+    put(&t, "uint64_t %s(const uint64_t *w) {\nuint64_t h = 0, k;\n", name);
+    for (int i = 0; i < nvars; i++) {
+        put(&t, "k = w[%d] & %lluULL;\n", v[i].woff, v[i].bits ? (((unsigned long long)1 << v[i].bits) - 1) : 0ULL);
+        if (v[i].eh) put(&t, "{ const uint64_t *e = *(uint64_t **)T[%d];\nh = FMIX(h + (e ? e[k] : A->fp_var(%d, w + %d))); }\n", tnum(u, v[i].eh), i, v[i].woff);
+        else put(&t, "{ const uint64_t *e = *(uint64_t **)T[%d];\nconst char *m = *(char **)T[%d];\nh = FMIX(h + (e && m[k] ? e[k] : A->fp_var(%d, w + %d))); }\n",
+                 tnum(u, v[i].wh), tnum(u, v[i].whas), i, v[i].woff);
+    }
+    put(&t, "return h;\n}\n");
+    size_t at = u->code.n;
+    add_text(&u->code, &t);
+    exported(u, at);
+    u->code.oom |= t.oom;
+    free(_Take(t.s));
+    if (!u->code.oom) return 1;
+    u->code.n = ncode, u->nentry = nentry;
+    u->code.oom = 0;
     return 0;
 }
 
@@ -926,7 +1051,7 @@ int manyan_comp_init(ManyanCompUnit *u, const ManyanCompInitTab *__counted_by(nt
         seen[v] = 1, total *= tab[k].n;
     }
     free(seen);
-    size_t ncode = u->code.n;
+    size_t ncode = u->code.n, nentry = u->nentry;
     Text t = {0};
     put(&t, "int64_t %s(int64_t from, uint64_t *const *W, uint64_t *const *H) {\n", name);
     put(&t, "static const int64_t N[%d] = {", ntab);
@@ -953,11 +1078,13 @@ int manyan_comp_init(ManyanCompUnit *u, const ManyanCompInitTab *__counted_by(nt
     put(&t, "A->init_pass(h, ix);\n}\n}\nix[%d] = 0;\nint k = %d;\nwhile (k >= 0 && ++ix[k] == N[k]) ix[k] = 0, k--;\nif (k < 0) break;\n"
             "for (int j = 0; j < %d; j++) CUR(V[j]) = W[j] + ix[j] * NW[j];\n}\nreturn done;\n}\n",
         last, last - 1, ntab);
+    size_t at = u->code.n;
     add_text(&u->code, &t);
+    exported(u, at);
     u->code.oom |= t.oom;
     free(_Take(t.s));
     if (!u->code.oom && !u->protos.oom) return 1;
-    u->code.n = ncode;
+    u->code.n = ncode, u->nentry = nentry;
     u->code.oom = u->protos.oom = 0;
     return 0;
 }
@@ -966,39 +1093,254 @@ int manyan_comp_init(ManyanCompUnit *u, const ManyanCompInitTab *__counted_by(nt
 #define STR(...) STR_(__VA_ARGS__)
 #define ADD(t, s) add(t, s, sizeof s - 1)
 
-static ManyanCompBuild *_Owned _Nullable build(const Text *c) {
-    if (c->oom || !c->s || c->n > c->cap) return NULL;
-    return manyan_comp_build(c->s, c->n);
+/* A part is worth a process of cc's when the time cc spends on its bytes, 8 us each, is more than cc's own start, 1/16 s (the constants of
+   the build's due time, ly_comp_write): 125000 / 16 bytes. */
+#define PART_MIN (125000 / 16)
+
+/* What each part starts with. The library's A and T are the first part's, which the others share; its other functions are static. */
+__unsafe static void preamble(Text *c, int nparts, int first) {
+    ADD(c, "#include <stdint.h>\ntypedef struct { " STR(MANYAN_COMP_API_FIELDS) " } Api;\n");
+    if (nparts == 1) ADD(c, "static const Api *A;\nstatic void *const *T;\n");
+    else if (first) ADD(c, "#define SHARED __attribute__((visibility(\"hidden\")))\nSHARED const Api *A;\nSHARED void *const *T;\n");
+    else ADD(c, "#define SHARED __attribute__((visibility(\"hidden\")))\nextern SHARED const Api *A;\nextern SHARED void *const *T;\n");
+    if (first) ADD(c, "void comp_init(const Api *a, void *const *t) { A = a, T = t; }\n");
+    ADD(c, "#define CUR(v) ((*A->cur)[v])\n#define NXT(v) ((*A->next)[v])\n#define F (*A->frame)\n#define ASG (*A->assigned)\n#define CLS (*A->cls)\n"
+           "static inline uint64_t FMIX(uint64_t h) {\n__uint128_t m = (__uint128_t)(h ^ 0xa0761d6478bd642fULL) * 0xe7037ed1a0b428dbULL;\nreturn (uint64_t)m ^ (uint64_t)(m >> 64);\n}\n"
+           "#define FITS(v) (*A->wide || (v) == (int32_t)(v))\n"
+           "static inline uint64_t GET(const uint64_t *w, int64_t at, int64_t width) {\n"
+           "if (!width) return 0;\nint64_t i = at >> 6, s = at & 63;\nuint64_t v = w[i] >> s;\n"
+           "if (s && s + width > 64) v |= w[i + 1] << (64 - s);\nreturn width < 64 ? v & (((uint64_t)1 << width) - 1) : v;\n}\n"
+           "static inline void PUT(uint64_t *w, int64_t at, int64_t width, uint64_t v) {\n"
+           "if (!width) return;\nif (width < 64) v &= ((uint64_t)1 << width) - 1;\nint64_t i = at >> 6, s = at & 63;\n"
+           "w[i] |= v << s;\nif (s && s + width > 64) w[i + 1] |= v >> (64 - s);\n}\n"
+           "typedef struct { int *rid, *rank, *ok; int n; } LyIds;\n"
+           "static inline void SET(uint64_t *w, int64_t at, int64_t width, uint64_t v) {\n"
+           "if (!width) return;\nint64_t i = at >> 6, s = at & 63;\nuint64_t m = ((uint64_t)1 << width) - 1;\n"
+           "w[i] = (w[i] & ~(m << s)) | v << s;\nif (s + width > 64) w[i + 1] = (w[i + 1] & ~(m >> (64 - s))) | v >> (64 - s);\n}\n"
+           "static inline void CLEAR(uint64_t *w, int64_t at, int64_t n) {\n"
+           "while (n > 0) { int64_t i = at >> 6, s = at & 63, m = n < 64 - s ? n : 64 - s;\n"
+           "w[i] &= ~((m == 64 ? ~(uint64_t)0 : ((uint64_t)1 << m) - 1) << s); at += m, n -= m; }\n}\n"
+           "static inline void COPY(uint64_t *dw, int64_t dat, const uint64_t *sw, int64_t sat, int64_t n) {\n"
+           "CLEAR(dw, dat, n);\nwhile (n > 0) { int64_t m = n < 64 ? n : 64; PUT(dw, dat, m, GET(sw, sat, m)); dat += m, sat += m, n -= m; }\n}\n"
+           "static inline int NEXTR(const uint64_t *w, int64_t at, int n, int r) {\n"
+           "for (int64_t q = at + 1 + r + 1, end = at + 1 + n; q < end;) {\nint64_t s = q & 63;\nuint64_t word = w[q >> 6] >> s;\n"
+           "if (word) { int64_t b = q + __builtin_ctzll(word); return b < end ? (int)(b - at - 1) : -1; }\nq += 64 - s;\n}\nreturn -1;\n}\n");
+}
+
+/* One function of the code: its text in code, and the functions it calls (by index in the list). */
+typedef struct { size_t at, n; int entry; int *_Unchecked calls; int ncalls; } Piece;
+
+/* The c-th function p calls, by its index in the list; a call added. */
+__unsafe static int call_of(const Piece *p, int c) {
+    const int *__unsafe_indexable q = p->calls;
+    return q[c];
+}
+__unsafe static void call_put(Piece *p, int j) {
+    int *__unsafe_indexable q = p->calls;
+    q[p->ncalls++] = j;
+}
+
+/* The identifier before the first '(' of the n bytes at s: its start and length. */
+__unsafe static size_t name_of(const char *__unsafe_indexable s, size_t n, size_t *__unsafe_indexable len) {
+    size_t p = 0;
+    while (p < n && s[p] != '(') p++;
+    size_t e = p;
+    while (p > 0 && (s[p - 1] == '_' || (s[p - 1] >= '0' && s[p - 1] <= '9') || (s[p - 1] >= 'a' && s[p - 1] <= 'z') || (s[p - 1] >= 'A' && s[p - 1] <= 'Z'))) p--;
+    *len = e - p;
+    return p;
+}
+
+__unsafe static int is_ident(int c) { return c == '_' || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
+
+__unsafe static size_t name_hash(const char *__unsafe_indexable s, size_t n) {
+    size_t h = 14695981039346656037u;
+    for (size_t i = 0; i < n; i++) h = (h ^ (unsigned char)s[i]) * 1099511628211u;
+    return h;
+}
+
+/* Each piece's calls, of the others; 0 if out of memory. */
+__unsafe static int find_calls(const Text *code, Piece *__unsafe_indexable p, int np) {
+    size_t cap = 16;
+    while (cap < 2 * (size_t)np) cap *= 2;
+    int *slot = malloc(cap * sizeof *slot);   /* the pieces by their names' hashes, -1 empty */
+    if (!slot) return 0;
+    for (size_t i = 0; i < cap; i++) slot[i] = -1;
+    for (int i = 0; i < np; i++) {
+        size_t l, at = name_of(code->s + p[i].at, p[i].n, &l);
+        size_t k = name_hash(code->s + p[i].at + at, l) & (cap - 1);
+        while (slot[k] >= 0) k = (k + 1) & (cap - 1);
+        slot[k] = i;
+        p[i].calls = NULL, p[i].ncalls = 0;
+    }
+    int ok = 1;
+    for (int i = 0; i < np && ok; i++) {
+        const char *s = code->s + p[i].at;
+        int room = 0;
+        for (size_t k = 0; k < p[i].n && ok; k++) {
+            if (!is_ident(s[k]) || (k && is_ident(s[k - 1]))) continue;
+            size_t e = k;
+            while (e < p[i].n && is_ident(s[e])) e++;
+            if (e < p[i].n && s[e] == '(')
+                for (size_t h = name_hash(s + k, e - k) & (cap - 1); slot[h] >= 0; h = (h + 1) & (cap - 1)) {
+                    int j = slot[h];
+                    size_t l, at = name_of(code->s + p[j].at, p[j].n, &l);
+                    if (j == i || l != e - k || memcmp(code->s + p[j].at + at, s + k, l)) continue;
+                    if (p[i].ncalls == room) {
+                        int *more = realloc(p[i].calls, sizeof *more * (size_t)(room = room ? 2 * room : 8));
+                        if (!more) { ok = 0; break; }
+                        p[i].calls = more;
+                    }
+                    call_put(__unsafe_forge_single(Piece *, p + i), j);
+                    break;
+                }
+            k = e;
+        }
+    }
+    free(slot);
+    return ok;
+}
+
+/* The function pieces of the code in order: its bodies and what it exports, which tile it; NULL if they do not. */
+__unsafe static Piece *pieces(const ManyanCompUnit *u, int *np) {
+    size_t n = u->nbody + u->nentry;
+    Piece *p = n && n < INT_MAX ? calloc(n, sizeof *p) : NULL;
+    if (!p) return NULL;
+    size_t i = 0, b = 0, e = 0, at = 0;
+    while (i < n) {
+        int body = b < u->nbody && (e >= u->nentry || u->bodies[b].at <= u->entries[e].at);
+        const Body *x = body ? &u->bodies[b++] : &u->entries[e++];
+        if (x->at != at || !x->n) { free(p); return NULL; }
+        p[i++] = (Piece){x->at, x->n, !body, NULL, 0};
+        at += x->n;
+    }
+    if (at != u->code.n) { free(p); return NULL; }
+    *np = (int)n;
+    return p;
+}
+
+/* The prototype of a piece's function: its first line to the parenthesis that closes its parameters. */
+__unsafe static void prototype(Text *c, const Text *code, const Piece *p) {
+    size_t e = 0;
+    while (e + 2 < p->n && !(code->s[p->at + e] == ')' && code->s[p->at + e + 1] == ' ' && code->s[p->at + e + 2] == '{')) e++;
+    add(c, code->s + p->at, e + 1);
+    add(c, ";\n", 2);
+}
+
+/* The code cut into at most want parts, none calling a function of another: each exported function with all it calls, the
+   functions several of them call once in each part; the exported functions by the bytes they come to, the largest first, to the part with least. 0 if it cannot. */
+__unsafe static int cut_parts(const ManyanCompUnit *u, int want, Text *__unsafe_indexable parts) {
+    int np = 0;
+    Piece *p = pieces(u, &np);
+    if (!p) return 0;
+    int ok = find_calls(&u->code, p, np);
+    int nentry = 0;
+    for (int i = 0; i < np; i++) nentry += p[i].entry;
+    int *order = ok ? malloc(sizeof *order * (size_t)nentry) : NULL;
+    char *in = ok ? calloc((size_t)want * (size_t)np, 1) : NULL;   /* part k has piece i */
+    size_t *load = ok ? calloc((size_t)want, sizeof *load) : NULL;
+    size_t *size = ok ? calloc((size_t)nentry, sizeof *size) : NULL;   /* the bytes of each exported function's closure */
+    int *stack = ok ? malloc(sizeof *stack * (size_t)np * 2) : NULL;
+    char *seen = ok ? calloc((size_t)np, 1) : NULL;
+    char *root = ok ? calloc((size_t)want * (size_t)np, 1) : NULL;   /* part k exports piece i */
+    int parts_made = 0;
+    if (order && in && load && size && stack && seen && root) {
+        int ne = 0;
+        for (int i = 0; i < np; i++) if (p[i].entry) order[ne++] = i;
+        for (int x = 0; x < ne; x++) {   /* closure sizes */
+            memset(seen, 0, (size_t)np);
+            int top = 0;
+            stack[top++] = order[x], seen[order[x]] = 1;
+            while (top) {
+                int i = stack[--top];
+                size[x] += p[i].n;
+                for (int c = 0; c < p[i].ncalls; c++) if (!seen[call_of(&p[i], c)] && top < 2 * np) seen[call_of(&p[i], c)] = 1, stack[top++] = call_of(&p[i], c);
+            }
+        }
+        for (int x = 1; x < ne; x++) {   /* insertion sort, the largest closure first */
+            int o = order[x];
+            size_t z = size[x];
+            int y = x;
+            while (y > 0 && size[y - 1] < z) size[y] = size[y - 1], order[y] = order[y - 1], y--;
+            size[y] = z, order[y] = o;
+        }
+        for (int x = 0; x < ne; x++) {
+            int best = 0;
+            size_t least = SIZE_MAX;
+            memset(seen, 0, (size_t)np);
+            int top = 0;
+            stack[top++] = order[x], seen[order[x]] = 1;
+            size_t add_to[64] = {0};
+            while (top) {   /* the closure, and what each part would take of it that it has not */
+                int i = stack[--top];
+                for (int k = 0; k < want; k++) if (!in[(size_t)k * (size_t)np + (size_t)i]) add_to[k] += p[i].n;
+                for (int c = 0; c < p[i].ncalls; c++) if (!seen[call_of(&p[i], c)] && top < 2 * np) seen[call_of(&p[i], c)] = 1, stack[top++] = call_of(&p[i], c);
+            }
+            size_t longest = 0, cost = SIZE_MAX, copied = SIZE_MAX;
+            for (int k = 0; k < want; k++) if (load[k] > longest) longest = load[k];
+            for (int k = 0; k < want; k++) {   /* the part that leaves the longest the shortest, then copies least */
+                size_t to = load[k] + add_to[k], by = to > longest ? to : longest;
+                if (by < cost || (by == cost && add_to[k] < copied)) cost = by, copied = add_to[k], best = k;
+            }
+            least = load[best] + add_to[best];
+            load[best] = least;
+            root[(size_t)best * (size_t)np + (size_t)order[x]] = 1;
+            for (int i = 0; i < np; i++) if (seen[i]) in[(size_t)best * (size_t)np + (size_t)i] = 1;
+        }
+        for (int k = 0; k < want; k++) {
+            if (!load[k]) continue;
+            Text *c = __unsafe_forge_single(Text *, parts + parts_made++);
+            for (int i = 0; i < np; i++)   /* an exported function called by another is the library's once, in the part of its own: static in the others */
+                if (in[(size_t)k * (size_t)np + (size_t)i]) {
+                    if (p[i].entry && !root[(size_t)k * (size_t)np + (size_t)i]) ADD(c, "static ");
+                    prototype(c, &u->code, &p[i]);
+                }
+            for (int i = 0; i < np; i++)
+                if (in[(size_t)k * (size_t)np + (size_t)i]) {
+                    if (p[i].entry && !root[(size_t)k * (size_t)np + (size_t)i]) ADD(c, "static ");
+                    add(c, u->code.s + p[i].at, p[i].n);
+                }
+        }
+    }
+    for (int i = 0; i < np; i++) free(p[i].calls);
+    free(p), free(order), free(in), free(load), free(size), free(stack), free(seen), free(root);
+    return parts_made;
+}
+
+/* The build of the unit's code, in as many parts as it is cut into; NULL, with *oom, if out of memory or not started. */
+__unsafe static ManyanCompBuild *_Owned _Nullable build_code(ManyanCompUnit *u, int *oom) {
+    Text c[64] = {{0}}, part[64] = {{0}};
+    int nparts = 0, want = (int)((u->code.n + u->protos.n) / PART_MIN);
+    if (want > ncpus()) want = ncpus();
+    if (want > 64) want = 64;
+    if (want >= 2) nparts = cut_parts(u, want, part);
+    if (nparts >= 2) {
+        for (int k = 0; k < nparts; k++) preamble(&c[k], nparts, k == 0), add_text(&c[k], &part[k]), c[k].oom |= part[k].oom;
+    } else {
+        nparts = 1;
+        preamble(&c[0], 1, 1);
+        add_text(&c[0], &u->protos);
+        add_text(&c[0], &u->code);
+        c[0].oom |= u->code.oom || u->protos.oom;
+    }
+    for (int k = 0; k < 64; k++) free(_Take(part[k].s));
+    const char *__unsafe_indexable src[64] = {0};
+    size_t len[64] = {0};
+    for (int k = 0; k < nparts; k++) {
+        *oom |= c[k].oom || !c[k].s || c[k].n > c[k].cap;
+        src[k] = c[k].s, len[k] = c[k].n;
+    }
+    ManyanCompBuild *_Owned _Nullable b = *oom ? NULL : manyan_comp_build_parts(src, len, nparts);
+    for (int k = 0; k < nparts; k++) free(_Take(c[k].s));
+    return b;
 }
 
 ManyanCompBuild *_Owned _Nullable manyan_comp_build_unit(ManyanCompUnit *_Owned u, ManyanCompTable *t) {
-    Text c = {0};
-    ADD(&c, "#include <stdint.h>\ntypedef struct { " STR(MANYAN_COMP_API_FIELDS) " } Api;\n"
-            "static const Api *A;\nstatic void *const *T;\nvoid comp_init(const Api *a, void *const *t) { A = a, T = t; }\n"
-            "#define CUR(v) ((*A->cur)[v])\n#define NXT(v) ((*A->next)[v])\n#define F (*A->frame)\n#define ASG (*A->assigned)\n#define CLS (*A->cls)\n"
-            "static inline uint64_t FMIX(uint64_t h) {\n__uint128_t m = (__uint128_t)(h ^ 0xa0761d6478bd642fULL) * 0xe7037ed1a0b428dbULL;\nreturn (uint64_t)m ^ (uint64_t)(m >> 64);\n}\n"
-            "#define FITS(v) (*A->wide || (v) == (int32_t)(v))\n"
-            "static inline uint64_t GET(const uint64_t *w, int64_t at, int64_t width) {\n"
-            "if (!width) return 0;\nint64_t i = at >> 6, s = at & 63;\nuint64_t v = w[i] >> s;\n"
-            "if (s && s + width > 64) v |= w[i + 1] << (64 - s);\nreturn width < 64 ? v & (((uint64_t)1 << width) - 1) : v;\n}\n"
-            "static inline void PUT(uint64_t *w, int64_t at, int64_t width, uint64_t v) {\n"
-            "if (!width) return;\nif (width < 64) v &= ((uint64_t)1 << width) - 1;\nint64_t i = at >> 6, s = at & 63;\n"
-            "w[i] |= v << s;\nif (s && s + width > 64) w[i + 1] |= v >> (64 - s);\n}\n"
-            "static inline void CLEAR(uint64_t *w, int64_t at, int64_t n) {\n"
-            "while (n > 0) { int64_t i = at >> 6, s = at & 63, m = n < 64 - s ? n : 64 - s;\n"
-            "w[i] &= ~((m == 64 ? ~(uint64_t)0 : ((uint64_t)1 << m) - 1) << s); at += m, n -= m; }\n}\n"
-            "static inline void COPY(uint64_t *dw, int64_t dat, const uint64_t *sw, int64_t sat, int64_t n) {\n"
-            "CLEAR(dw, dat, n);\nwhile (n > 0) { int64_t m = n < 64 ? n : 64; PUT(dw, dat, m, GET(sw, sat, m)); dat += m, sat += m, n -= m; }\n}\n"
-            "static inline int NEXTR(const uint64_t *w, int64_t at, int n, int r) {\n"
-            "for (int64_t q = at + 1 + r + 1, end = at + 1 + n; q < end;) {\nint64_t s = q & 63;\nuint64_t word = w[q >> 6] >> s;\n"
-            "if (word) { int64_t b = q + __builtin_ctzll(word); return b < end ? (int)(b - at - 1) : -1; }\nq += 64 - s;\n}\nreturn -1;\n}\n");
-    add_text(&c, &u->protos);
-    add_text(&c, &u->code);
-    c.oom |= u->code.oom || u->protos.oom;
+    int oom = 0;
+    ManyanCompBuild *_Owned _Nullable b = build_code(u, &oom);
     int n = u->nln < INT_MAX ? (int)u->nln + 1 : 1;   /* not 0, which calloc may not give; an int, as tnum's */
-    if (u->nln >= INT_MAX) c.oom = 1;
+    if (u->nln >= INT_MAX) oom = 1;
     uintptr_t *_Owned _Nullable table = calloc((size_t)n, sizeof *table);
-    if (!table) c.oom = 1, n = 0;
+    if (!table) oom = 1, n = 0;
     else for (int i = 0; i < n; i++) {
         if (!u->ln.t || (size_t)i >= u->ln.n) break;
         table[i] = u->ln.t[i];
@@ -1007,7 +1349,9 @@ ManyanCompBuild *_Owned _Nullable manyan_comp_build_unit(ManyanCompUnit *_Owned 
     t->n = (size_t)n;
     t->t = table;
     manyan_comp_unit_free(u);
-    ManyanCompBuild *_Owned _Nullable b = build(&c);
-    free(_Take(c.s));
+    if (oom && b) {   /* the table is the code's: without it the code is not to run */
+        manyan_comp_abandon(b);
+        return NULL;
+    }
     return b;
 }

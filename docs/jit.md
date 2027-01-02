@@ -20,7 +20,11 @@ name, is the same and will go.
 - The lowered actions are written as C, which cc builds in the background
   once the check has run 0.2 s (a short check builds nothing); each action
   runs as its code once it is loaded, and before that as its tree. A part
-  the code does not write itself is the tree's, by a call back.
+  the code does not write itself is the tree's, by a call back. Code of more
+  than 8 KB (cc's start, 1/16 s, at 8 us a byte) is cut into parts, one for each processor at most, which cc
+  compiles at once: each exported function (an action, an invariant, Init's
+  count) goes to a part with all the functions it calls, so that a function
+  several call is in each of their parts, and none calls across parts.
 - What does not lower is the JIT's: once the check has run about twice as
   long as compiling would take, it compiles the checks, guards and actions
   of the engine's trees, the check going on meanwhile, in the workers too.

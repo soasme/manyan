@@ -445,6 +445,7 @@ test-jit: manyan
 	python3 tests/spec_runner.py "./manyan -jit-check" --strict
 	python3 tests/jit_check.py ./manyan
 	python3 tests/jit_memory.py ./manyan
+	python3 tests/jit_parts.py ./manyan
 	cd specs/init-enum && MANYAN_COMP_WAIT=1 MANYAN_JIT_AFTER=0 ../../manyan -jit -config InitEnum.cfg InitEnum | grep -q 'No error has been found'
 
 # -jit-check on the Replication models, which DIR (the models' specifications
