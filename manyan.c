@@ -28552,8 +28552,8 @@ static void layout_check_report(void) {
    and its layout's bytes; read back as the encoding it unpacks to. */
 static const uint64_t *ly_emit_words;   /* the successor next_emit is given, packed, and its values */
 static Value **ly_emit_vals;
-static int *ly_woff;   /* each variable's first word in a state's */
 
+static int *ly_woff;   /* each variable's first word in a state's */
 static uint64_t *ly_storing;   /* the words ly_store packs in */
 static size_t ly_capstore;
 
@@ -30858,16 +30858,23 @@ guard:
     return x;
 }
 
+static void ly_words_setup(void);
 typedef struct LyAct {
     Ln *root;
     void (*code)(void);   /* -comp: root compiled */
     Ln *first;   /* its first conjunct, a test of a slot of the state at a fixed place by its rank, if it is */
+    int fvar, fbits;   /* first: the variable the rank is read from, its width (0: not read in place) */
+    int64_t foff;      /* first: the rank's bit offset in the variable's words */
+    uint64_t fmask;    /* first: the rank's bits at fshift in the state's word fword (ly_cw's), 0: not read in place */
+    int fword, fshift;
+    int fcross;        /* first: its bits go on into the next word */
     int nslots;
     long ran, gave_up;
     int why;   /* where it last gave up */
 } LyAct;
 
 static LyAct **ly_acts;   /* each action's, NULL if it does not lower */
+static int ly_acts_all;   /* each action lowered */
 static int *ly_why;       /* for each that does not, where lowering failed */
 static int ly_words;      /* of a state's words: each variable's, a whole number of words */
 
@@ -30936,6 +30943,14 @@ static LyAct *ly_lower_action(Action *a) {
         if (g->op == SN_GUARD && g->a[0]->op == LN_RANK && g->a[0]->a[0]->a[0]->op == LN_FIELD
             && g->a[0]->a[0]->a[0]->a[0]->op == LN_VAR && !g->a[0]->a[0]->a[0]->a[0]->next)
             r->first = g->a[0];
+        if (r->first) {
+            Ln *at = r->first->a[0]->a[0];
+            r->fvar = at->a[0]->k, r->foff = at->k, r->fbits = r->first->l->bits;
+            r->fshift = (int)(r->foff & 63), r->fcross = r->fshift + r->fbits > 64;
+            r->fmask = r->fbits ? r->fbits < 64 ? ((uint64_t)1 << r->fbits) - 1 : ~(uint64_t)0 : 0;
+            ly_words_setup();
+            r->fword = ly_woff[r->fvar] + (int)(r->foff >> 6);
+        }
     }
     ly_fail_to = was;
     return r;
@@ -31928,6 +31943,7 @@ static int ly_lower_each(void) {
     int each = 1;
     ly_acts = xcalloc((size_t)nactions, sizeof *ly_acts);
     for (int i = 0; i < nactions; i++) each &= (ly_acts[i] = ly_lower_action(&actions[i])) != NULL;
+    ly_acts_all = each;
     return each || ly_asked;
 }
 
@@ -32191,7 +32207,7 @@ static void init_compare_done(void) {
 /* The layouts and lowered code taken for the count undone, where it is not made. */
 static void init_undo(const char *assigned) {
     for (int i = 0; i < nvars; i++) if (assigned[i]) layouts[i] = NULL, layout_why[i] = "no conjunct x \\in S of an invariant";
-    ly_invs_known = 0, ly_nifilt = ly_nifilt_asked = 0, ly_ifilt = NULL, ly_acts = NULL;
+    ly_invs_known = 0, ly_nifilt = ly_nifilt_asked = 0, ly_ifilt = NULL, ly_acts = NULL, ly_acts_all = 0;
     ly_woff = NULL;   /* the words were set up for the layouts just taken back: set up again for the ones that follow */
 }
 
@@ -32334,20 +32350,41 @@ static int init_packed(void) {
     return 1;
 }
 
-static int ly_expand(StateId idx, int a) {
+/* Whether a check or a build is still to step: once the code is loaded, nothing is. */
+static inline int ly_building(void) { return !ly_compiled || ly_unit || ly_build; }
+
+/* Whether the first guard of la, the test of a rank found false before, fails in the state loaded: no successor, as gen finds. */
+static inline int ly_guard_false(const LyAct *la) {
+    if (!la->fmask || layout_comparing) return 0;
+    uint64_t v = ly_cw[la->fword] >> la->fshift;
+    if (la->fcross) v |= ly_cw[la->fword + 1] << (64 - la->fshift);
+    uint64_t r = v & la->fmask;
+    return r < (uint64_t)la->first->ntab && la->first->tab[r] == 1;
+}
+
+static int ly_expand_run(StateId idx, int a, int tested);
+
+/* Action a in the state idx: its successors found, 0 if the engine is to. An action the loaded state's first guard of which fails is done at once. */
+static inline int ly_expand(StateId idx, int a) {
+    LyAct *la;
+    int tested = ly_acts && ly_loaded == idx && (la = ly_acts[a]);
+    if (tested && ly_guard_false(la)) {
+        if (ly_building()) ly_build_step();
+        la->ran++;
+        return 1;
+    }
+    return ly_expand_run(idx, a, tested);
+}
+
+static int ly_expand_run(StateId idx, int a, int tested) {
     if (!ly_acts && !ly_lower_each()) {
         layout_store = layout_lowering = 0;
         return 0;
     }
     LyAct *la = ly_acts[a];
-    if (!la || !ly_load(idx)) return 0;
-    ly_build_step();
-    if (la->first && !layout_comparing) {   /* false as its rank was found before: no successor, as gen finds */
-        Ln *f = la->first, *at = f->a[0]->a[0];
-        int64_t off = at->k;
-        int r = (int)ly_get(ly_cur[at->a[0]->k], &off, f->l->bits);
-        if (r < f->ntab && f->tab[r] == 1) { la->ran++; return 1; }
-    }
+    if (!la || !(ly_loaded == idx || ly_load(idx))) return 0;
+    if (ly_building()) ly_build_step();
+    if (!tested && ly_guard_false(la)) { la->ran++; return 1; }
     if (ly_capframe < la->nslots) ly_capframe = la->nslots, ly_frame = xrealloc(ly_frame, sizeof(int64_t) * (size_t)ly_capframe);
     ly_nframe = la->nslots;
     sigjmp_buf here, *was = ly_fail_to;
@@ -32623,7 +32660,7 @@ static void layout_reset(void) {
     LZ(lid_v); LZ(lid_cls); LZ(lid_n); LZ(lid_cap); LZ(lid_enc); LZ(lid_val); LZ(lid_size); LZ(ly_bool_ids); LZ(ly_int_ids);
     LZ(ly_fail_to); LZ(ly_nslots); LZ(ly_priming); LZ(ly_at); LZ(ly_free_vars); LZ(ly_shared_defs); LZ(ly_shared); LZ(ly_nshared); LZ(ly_sharing); LZ(ly_stamp);
     LZ(ly_cur); LZ(ly_next); LZ(ly_assigned); LZ(ly_nassigned); LZ(ly_capframe); LZ(ly_frame); LZ(ly_nframe); LZ(ly_own); LZ(ly_pairs); LZ(ly_cappairs); LZ(ly_npairs);
-    LZ(ly_acts); LZ(ly_ninit_held); LZ(ly_asked); LZ(ly_syml); LZ(ly_vh); LZ(ly_vq); LZ(ly_sfps); LZ(ly_csym); LZ(ly_inv_code); LZ(ly_init_run); LZ(ly_init_code); LZ(ly_build_init); LZ(ly_compiled); LZ(ln_chunk); LZ(ln_left); LZ(ln_cold); LZ(ln_cold_left); LZ(ly_build_tick); LZ(ly_unit); LZ(ly_unit_due); LZ(ly_build_t); LZ(ly_build_made); LZ(ly_build_imade); LZ(ly_build_ninv); LZ(ly_comp_from); LZ(ly_why); LZ(ly_words); LZ(ly_cw); LZ(ly_nw); LZ(ly_cid); LZ(ly_cidgen); LZ(ly_cgen); LZ(ly_out); LZ(ly_nout); LZ(ly_capout); LZ(ly_nrefused); LZ(ly_nloaded); ly_loaded = ly_refused = -1;
+    LZ(ly_acts); LZ(ly_acts_all); LZ(ly_ninit_held); LZ(ly_asked); LZ(ly_syml); LZ(ly_vh); LZ(ly_vq); LZ(ly_sfps); LZ(ly_csym); LZ(ly_inv_code); LZ(ly_init_run); LZ(ly_init_code); LZ(ly_build_init); LZ(ly_compiled); LZ(ln_chunk); LZ(ln_left); LZ(ln_cold); LZ(ln_cold_left); LZ(ly_build_tick); LZ(ly_unit); LZ(ly_unit_due); LZ(ly_build_t); LZ(ly_build_made); LZ(ly_build_imade); LZ(ly_build_ninv); LZ(ly_comp_from); LZ(ly_why); LZ(ly_words); LZ(ly_cw); LZ(ly_nw); LZ(ly_cid); LZ(ly_cidgen); LZ(ly_cgen); LZ(ly_out); LZ(ly_nout); LZ(ly_capout); LZ(ly_nrefused); LZ(ly_nloaded); ly_loaded = ly_refused = -1;
     LZ(ly_chash); LZ(ly_chashed); LZ(ly_csum); LZ(ly_cn); LZ(ly_csummed);
     LZ(ly_invs); LZ(ly_invs_known); LZ(ly_ifilt); LZ(ly_ninit_cands); LZ(ly_ninit_packed); LZ(ly_nifilt_asked); LZ(ly_nifilt); LZ(ly_inv_slots); LZ(ly_nknown); LZ(ly_nadded); LZ(ly_noutside_found); LZ(ly_nengine); LZ(ly_inv_why);
     LZ(ly_memo_bytes); LZ(ly_outside); LZ(ly_capoutside); LZ(ly_noutside); LZ(ly_compared); LZ(ly_mismatched); LZ(ly_cmp_j); LZ(ly_cmp_bad); LZ(init_tab_now); LZ(init_cmp_tabs); LZ(init_cmp_all); LZ(init_cmp_ids); LZ(init_cmp_n); LZ(init_cmp_j); LZ(init_cmp_bad);
@@ -35199,13 +35236,20 @@ static int expand_one(StateId idx) {
     if (ly_inferring) ly_infer_due();
     int lowering = layout_lowering && (strict || !strings_wide) && coverage < 0 && !tracking && !view_expr && gen_emit == next_emit;
     int packed = lowering && !dump_file && !dump_text && !layout_comparing;   /* each action lowered: the state's words alone */
-    for (int a = 0; a < nactions && packed; a++) packed = ly_lowered(a);
+    packed = packed && ly_acts_all;
     cur_state = memo_state = expanding_state = NULL;
     if (!packed) expanding_values();
     succ_count = 0;
     dump_nredo = 0;
     if (dump_file) dump_from = ftell(dump_file);
+    int loaded = packed && (ly_loaded == idx || ly_load(idx));   /* every action lowered, the state's words loaded: those whose first guard fails have no successor */
     for (int a = 0, ready = 0; a < nactions; a++) {
+        if (loaded && ly_guard_false(ly_acts[a])) {
+            if (ly_building()) ly_build_step();
+            ly_acts[a]->ran++;
+            if (a == ready) ready = a + 1;
+            continue;
+        }
         cur_action = a;
         next_state = succ;
         gen_target = succ;
