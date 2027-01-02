@@ -82,12 +82,14 @@ def line (s : String) : String :=
   | [e, v] =>
     match parse e, parse v with
     | .ok e, .ok v => answer do
+      checkValue e
+      checkValue v
       let a ← evalE e.rewriteForms
       let b ← evalE v.rewriteForms
       pure (if ← (world .exec {}).eq a b then "same" else s!"differs: {a.show}")
     | .error why, _ | _, .error why => s!"error: {why}"
   | _ => match parse s with
-    | .ok e => answer (Val.show <$> evalE e.rewriteForms)
+    | .ok e => answer (checkValue e *> Val.show <$> evalE e.rewriteForms)
     | .error why => s!"error: {why}"
 
 partial def loop (stdin stdout : IO.FS.Stream) : IO Unit := do
@@ -130,6 +132,7 @@ def proofLine (s : String) : String :=
   | [e, v] =>
     match parse e, parse v with
     | .ok e₁, .ok e₂ =>
+      if let .error _ := checkValue e₁ *> checkValue e₂ then open_ else
       let θ := Spec.Model.letKinds (.op "=" [e₁.rewriteForms, e₂.rewriteForms])
       if h₁ : core θ e₁.rewriteForms then if h₂ : core θ e₂.rewriteForms then
         match ha : evalE e₁.rewriteForms, hb : evalE e₂.rewriteForms with
@@ -143,6 +146,7 @@ def proofLine (s : String) : String :=
   | _ =>
     match parse s with
     | .ok e =>
+      if let .error _ := checkValue e then open_ else
       if hc : core (Spec.Model.letKinds e.rewriteForms) e.rewriteForms then
         match hv : evalE e.rewriteForms with
         | .ok _ => Spec.Model.claim (Spec.Model.model_value_forms.{0} hc hv) "proved"

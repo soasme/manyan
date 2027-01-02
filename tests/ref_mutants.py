@@ -505,6 +505,18 @@ MUTANTS = [
      "  match nameMark defs defs.length y, defs.lookup y with\n  | _, some ([], .bind b x s body) =>"),
     ("a module not of the fragment whose model answer is unknown proved not", 'Manyanlib/Ref/Spec/Report.lean',
      '| .error (.unknown why) => [s!"unknown: {why}"]\n', '| .error (.unknown _) => [s!"not proved: {fragmentWhy m cfg w (some md)} is not of the fragment"]\n'),
+    ("an ASSUME read for a name it binds with no name of the module in scope", 'Manyanlib/Ref/Check.lean',
+     'a.rebinds (scopeAt m.defs.length)', 'a.rebinds []'),
+    ("a bare value allowed to bind a name it has bound already", 'Manyanlib/Ref/Check.lean',
+     'if let some x := e.rebinds [] then undef', 'if let some x := (none : Option _root_.String) then undef'),
+    ("a value not read for a name it binds twice before its answer", 'Main.lean',
+     'answer (checkValue e *> Val.show <$> evalE', 'answer (Val.show <$> evalE'),
+    ("a value compared with another not read for a name it binds twice, of the second", 'Main.lean',
+     '      checkValue e\n      checkValue v\n', '      checkValue e\n'),
+    ("a value not read for a name it binds twice before its proof line", 'Main.lean',
+     '      if let .error _ := checkValue e then open_ else\n      if hc', '      if hc'),
+    ("two values compared not read for a name they bind twice before their proof line", 'Main.lean',
+     'checkValue e₁ *> checkValue e₂', 'checkValue e₁'),
 ]
 
 def failing():
