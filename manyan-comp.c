@@ -614,7 +614,10 @@ static void expr_id(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanComp
     case LN_DOT: helper(u, tr, t, x); return;
     case LN_TOINT:
         if (arg(tr, x, 0)->op == LN_READ && arg(tr, x, 0)->atom) { helper(u, tr, t, x); return; }
-        break;
+        put(t, "A->toint(");   /* of the id of what it is of, found first: that may intern, moving the checker's values */
+        expr_id(u, tr, t, arg(tr, x, 0));
+        put(t, ")");
+        return;
     case LN_EVAL: if (x->n <= 15) { helper(u, tr, t, x); return; } break;
     default: if (x->t == LT_B) { put(t, "(int64_t)"); expr_b(u, tr, t, x); return; } break;
     }

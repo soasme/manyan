@@ -32482,6 +32482,11 @@ static void cr_assign_to(void *s, uint64_t *w) { ly_assign_to(s, w); }
 static int cr_assign_holds(void *s) { return ly_assign_holds(s); }
 static int cr_formula(void *s, int by_gen) { return ly_formula_by(s, by_gen); }
 static int64_t cr_dot(void *x, int id) { return ly_dot(x, id); }
+static int64_t cr_toint(int64_t id) {   /* the integer of an id, as ly_id's LN_TOINT */
+    Value *v = lid_v[id];
+    if (v->kind != V_INT) ly_fail();
+    return v->u.i;
+}
 static int64_t cr_toint_rank(void *x, int k) { return ly_toint_rank(x, k); }
 static int cr_rank_id(void *l, int id) { return ly_rank_in(l, id); }   /* for x \\in S only */
 static int cr_rank_put(void *l, int id) { return ly_rank_put(l, id); }
@@ -32501,7 +32506,7 @@ static ManyanCompApi ly_api = {&ly_cur, &ly_next, &ly_frame, &ly_assigned, &ly_n
                                cr_fail, cr_id, cr_b, ly_ids_equal, cr_rid, cr_value_id, cr_slot_of, cr_dom_list, cr_elements,
                                cr_next_passing, ly_found, cr_assign_to, cr_assign_holds, cr_formula, ly_bool_id, ly_int_id,
                                cr_dot, cr_toint_rank, cr_rank_id, cr_rank_put, cr_write, cr_write_int, cr_place, cr_gen, cr_count, cr_eval, cr_read,
-                               ly_begin, ly_init_pass};
+                               ly_begin, ly_init_pass, cr_toint};
 
 /* x as the compiler takes it, at the end of the *n nodes of *all (of room *cap): its index. */
 static int ly_comp_node(ManyanCompNode **all, int *n, int *cap, Ln *x) {

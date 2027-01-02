@@ -110,7 +110,7 @@ struct ManyanCompNode {
     void (*write)(void *layout, uint64_t *w, int64_t at, int id); void (*write_int)(void *layout, uint64_t *w, int64_t at, int64_t v); \
     void (*place)(void *ln, uint64_t **w, int64_t *at); void (*gen)(void *ln, int nk, void *const *ks, const int *is); \
     int64_t (*count)(void *ln); int64_t (*eval)(void *ln, const int64_t *key); int64_t (*read)(void *ln, uint64_t *w, int64_t at); \
-    void (*begin)(void); void (*init_pass)(uint64_t h, const int64_t *ix);
+    void (*begin)(void); void (*init_pass)(uint64_t h, const int64_t *ix); int64_t (*toint)(int64_t id);
 
 typedef struct ManyanCompUnit ManyanCompUnit;   /* C being written */
 
