@@ -238,7 +238,7 @@ theorem Core.eq_inv {O R o} {a b : Expr} (ce : Core θ O R (.op o [a, b])) (hO :
 
 /-- `A \cdot B`: `A` and `B` of the fragment, and a module with no recursive operator. -/
 theorem Core.cdot_inv {O R o} {a b : Expr} (ce : Core θ O R (.op o [a, b])) (hO : o ∉ O) (ho : o = "\\cdot") :
-    (θ.enab = true ∨ θ.cdotU = true) ∧ Core θ O R a ∧ Core θ O R b := by
+    ((θ.enab = true ∨ θ.deep = true) ∨ θ.cdotU = true) ∧ Core θ O R a ∧ Core θ O R b := by
   cases ce with
   | op ho' _ => subst ho; exact absurd ho' (by decide)
   | call ho' _ => exact absurd ho' hO
@@ -1968,7 +1968,10 @@ theorem FcnRep.blind {ι : _root_.String → U} {w₀ w : World} (hb : w₀.Blin
 
 /-- Names bound to what they stand for in `w` are bound to it in `w₀`, the oracle removed: at the depth that `w`'s answer to
 `ENABLED` shifts them to (`Kinds.shift`), which `w₀`, with no answer, does not. -/
-theorem EnvRep.blind {ι : _root_.String → U} {Δ : Env} {w₀ w : World} (hb : w₀.Blind w) {N : _root_.Nat}
+theorem EnvRep.blind (hM : M.Axioms) {ι : _root_.String → U} {Δ : Env} {w₀ w : World} (hb : w₀.Blind w)
+    (ihLow : ∀ j N', j ≤ N' → ∀ {O R} σ m, StRep M ι σ m → ∀ ρ ρ' e v,
+      EnvRep M ι θ Δ w₀ N' O R ρ ρ' → Core θ O R e → (tie Oracle.exec w₀ j).ev σ ρ e = .ok v → Rep M ι v (M.den ρ' e m))
+    {N : _root_.Nat}
     {O R : List _root_.String} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ w N O R ρ ρ') :
     EnvRep M ι θ Δ w₀ (N + θ.shift w) O R ρ ρ' := by
   have h0 : θ.shift w₀ = 0 := Kinds.shift_blind hb.enabled
@@ -1980,8 +1983,10 @@ theorem EnvRep.blind {ι : _root_.String → U} {Δ : Env} {w₀ w : World} (hb 
   | setExpr hx hR cd _ _ hcd ih0 ih => exact .setExpr hx hR cd ih0 ih hcd
   | self _ ih => exact .self ih
   | fcn hf hfc hfl hL hc hF hx hxR cb hs hLe hFix _ _ hcd ihc ih =>
-    rw [Kinds.shift_nonflat hfl, Nat.add_zero] at ih ihc ⊢
-    exact .fcn hf hfc hfl hL hc (hF.blind hb) hx hxR cb hs hLe (fun k a A r ca ra e => hFix k a A r ca ra (app_blind_ok hb e)) ihc ih hcd
+    exact .fcn hf hfc hfl hL hc
+      (FcnRep.raise hM ihLow hx hxR hf hfc hfl hcd cb hs hLe (fun k a A r ca ra e => hFix k a A r ca ra (app_blind_ok hb e))
+        (Nat.le_add_right _ _) (hF.blind hb) ihc)
+      hx hxR cb hs hLe (fun k a A r ca ra e => hFix k a A r ca ra (app_blind_ok hb e)) ihc ih hcd
   | recNat hn _ _ hcd ih0 ih => exact .recNat hn ih0 ih hcd
   | fcnLit hf hfc hR hl _ _ hcd ih0 ih => exact .fcnLit hf hfc hR hl ih0 ih hcd
   | hide hx hO _ ih => exact .hide hx hO ih
@@ -2156,10 +2161,10 @@ its own, ref's answer is what `den` has `A \cdot B` mean, in every model, wherev
 operator (`Kinds.enab`, recursive functions carried by `EnvRep.raiseFcn`): the search in `w₀` at depth `k` is what `A \cdot B` asks of every model (`cdot_rep`). -/
 theorem cdotOk_oracle (hM : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι) {w w₀ : World} (hb : w₀.Blind w)
     (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING", "$any"], x ∉ w.vars) {k : _root_.Nat}
-    (hcd : w.cdot = some (cdotBy (tie Oracle.exec w₀ k))) :
+    (hcd : w.cdot = some (cdotBy (tie Oracle.exec w₀ k))) (hen : w.enabled.isSome = true) (hk : k + 1000 ≤ θ.depth) :
     ∀ {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U},
     StRep M ι σ m → ∀ {ρ : Env} {ρ' : Scope U} {A B : Expr} {v : Val},
-    (θ.enab = true ∨ (θ.cdotU = true ∧ (∀ y, Mentions y A → θ.ag y = true) ∧ (∀ y, Mentions y B → θ.ag y = true))) →
+    (θ.enab = true ∨ θ.deep = true ∨ (θ.cdotU = true ∧ (∀ y, Mentions y A → θ.ag y = true) ∧ (∀ y, Mentions y B → θ.ag y = true))) →
     EnvRep M ι θ w.defs w N O R ρ ρ' → Core θ O R A →
     Core θ O R B → (tie Oracle.exec w n).eval σ ρ (.op "\\cdot" [A, B]) = .ok v →
     Rep M ι v (M.den ρ' (.op "\\cdot" [A, B]) m) := by
@@ -2168,14 +2173,21 @@ theorem cdotOk_oracle (hM : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh 
   have hl' : (tie Oracle.exec w n).lookup ρ "\\cdot" = none := by rw [lookup_eq]; exact hl.1
   obtain ⟨ρ₁, hrk, hA', hB'⟩ : ∃ ρ₁ : Scope U, EnvRep M ι θ w.defs w₀ (k + 1000) O R ρ ρ₁ ∧ M.den ρ₁ A = M.den ρ' A ∧
       M.den ρ₁ B = M.den ρ' B := by
-    rcases hdis with hfl | ⟨hcu, hA, hB⟩
-    · have hr' := hr.blind hb
+    have ihLow : ∀ j N', j ≤ N' → ∀ {O R} σ m, StRep M ι σ m → ∀ ρ ρ' e v,
+        EnvRep M ι θ w.defs w₀ N' O R ρ ρ' → Core θ O R e → (tie Oracle.exec w₀ j).ev σ ρ e = .ok v → Rep M ι v (M.den ρ' e m) :=
+      fun j N' hj' {_ _} σ m hs ρ ρ' e v hr ce ev => ev_sound hM hι (w := w₀) hb.defs
+        (fun x hx => by rw [hb.vars]; exact hv x hx) (enabledOk_blind hb.defs hb.states ⟨hb.enabled, hb.cdot⟩) hs hr hj' ce ev
+    rcases hdis with hfl | hdp | ⟨hcu, hA, hB⟩
+    · have hr' := hr.blind hM hb ihLow
       rw [Kinds.shift_enab hfl, Nat.add_zero] at hr'
-      exact ⟨ρ', EnvRep.raiseFcn hM (θ.recs_enab hfl)
-        (fun j N' hj' {_ _} σ m hs ρ ρ' e v hr ce ev => ev_sound hM hι (w := w₀) hb.defs
-          (fun x hx => by rw [hb.vars]; exact hv x hx) (enabledOk_blind hb.defs hb.states ⟨hb.enabled, hb.cdot⟩) hs hr hj' ce ev)
-        hr' (k + 1000), rfl, rfl⟩
-    · obtain ⟨ρ₁, e1, a1⟩ := (hr.blind hb).raise_unread hcu (k + 1000)
+      exact ⟨ρ', EnvRep.raiseFcn hM (θ.recs_enab hfl) ihLow hr' (k + 1000), rfl, rfl⟩
+    · by_cases he : θ.enab = true
+      · have hr' := hr.blind hM hb ihLow
+        rw [Kinds.shift_enab he, Nat.add_zero] at hr'
+        exact ⟨ρ', EnvRep.raiseFcn hM (θ.recs_enab he) ihLow hr' (k + 1000), rfl, rfl⟩
+      · have hsh : θ.shift w = θ.depth := by simp [Kinds.shift, hdp, he, hen]
+        exact ⟨ρ', ((hr.blind hM hb ihLow).mono (by omega)), rfl, rfl⟩
+    · obtain ⟨ρ₁, e1, a1⟩ := (hr.blind hM hb ihLow).raise_unread hcu (k + 1000)
       exact ⟨ρ₁, e1, den_agree A fun y hy => a1 y (hA y hy), den_agree B fun y hy => a1 y (hB y hy)⟩
   have hden : M.den ρ' (.op "\\cdot" [A, B]) m = M.ofProp (∃ t, M.holds (M.den ρ' A { cur := m.cur, nxt := t }) ∧
       M.holds (M.den ρ' B { cur := t, nxt := m.nxt })) := by
@@ -2221,23 +2233,24 @@ theorem enabledOk_oracle (hM : M.Axioms) {ι : _root_.String → U} (hι : M.Fre
     (hk : k + 1000 ≤ θ.depth) :
     EnabledOk M ι θ w.defs w := by
   obtain ⟨hen, hcd⟩ := hen
-  refine ⟨fun hfl n N O R σ m hs ρ ρ' A v hr ce ev => ?_, fun {_ _ _ _ _ _} => cdotOk_oracle hM hι hb hv hcd⟩
+  refine ⟨fun hfl n N O R σ m hs ρ ρ' A v hr ce ev => ?_, fun {_ _ _ _ _ _} => cdotOk_oracle hM hι hb hv hcd (by simp [hen]) hk⟩
   have hl := hr.lookup_op (show "ENABLED" ∈ reserved by simp [reserved]) (by decide) (by decide)
   have hl' : (tie Oracle.exec w n).lookup ρ "ENABLED" = none := by rw [lookup_eq]; exact hl.1
   -- the search runs in `w₀`, which has no oracle (`EnabledOk` of it is `enabledOk_blind`), so `ev_sound` there is the
   -- soundness `EnvRep.raiseFcn` reads: the environment, recursive functions in it too, is raised to the search's depth
+  have ihLow : ∀ j N', j ≤ N' → ∀ {O R} σ m, StRep M ι σ m → ∀ ρ ρ' e v,
+      EnvRep M ι θ w.defs w₀ N' O R ρ ρ' → Core θ O R e → (tie Oracle.exec w₀ j).ev σ ρ e = .ok v → Rep M ι v (M.den ρ' e m) :=
+    fun j N' hj' {_ _} σ m hs ρ ρ' e v hr ce ev => ev_sound hM hι (w := w₀) hb.defs
+      (fun x hx => by rw [hb.vars]; exact hv x hx) (enabledOk_blind hb.defs hb.states ⟨hb.enabled, hb.cdot⟩) hs hr hj' ce ev
   have hrk : EnvRep M ι θ w.defs w₀ (k + 1000) O R ρ ρ' := by
     by_cases he : θ.enab = true
-    · have hr' := hr.blind hb
+    · have hr' := hr.blind hM hb ihLow
       rw [Kinds.shift_enab he, Nat.add_zero] at hr'
-      exact EnvRep.raiseFcn hM (θ.recs_enab he)
-        (fun j N' hj' {_ _} σ m hs ρ ρ' e v hr ce ev => ev_sound hM hι (w := w₀) hb.defs
-          (fun x hx => by rw [hb.vars]; exact hv x hx) (enabledOk_blind hb.defs hb.states ⟨hb.enabled, hb.cdot⟩) hs hr hj' ce ev)
-        hr' (k + 1000)
+      exact EnvRep.raiseFcn hM (θ.recs_enab he) ihLow hr' (k + 1000)
     · -- a recursive operator beside: the names already stand for the search's depth (`Kinds.shift`)
-      have hf : θ.flat = true := hfl.resolve_left he
+      have hf : θ.deep = true := hfl.resolve_left he
       have hsh : θ.shift w = θ.depth := by simp [Kinds.shift, hf, he, hen]
-      exact (hr.blind hb).mono (by omega)
+      exact (hr.blind hM hb ihLow).mono (by omega)
   have hden : M.den ρ' (.op "ENABLED" [A]) m = M.ofProp (∃ t, M.holds (M.den ρ' A { cur := m.cur, nxt := t })) := by
     rw [den, hl.2]; rfl
   -- the answer of the search from the state `s`, which `m.cur` stands for
