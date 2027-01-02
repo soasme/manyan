@@ -693,6 +693,12 @@ MUTANTS = [
      '      if let .error _ := checkValue e then open_ else\n      if hc', '      if hc'),
     ("two values compared not read for a name they bind twice before their proof line", 'Main.lean',
      'checkValue e₁ *> checkValue e₂', 'checkValue e₁'),
+    ("a function over Nat applied at a negative numeral written as its LET", 'Manyanlib/Ref/Spec/OpenOperand.lean',
+     '(s == "Nat" && 0 ≤ n)', '(s == "Nat")'),
+    ("a function applied inside a LET written without the LET", 'Manyanlib/Ref/Spec/OpenOperand.lean',
+     '(g.applyAt n).map (.letIn y [] d)', 'g.applyAt n'),
+    ("a function applied on one side of = written as its LET, the other as it is", 'Manyanlib/Ref/Spec/OpenOperand.lean',
+     '| .op "=" [a, b] => .op "=" [a.beta, b.beta]', '| .op "=" [a, b] => .op "=" [a.beta, b]'),
 ]
 
 def failing():

@@ -68,4 +68,26 @@ theorem Expr.callNode_op (T : List _root_.String) (Ig : List (_root_.String × L
   simp only [Expr.callNode]
   cases Ig.lookup o <;> exact ⟨_, rfl⟩
 
+/-- The names `Expr.beta` reads by what they mean: no scope it is read in binds them. -/
+def betaOps : List String := ["app", "Nat", "Int", "=", "#"]
+
+/-- `[x \in Nat |-> b][n]` (`Int`: any `n`) as `LET x == n IN b`, and where a `LET` holds the function, inside it. -/
+def Expr.applyAt (n : Int) : Expr → Option Expr
+  | .bind .fcn x (.name s) b => if s == "Int" || (s == "Nat" && 0 ≤ n) then some (.letIn x [] (.int n) b) else none
+  | .letIn y [] d g => if betaOps.contains y then none else (g.applyAt n).map (.letIn y [] d)
+  | _ => none
+
+/-- A function over `Nat` or `Int` applied to a numeral, as the `LET`s of its arguments. -/
+def Expr.betaApp : Expr → Expr → Expr
+  | f, .int n => (f.applyAt n).getD (.op "app" [f, .int n])
+  | f, a => .op "app" [f, a]
+
+/-- `e` with each function over `Nat` or `Int` applied to a numeral, through `=`, `#` and applications, written
+as the `LET`s of its arguments: ref keeps such a function unevaluated, where a `LET` is a value. -/
+def Expr.beta : Expr → Expr
+  | .op "app" [f, a] => Expr.betaApp f.beta a.beta
+  | .op "=" [a, b] => .op "=" [a.beta, b.beta]
+  | .op "#" [a, b] => .op "#" [a.beta, b.beta]
+  | e => e
+
 end Manyanlib.Ref

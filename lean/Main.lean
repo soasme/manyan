@@ -84,12 +84,12 @@ def line (s : String) : String :=
     | .ok e, .ok v => answer do
       checkValue e
       checkValue v
-      let a ← evalE e.rewriteForms
-      let b ← evalE v.rewriteForms
+      let a ← evalE e.rewriteForms.beta
+      let b ← evalE v.rewriteForms.beta
       pure (if ← (world .exec {}).eq a b then "same" else s!"differs: {a.show}")
     | .error why, _ | _, .error why => s!"error: {why}"
   | _ => match parse s with
-    | .ok e => answer (checkValue e *> Val.show <$> evalE e.rewriteForms)
+    | .ok e => answer (checkValue e *> Val.show <$> evalE e.rewriteForms.beta)
     | .error why => s!"error: {why}"
 
 partial def loop (stdin stdout : IO.FS.Stream) : IO Unit := do
@@ -133,9 +133,9 @@ def proofLine (s : String) : String :=
     match parse e, parse v with
     | .ok e₁, .ok e₂ =>
       if let .error _ := checkValue e₁ *> checkValue e₂ then open_ else
-      let θ := Spec.Model.letKinds (.op "=" [e₁.rewriteForms, e₂.rewriteForms])
-      if h₁ : core θ e₁.rewriteForms then if h₂ : core θ e₂.rewriteForms then
-        match ha : evalE e₁.rewriteForms, hb : evalE e₂.rewriteForms with
+      let θ := Spec.Model.letKinds (.op "=" [e₁.rewriteForms.beta, e₂.rewriteForms.beta])
+      if h₁ : core θ e₁.rewriteForms.beta then if h₂ : core θ e₂.rewriteForms.beta then
+        match ha : evalE e₁.rewriteForms.beta, hb : evalE e₂.rewriteForms.beta with
         | .ok a, .ok b =>
           match hr : (world .exec {}).eq a b with
           | .ok _ => Spec.Model.claim (Spec.Model.model_same_forms.{0} (θ := θ) (Spec.Model.letKinds_depth _) h₁ h₂ ha hb hr) "proved"
@@ -147,9 +147,9 @@ def proofLine (s : String) : String :=
     match parse s with
     | .ok e =>
       if let .error _ := checkValue e then open_ else
-      if hc : core (Spec.Model.letKinds e.rewriteForms) e.rewriteForms then
-        match hv : evalE e.rewriteForms with
-        | .ok _ => Spec.Model.claim (Spec.Model.model_value_forms.{0} (θ := Spec.Model.letKinds e.rewriteForms) (Spec.Model.letKinds_depth _) hc hv) "proved"
+      if hc : core (Spec.Model.letKinds e.rewriteForms.beta) e.rewriteForms.beta then
+        match hv : evalE e.rewriteForms.beta with
+        | .ok _ => Spec.Model.claim (Spec.Model.model_value_forms.{0} (θ := Spec.Model.letKinds e.rewriteForms.beta) (Spec.Model.letKinds_depth _) hc hv) "proved"
         | .error (.undef _) => undef e
         | .error _ => open_
       -- a set expression, or a tuple, record or function of set expressions, whose value ref writes out

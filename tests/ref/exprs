@@ -303,3 +303,7 @@ LET At(f, k) == f[k] IN \A n \in {1, 2} : LET m(a) == a IN At([i \in Nat |-> i],
 (CHOOSE x : TRUE) = 1
 (CHOOSE x : TRUE) = (CHOOSE y : TRUE)
 (CHOOSE x : TRUE) = (CHOOSE x : x = x)
+[i \in Nat |-> [j \in Nat |-> i + j]][1][2]
+[i \in Nat |-> [j \in Nat |-> i + j]][1][2] = 3
+[i \in Nat |-> [j \in Nat |-> i + j]][1][2] = 4
+[i \in Nat |-> [j \in Nat |-> i + j]][-1][2]
