@@ -4025,9 +4025,8 @@ struct Def {
     void *fast_fcn;       /* a function definition's compiled bodies (lambda_fast) */
     unsigned char smemo;  /* 0 unknown, 1 its calls (an instance: through it) kept for the state expanded (state_memo_call), 2 not */
     unsigned char unkept; /* calls in a row whose arguments were not of one value each */
-    unsigned char vmemo;  /* 1: its calls of other arguments are not kept (vmemo_call), which cost more than they saved */
-    unsigned vcalls;      /* such calls */
-    int64_t vspent, vsaved;   /* the nanoseconds keeping them took, and the evaluations found again would have */
+    unsigned char vmemo;  /* 1: its calls of other arguments are not kept (vmemo_call), too few found again */
+    unsigned short vmisses;   /* such calls in a row not found */
     int local;
     const char *builtin;  /* D_PARAM: an operator named as one of SANY's built-in operators, as \in in _ \in _: the name SANY reports */
     int scoped;           /* D_OP: a subexpression of a LET definition, evaluated in its call's scope */
@@ -20456,7 +20455,7 @@ static void memo_room(void) {
 #define VMEMOS 4096
 #define VMEMO_BYTES ((size_t)64 << 20)
 #define VMEMO_PARTS 4096   /* parts of the arguments, hashed and copied */
-typedef struct { Def *d, *path[4]; uint64_t h; Value *a[MEMO_ARGS], *v; int keep_lazy; int64_t ns; } VMemo;   /* ns: what evaluating it took */
+typedef struct { Def *d, *path[4]; uint64_t h; Value *a[MEMO_ARGS], *v; int keep_lazy; } VMemo;
 static VMemo *vmemos;
 static Arena vmemo_arena;
 
@@ -20525,7 +20524,7 @@ static int memo_same(Value *a, Value *b) {
 /* The calls vmemo_call found last, by their arguments' addresses: a call
    of the same arguments, none of whose memory was let go since (as
    LambdaMemo), is the same call, found without hashing them. */
-typedef struct { Def *d, *path[4]; Value *a[MEMO_ARGS], *v; unsigned frees, closes; int depth, keep_lazy; int64_t ns; } VMemoAt;
+typedef struct { Def *d, *path[4]; Value *a[MEMO_ARGS], *v; unsigned frees, closes; int depth, keep_lazy; } VMemoAt;
 static VMemoAt vmemo_at[1024];
 
 /* A value kept, copied where the caller is. */
@@ -20540,67 +20539,40 @@ static unsigned closes_below(int depth) {
     return closes;
 }
 
-static int64_t clock_ns(void) {
-    struct timespec t;
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return (int64_t)t.tv_sec * 1000000000 + t.tv_nsec;
-}
-
-/* A call of d kept, its keeping took spent ns, and the evaluation it found
-   again would have taken saved: past each 256 calls, d's calls are kept no
-   more if they have cost more than they saved. */
-static void vmemo_paid(Def *d, int64_t spent, int64_t saved) {
-    d->vspent += spent, d->vsaved += saved;
-    if (++d->vcalls % 256 == 0 && d->vsaved < d->vspent) d->vmemo = 1;
-}
-
 static Value *vmemo_call(Def *d, Value **a, int n, Inst *inst, Def **path) {
     Env *env = NULL;
     for (int i = 0; i < n; i++) env = mk_binding(d->params[i], a[i], env);
     Ctx body = {env, inst};
     if (d->vmemo) return eval_body(d->body, body);
-    int64_t begun = clock_ns();
     uint64_t ha = fmix((uint64_t)(uintptr_t)d);
     for (int i = 0; i < n; i++) ha = fmix(ha ^ (uint64_t)(uintptr_t)a[i]);
     VMemoAt *q = &vmemo_at[ha & 1023];
     int at = q->d == d && q->frees == value_frees && q->depth <= nregions && q->keep_lazy == keep_lazy && !memcmp(q->path, path, sizeof q->path);
     for (int i = 0; i < n && at; i++) at = q->a[i] == a[i];
-    if (at && q->closes == closes_below(q->depth)) {
-        Value *v = memo_out(q->v);
-        vmemo_paid(d, clock_ns() - begun, q->ns);
-        return v;
-    }
+    if (at && q->closes == closes_below(q->depth)) return memo_out(q->v);
     long budget = VMEMO_PARTS;
     uint64_t h = fmix((uint64_t)(uintptr_t)d);
     for (int i = 0; i < 4; i++) h = fmix(h ^ (uint64_t)(uintptr_t)path[i]);
     for (int i = 0; i < n; i++) {
         uint64_t x = memo_hash(a[i], &budget);
-        if (!x) {
-            vmemo_paid(d, clock_ns() - begun, 0);
-            return eval_body(d->body, body);
-        }
+        if (!x) return eval_body(d->body, body);
         h = wymix(h ^ x, (uint64_t)i ^ 0xe7037ed1a0b428dbULL);
     }
     if (!vmemos) vmemos = xcalloc(VMEMOS, sizeof *vmemos);
     VMemo *m = &vmemos[h & (VMEMOS - 1)];
     int hit = m->d == d && m->h == h && m->keep_lazy == keep_lazy && !memcmp(m->path, path, sizeof m->path);
     for (int i = 0; i < n && hit; i++) hit = memo_same(m->a[i], a[i]);
-    VMemoAt found = {d, {path[0], path[1], path[2], path[3]}, {0}, NULL, value_frees, closes_below(nregions), nregions, keep_lazy, 0};
+    VMemoAt found = {d, {path[0], path[1], path[2], path[3]}, {0}, NULL, value_frees, closes_below(nregions), nregions, keep_lazy};
     memcpy(found.a, a, sizeof(Value *) * (size_t)n);
     if (hit) {
-        found.v = m->v, found.ns = m->ns, *q = found;
-        Value *v = memo_out(m->v);
-        vmemo_paid(d, clock_ns() - begun, m->ns);
-        return v;
+        d->vmisses = 0;
+        found.v = m->v, *q = found;
+        return memo_out(m->v);
     }
+    if (++d->vmisses == 4096) d->vmemo = 1;
     unsigned long seen = effects;
-    int64_t evaluating = clock_ns();
     Value *v = eval_body(d->body, body);
-    int64_t evaluated = clock_ns();
-    if (effects != seen || v->kind == V_LAZY || v->kind == V_LAMBDA || v->kind == V_OPER) {
-        vmemo_paid(d, evaluating - begun, 0);
-        return v;
-    }
+    if (effects != seen || v->kind == V_LAZY || v->kind == V_LAMBDA || v->kind == V_OPER) return v;
     if (arena_bytes(&vmemo_arena) > VMEMO_BYTES) {
         arena_reset(&vmemo_arena);
         memset(vmemos, 0, VMEMOS * sizeof *vmemos);
@@ -20609,14 +20581,12 @@ static Value *vmemo_call(Def *d, Value **a, int n, Inst *inst, Def **path) {
     Arena *saved = arena;
     arena = &vmemo_arena;
     budget = VMEMO_PARTS;
-    VMemo k = {d, {path[0], path[1], path[2], path[3]}, h, {0}, copy_value(v, &budget), keep_lazy, evaluated - evaluating};
+    VMemo k = {d, {path[0], path[1], path[2], path[3]}, h, {0}, copy_value(v, &budget), keep_lazy};
     for (int i = 0; i < n && k.v; i++) if (!(k.a[i] = copy_value(a[i], &budget))) k.v = NULL;
     arena = saved;
-    if (k.v) {
-        *m = k;
-        if (value_frees == found.frees && closes_below(found.depth) == found.closes) found.v = k.v, found.ns = k.ns, *q = found;   /* the arguments still as they were */
-    }
-    vmemo_paid(d, evaluating - begun + clock_ns() - evaluated, 0);
+    if (!k.v) return v;
+    *m = k;
+    if (value_frees == found.frees && closes_below(found.depth) == found.closes) found.v = k.v, *q = found;   /* the arguments still as they were */
     return v;
 }
 
@@ -22372,10 +22342,6 @@ static int mixed_range(Value *v) {
     return 0;
 }
 static int sym_compares;   /* such a value was permuted: the states are compared too, as TLC */
-/* The states compared without an error, by the fold of their values as they
-   are (the identity's): the comparison gives the same again. */
-#define SYM_COMPARED (1 << 18)
-static uint64_t *sym_compared;
 
 /* The tests' build keeps MANYAN_FP_BITS bits of what a state's fingerprint
    hashes to, so that states collide at a size a test can run
@@ -22501,15 +22467,7 @@ static uint64_t own_fingerprint(Value **st, int64_t level) {
     }
     uint64_t best = fp_fps[0];
     for (int p = 1; p < nsymmetry; p++) if (fp_fps[p] < best) best = fp_fps[p];
-    if (sym_compares) {   /* for its error */
-        int id = 0;
-        while (id < nsymmetry && symmetry[id]->n) id++;
-        uint64_t same = id < nsymmetry ? fp_fps[id] | 1 : 0;
-        if (!sym_compared) sym_compared = xcalloc(SYM_COMPARED, sizeof *sym_compared);
-        uint64_t *seen = &sym_compared[same & (SYM_COMPARED - 1)];
-        if (!same || *seen != same) least_permutation(st);
-        if (same) *seen = same;
-    }
+    if (sym_compares) least_permutation(st);   /* for its error */
     return cut_fp(best);
 }
 
@@ -59340,7 +59298,7 @@ static void reset_check(void) {
     Z(action_constraints); Z(action_props); Z(temporal_props); Z(ninvariants); Z(nimplied_inits); Z(hidden_props); Z(nhidden_props); Z(ee); Z(quiet_unchanged); Z(vac_gen); Z(vac_implies); Z(vacuums); Z(nvacuums); Z(capvacuums);
     Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(unmerged_view); Z(tlcsets); Z(precomputing); Z(seeking); Z(recomputing); Z(nrec_sections); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written); Z(view_atoms); Z(subst_reads); Z(live_partial); Z(live_watched); Z(live_checked); Z(live_held); Z(live_quiet); metadir_small = -1; Z(view_pem); Z(variants); Z(vedges); Z(vnode); Z(nvnodes); Z(capvnodes); Z(vframes); Z(nvframes); Z(capvframes); Z(tlc_real); Z(tlc_real_cap); Z(huge_intervals); Z(split_failed); Z(new_strings_refused); Z(evaled_effects); Z(no_checker); Z(again_states); Z(again_cap);
     Z(periodic_expr); Z(symmetry); Z(nsymmetry); Z(fairness); Z(nfairness);
-    Z(sym_models); Z(nsym_models); Z(sym_elem); Z(sym_word); Z(sym_bufs); Z(nsym_bufs); Z(fp_fps); Z(fp_vh); Z(sym_compared); Z(perm_hashes_kept);
+    Z(sym_models); Z(nsym_models); Z(sym_elem); Z(sym_word); Z(sym_bufs); Z(nsym_bufs); Z(fp_fps); Z(fp_vh); Z(perm_hashes_kept);
     Z(fp_last); Z(fp_last_resets); Z(perm_memo); Z(keys_memo); Z(keys_base); Z(keys_to); Z(nkeys_to); Z(images); Z(nimages); Z(raw_memo); Z(raw_fps); Z(raw_last); Z(raw_last_hash); Z(raw_last_resets); Z(metadir); Z(run_files); Z(checkpoint_minutes); Z(checkpoint_gzip); Z(recover_from); Z(checkpoint_last); Z(checkpoint_path); Z(checkpoint_tmp); Z(fp_seen); Z(states_mapped); Z(store_mapped); Z(islots); Z(nislots); Z(capids);
     Z(ioff); Z(own_interned); Z(intern_region); Z(intern_frozen); Z(intern_region_used);
     Z(intern_region_size); Z(enc_tries); Z(enc_saved); Z(enc_whole); Z(enc_last); Z(enc_last_resets);
