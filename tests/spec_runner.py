@@ -122,6 +122,8 @@ ORACLE_SKIPS = {"-config", "-stack", "-integers", "-validateTrace"}
 NO_ORACLE = {
     "checking/dfid_second_initial.tla": "TLC gives this output only at times, picking states at random",
     "checking/coverage_step_error.tla": "TLC counts its replay of the failing step in -coverage, which Manyan leaves out (docs/manual.md)",
+    "stdlib/quint_modules_apalache.tla": "TLC has Apalache's module only on apalache.jar's class path; with it TLC prints the same (checked by hand)",
+    "stdlib/quint_modules_variants.tla": "TLC has Apalache's Variants only on apalache.jar's class path; with it TLC prints the same (checked by hand)",
     "stdlib/pick_successor_joined.tla": "TLC evaluates this Next again and again until its stack overflows, before it prompts",
 }
 
