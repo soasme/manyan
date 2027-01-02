@@ -4777,9 +4777,10 @@ static int bk_has_modules(const char *dir) {
    modules of tlasm_modules that dir has none of. The spec as written, in it.
    The links go with the scratch directory; none is in the project. */
 static char *bk_links(const char *links, const char *dir, const char *spec) {
-    char *from[2] = {bk_abs(dir), tl_cat("%stlasm_modules/", bk_abs(cli_tlasm_root(dir)))};
+    const char *root = cli_tlasm_root(dir);   /* no project, no tlasm_modules */
+    char *from[2] = {bk_abs(dir), root ? tl_cat("%stlasm_modules/", bk_abs(root)) : NULL};
     for (int k = 0; k < 2; k++) {
-        DIR *d = opendir(from[k]);
+        DIR *d = from[k] ? opendir(from[k]) : NULL;
         for (struct dirent *e; d && (e = readdir(d));)
             if ((tl_ends(e->d_name, ".tla") || (!k && tl_ends(e->d_name, ".cfg"))) && symlink(tl_cat("%s%s", from[k], e->d_name), tl_cat("%s/%s", links, e->d_name)) && errno != EEXIST)
                 bk_die("cannot link %s%s in %s", from[k], e->d_name, links);
@@ -4836,13 +4837,37 @@ static void bk_give_library(const char *name, const char *dir, BkArgs *a, int pr
     else a->v[at] = cli_strdup(flag), a->v[at + 1] = library;
 }
 
+/* Apalache's and Variants, which Quint's TLA+ extends: Manyan has them built in,
+   and a checker of TLC's family has neither in its library. */
+static const char *const bk_builtin[] = {"Apalache", "Variants", NULL};
+
+/* Whether the spec names the module and has no file of its name beside it. */
+static int bk_wants(const char *dir, const char *spec, const char *module) {
+    size_t n = strlen(spec);
+    const char *text = cli_read_file(n > 4 && !strcmp(spec + n - 4, ".tla") ? spec : tl_cat("%s.tla", spec));
+    return text && strstr(text, module) && access(tl_cat("%s%s.tla", dir, module), R_OK);
+}
+
+/* The modules the spec names, written into links as files, which are no more than
+   the checker's class path gives TLC; one the links already have is the project's. */
+static void bk_give_builtin(const char *links, const char *dir, const char *spec) {
+    for (int i = 0; bk_builtin[i]; i++) {
+        const char *text = manyan_builtin_module(bk_builtin[i]), *file = tl_cat("%s/%s.tla", links, bk_builtin[i]);
+        if (!bk_wants(dir, spec, bk_builtin[i]) || !text || !access(file, F_OK)) continue;
+        FILE *f = fopen(file, "w");
+        if (!f || fputs(text, f) == EOF || fclose(f)) bk_die("cannot write %s", file);
+    }
+}
+
 static int bk_run(int argc, char **argv) {
     if (argc < 4) bk_die("usage: manyan -backend NAME[@VERSION] [OPTIONS] SPEC");
     char *name = cli_strdup(argv[2]), *version = strchr(name, '@');
     if (version) *version++ = 0;
     if (!bk_word(name) || (version && !bk_word(version))) bk_die("not a checker NAME[@VERSION]: %s", argv[2]);
     char *spec = argv[argc - 1], *slash = strrchr(spec, '/'), *dir = slash ? cli_strndup(spec, (size_t)(slash - spec) + 1) : cli_strdup("");
-    int enter = *dir && bk_in(bk_enter, name);
+    int family = !strcmp(name, "tlc") || !strcmp(name, "tlc-rs") || !strcmp(name, "bbcvc-tla-rs") ? 1 : !strcmp(name, "apalache") ? 2 : 0;
+    int builtin = family == 1 && (bk_wants(dir, spec, "Apalache") || bk_wants(dir, spec, "Variants"));   /* run on links, beside the modules */
+    int enter = *dir && bk_in(bk_enter, name) && !builtin;
     char **av = memcpy(cli_alloc(sizeof *av * (size_t)argc), argv, sizeof *av * (size_t)argc);
     if (enter) {   /* in the spec's directory, the module named without it, the user's paths kept (#2075) */
         dir = bk_abs(dir);
@@ -4859,7 +4884,6 @@ static int bk_run(int argc, char **argv) {
         meta = text ? cli_json_parse(&p, 0) : NULL;
     }
     CliJson *run = cli_json_get(meta, "run");
-    int family = !strcmp(name, "tlc") || !strcmp(name, "tlc-rs") || !strcmp(name, "bbcvc-tla-rs") ? 1 : !strcmp(name, "apalache") ? 2 : 0;
     char *tmp = bk_tmp();
     int scan = 0;
     const char *format = cli_json_str(meta, "format");
@@ -4882,7 +4906,8 @@ static int bk_run(int argc, char **argv) {
         tl_set(command, NULL, tl_string(at ? tl_cat("%.*s%s%s%s", (int)(at - w), w, exe, jars, at + 6) : w));
     }
     CliJson *words = single && !family ? command : !single && run && run->kind == 'a' ? run : NULL;
-    if (bk_in(bk_linked, name) && bk_has_modules(dir)) av[argc - 1] = bk_links(tmp, dir, spec);
+    if (builtin || (bk_in(bk_linked, name) && bk_has_modules(dir))) av[argc - 1] = bk_links(tmp, dir, spec);
+    if (builtin) bk_give_builtin(tmp, dir, spec);
     if (enter && chdir(dir)) bk_die("cannot enter %s", dir);
     BkArgs a = bk_translate(name, family, words, argc - 3, av + 3, tmp, &scan);
     int prefix = 0;   /* the run's leading words, as bk_translate puts them first */

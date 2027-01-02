@@ -319,6 +319,37 @@ def linked(m):
             check("no library path" not in out, out)
 
 
+def builtin(m):
+    """A checker of TLC's family has no Apalache and no Variants, which Quint's TLA+
+    extends: it runs on links to the spec's directory with Manyan's, as files
+    beside them, unless the project has a file of the name; the project is left as
+    it was, and a spec that names neither runs as before."""
+    names = ["tlc", "tlc-rs", "bbcvc-tla-rs"]
+    m.index(*(archive(m.base, name, "1.0.0") for name in names))
+    for name in names:
+        m.run("-backend-install", name)
+    p = m.base / "project"
+    p.mkdir()
+    (p / "Spec.tla").write_text("---- MODULE Spec ----\nEXTENDS Naturals, Apalache, Variants\n====\n")
+    (p / "Spec.cfg").write_text("")
+    before = sorted(f.name for f in p.iterdir())
+
+    def modules(name, cwd):
+        m.run("-backend", name, "Spec.tla", cwd=cwd)
+        return dict(line.split() for line in Path(f"{m.log}.modules").read_text().split("\n") if line)
+
+    for name in names:
+        got = modules(name, p)
+        check(sorted(got) == ["Apalache.tla", "Spec.tla", "Variants.tla"] and got["Spec.tla"] == str(p / "Spec.tla"), f"{name}: {got}")
+        check(all(p not in [Path(v).parent, *Path(v).parent.parents] for k, v in got.items() if k != "Spec.tla"), f"{name}: {got}")
+        check(sorted(f.name for f in p.iterdir()) == before and not m.leftovers(), f"{name} left {m.leftovers()}")
+    (p / "Variants.tla").write_text("own")
+    got = modules("tlc", p)
+    check(got["Variants.tla"] == str(p / "Variants.tla") and got["Apalache.tla"] != str(p / "Apalache.tla"), got)
+    (p / "Spec.tla").write_text("---- MODULE Spec ----\nEXTENDS Naturals\n====\n")
+    check(modules("tlc", p) == {"Spec.tla": str(p / "Spec.tla"), "Variants.tla": str(p / "Variants.tla")}, "a spec that names neither")
+
+
 def entered(m):
     """TLC, and the checkers that search a library only for a module named
     without a directory, run in the spec's directory, with the module named
@@ -1071,7 +1102,7 @@ def main():
     manyan = str(Path(args.manyan).resolve())
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
-        for test in [install, odd_names, exits_zero, tlc_family, jars, library, linked, entered, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, pin_every_system, rebuilt_release, old_release, versions_file, list_all, registry, registry_skipped, other_systems, removal_stopped, races_and_removal, removed_between_checks, no_tar, unsafe_entries, pin_bare]:
+        for test in [install, odd_names, exits_zero, tlc_family, jars, library, linked, builtin, entered, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, pin_every_system, rebuilt_release, old_release, versions_file, list_all, registry, registry_skipped, other_systems, removal_stopped, races_and_removal, removed_between_checks, no_tar, unsafe_entries, pin_bare]:
             (tmp / test.__name__).mkdir()
             m = Manyan(manyan, tmp / test.__name__)
             test(m)
