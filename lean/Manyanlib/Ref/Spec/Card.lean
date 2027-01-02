@@ -17,23 +17,28 @@ namespace Manyanlib.Ref.Spec.Model
 
 variable {U : Type _}
 
+/-- FiniteSets.tla's recursion on `SUBSET S`: `CS[T] == IF T = {} THEN 0 ELSE 1 + CS[T \ {CHOOSE x : x \in T}]`, of
+`f` for `CS`. -/
+def cardBody (M : Model U) (f T : U) : U :=
+  M.cond (M.eq T (M.enum [])) (M.ofInt 0)
+    (M.addint (M.ofInt 1) (M.fapply f (M.setminus T (M.enum [M.Choice fun x => M.mem x T]))))
+
 /-- `Cardinality(S)`, as FiniteSets defines it. -/
 noncomputable def cardOf (M : Model U) (S : U) : U :=
-  M.fapply (M.Choice fun f => M.eq f (M.Fcn (M.SUBSET S) fun T =>
-    M.cond (M.eq T (M.enum [])) (M.ofInt 0)
-      (M.addint (M.ofInt 1) (M.fapply f (M.setminus T (M.enum [M.Choice fun x => M.mem x T])))))) S
+  M.fapply (M.Choice fun f => M.eq f (M.Fcn (M.SUBSET S) (cardBody M f))) S
 
 variable {M : Model U} (h : M.Axioms)
 include h
 
 attribute [local instance] Classical.propDecidable in
-/-- Of `n` distinct elements, `Cardinality` is `n`. -/
-theorem card_enum {xs : List U} (hn : xs.Nodup) : cardOf M (M.enum xs) = M.ofInt xs.length := by
+/-- Of `n` distinct elements, some function meets FiniteSets' recursion on `SUBSET S`, and each that does counts them. -/
+theorem card_fix {xs : List U} (hn : xs.Nodup) :
+    (∃ f, M.holds (M.eq f (M.Fcn (M.SUBSET (M.enum xs)) (cardBody M f)))) ∧
+    ∀ f, M.holds (M.eq f (M.Fcn (M.SUBSET (M.enum xs)) (cardBody M f))) → M.fapply f (M.enum xs) = M.ofInt xs.length := by
   classical
   let S := M.enum xs
   let cnt : U → _root_.Nat := fun T => (xs.filter fun x => decide (M.holds (M.mem x T))).length
-  let body : U → U → U := fun f T => M.cond (M.eq T (M.enum [])) (M.ofInt 0)
-    (M.addint (M.ofInt 1) (M.fapply f (M.setminus T (M.enum [M.Choice fun x => M.mem x T]))))
+  let body := cardBody M
   have inS : ∀ T, M.holds (M.mem T (M.SUBSET S)) → ∀ x, M.holds (M.mem x T) → x ∈ xs := fun T hT x hx =>
     (holds_mem_enum h).1 ((holds_mem_SUBSET h).1 hT x hx)
   -- A subset is empty just where it counts none.
@@ -72,33 +77,34 @@ theorem card_enum {xs : List U} (hn : xs.Nodup) : cardOf M (M.enum xs) = M.ofInt
       (M.Fcn (M.SUBSET S) (body (M.Fcn (M.SUBSET S) fun T => M.ofInt (cnt T))))) := by
     refine holds_eq.2 (Fcn_congr h fun T hT => ?_)
     by_cases he : T = M.enum []
-    · simp only [body]; rw [cond_pos (holds_eq.2 he), (zero T hT).1 he]; rfl
-    · simp only [body]
+    · simp only [body, cardBody]; rw [cond_pos (holds_eq.2 he), (zero T hT).1 he]; rfl
+    · simp only [body, cardBody]
       rw [cond_neg (fun e => he (holds_eq.1 e))]
       obtain ⟨hT', hc⟩ := less T _ hT (pick T he)
       rw [Fcn_apply h hT', addint_ofInt h, ← hc]; congr 1; push_cast; omega
-  -- So the one `CHOOSE` picks does, and counts.
-  have hf := M.chooseI (fun f => M.eq f (M.Fcn (M.SUBSET S) (body f))) _ hg
-  show M.fapply (M.Choice fun f => M.eq f (M.Fcn (M.SUBSET S) (body f))) S = _
-  generalize M.Choice (fun f => M.eq f (M.Fcn (M.SUBSET S) (body f))) = f at hf ⊢
+  refine ⟨⟨_, hg⟩, fun f hf => ?_⟩
   replace hf := holds_eq.1 hf
   have counts : ∀ k T, M.holds (M.mem T (M.SUBSET S)) → cnt T = k → M.fapply f T = M.ofInt k := by
     intro k
     induction k with
     | zero =>
       intro T hT hk
-      rw [hf, Fcn_apply h hT]; simp only [body]
+      rw [hf, Fcn_apply h hT]; simp only [cardBody]
       rw [cond_pos (holds_eq.2 ((zero T hT).2 hk))]; rfl
     | succ k ih =>
       intro T hT hk
       have he : T ≠ M.enum [] := fun e => by have := (zero T hT).1 e; omega
-      rw [hf, Fcn_apply h hT]; simp only [body]
+      rw [hf, Fcn_apply h hT]; simp only [cardBody]
       rw [cond_neg (fun e => he (holds_eq.1 e))]
       obtain ⟨hT', hc⟩ := less T _ hT (pick T he)
       rw [ih _ hT' (by omega), addint_ofInt h]; congr 1; push_cast; omega
   refine counts _ S ((holds_mem_SUBSET h).2 fun _ hx => hx) ?_
   simp only [cnt, S]
   rw [List.filter_eq_self.2 fun x hx => by simp [holds_mem_enum h, hx]]
+
+/-- Of `n` distinct elements, `Cardinality` is `n`. -/
+theorem card_enum {xs : List U} (hn : xs.Nodup) : cardOf M (M.enum xs) = M.ofInt xs.length :=
+  (card_fix h hn).2 _ (M.chooseI (fun f => M.eq f (M.Fcn (M.SUBSET (M.enum xs)) (cardBody M f))) _ (card_fix h hn).1.choose_spec)
 
 /-- `E[n \in Nat] == IF n = 0 THEN 1 ELSE a * E[n-1]`, `CHOOSE`n. -/
 noncomputable def powFcn (M : Model U) (a : U) : U :=
