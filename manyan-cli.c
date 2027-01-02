@@ -4745,6 +4745,13 @@ static void bk_write_builtin(const char *links) {
     }
 }
 
+/* Whether the project of the spec in dir has a tlasm_modules. */
+static int bk_has_project_modules(const char *dir) {
+    char *root = cli_tlasm_root(dir), *modules = root ? tl_cat("%stlasm_modules", root) : NULL;
+    struct stat st;
+    return modules && !stat(modules, &st) && S_ISDIR(st.st_mode);
+}
+
 /* Whether the user gives TLC a TLA-Library, which stands. */
 static int bk_user_library(void) {
     const char *given = getenv("JAVA_TOOL_OPTIONS");
@@ -4901,7 +4908,7 @@ static int bk_run(int argc, char **argv) {
        project's jars or tlasm_modules, run its Java as the script does */
     int tlc = !strcmp(name, "tlc");
     int upstream = program && strcmp(program, tl_cat("%s/bin/%s", name, name));   /* takes no library, so is given none unless the project has modules */
-    const char *jars = tlc ? bk_jars(dir) : "", *library = tlc && !bk_user_library() && (!upstream || bk_has_modules(dir)) ? bk_library(dir, tmp) : NULL;
+    const char *jars = tlc ? bk_jars(dir) : "", *library = tlc && !bk_user_library() && (!upstream || bk_has_project_modules(dir)) ? bk_library(dir, tmp) : NULL;
     /* a "file" entry's run is the whole command, its program first; for a
        checker whose options are translated, what it says of the module, the
        config and tmp is left to the translation */

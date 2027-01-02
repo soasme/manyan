@@ -317,7 +317,7 @@ first. Manyan writes nothing in your project.
 
 TLC therefore runs its Java itself, with `-DTLA-Library=`, as it does for a
 project's jars. An upstream's build of TLC takes no library: it is given none
-unless the project has modules, and then Manyan stops.
+unless the project has a `tlasm_modules/`, and then Manyan stops.
 
 TLC, stla, tlac and tlc-static search `tlasm_modules/` only for a module named
 without a directory. For a spec named with one, as `manyan -backend tlc
