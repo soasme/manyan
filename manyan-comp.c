@@ -393,6 +393,7 @@ static int seq_len_bits(const ManyanCompNode *q) {
 }
 
 static void write_value(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompNode *l, const char *w, const char *at, const ManyanCompNode *x);
+static int place_fn(ManyanCompUnit *u, const Tree *tr, const ManyanCompNode *x);
 
 /* v, Append(q, e) or Tail(q), written on the sequence at w + at, whose layout q holds (ly_seq_step). */
 static void seq_step(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompNode *v, const ManyanCompNode *q, const char *w, const char *at) {
@@ -440,6 +441,12 @@ static void place(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompNo
         if (x->n > 1) expr_id(u, tr, t, arg(tr, x, 1));
         else put(t, "1");
         put(t, ";\nif (i < 1 || i > len) A->fail();\nat += %d + (i - 1) * %lld; }\n", lb, (long long)x->bits);
+        return;
+    }
+    case LN_APPEND: case LN_TAIL: case LN_FCNDEF: {   /* a sequence or function made of others, in words of the node's own */
+        if (x->op != LN_FCNDEF && x->a[0] < 0) break;   /* an `@`'s step: the checker's */
+        int k = tnum(u, x->ln), fn = place_fn(u, tr, x);
+        put(t, "{ static uint64_t pw%d[%lld];\nv%d(pw%d, 0);\nw = pw%d, at = 0; }\n", k, (long long)(x->bits + 63) / 64, fn, k, k);
         return;
     }
     case LN_FILTER: {   /* of the successor: a[0]'s bits whose element passes a[1], in words of the node's own; its elements' ids kept by rank */
@@ -665,6 +672,10 @@ static void expr_id(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanComp
 
 /* x written at w + at, of layout l (ly_write_value). */
 static void write_value(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompNode *l, const char *w, const char *at, const ManyanCompNode *x) {
+    if (x->t == LT_P) {
+        put(t, "v%d(%s, %s);\n", place_fn(u, tr, x), w, at);
+        return;
+    }
     if (x->t == LT_I && l->atom) {
         put(t, "A->write_int(T[%d], %s, %s, ", tnum(u, l->layout), w, at);
         expr_id(u, tr, t, x);
@@ -673,6 +684,31 @@ static void write_value(ManyanCompUnit *u, const Tree *tr, Text *t, const Manyan
         value_id(u, tr, t, x);
     }
     put(t, ");\n");
+}
+
+/* A function written for the place x (ly_write_place): the value of x, of its layout, written at d + dat; its number. */
+static int place_fn(ManyanCompUnit *u, const Tree *tr, const ManyanCompNode *x) {
+    int fn = u->nfn++;
+    Text b = {0};
+    put(&b, "static void v%d(uint64_t *d, int64_t dat) {\n", fn);
+    if (x->op == LN_FCNDEF) {
+        long long eb = x->nelems ? ((long long)x->bits - 2) / x->nelems : 0;
+        ManyanCompNode cell = {0};
+        cell.atom = x->cellatom, cell.layout = x->sub;
+        put(&b, "CLEAR(d, dat, %lld);\nPUT(d, dat, 2, %lld);\n", (long long)x->bits, (long long)(x->k - 1));
+        for (int j = 0; j < x->nelems; j++) {
+            char at[64];
+            snprintf(at, sizeof at, "dat + %lld", 2 + j * eb);
+            write_value(u, tr, &b, &cell, "d", at, arg(tr, x, j));
+        }
+    } else {
+        int step = (x->op == LN_APPEND || x->op == LN_TAIL) && x->a[0] >= 0;
+        put(&b, "uint64_t *w; int64_t at;\n");
+        place(u, tr, &b, step ? arg(tr, x, 0) : x);
+        put(&b, "COPY(d, dat, w, at, %lld);\n", (long long)x->bits);
+        if (step) seq_step(u, tr, &b, x, x, "d", "dat");
+    }
+    return fn_end(u, &b, fn);
 }
 
 /* Whether r adds elements to a subset or takes them out. */
@@ -721,7 +757,7 @@ static int assign_fn(ManyanCompUnit *u, const Tree *tr, const ManyanCompNode *s)
                         value_id(u, tr, &b, arg(tr, v, k));
                         put(&b, ");\nif (rk < 0) A->fail();\nint64_t q = at + 1 + rk;\nw[q >> 6] |= (uint64_t)1 << (q & 63); }\n");
                     }
-                } else if (v->op == LN_APPEND || v->op == LN_TAIL) seq_step(u, tr, &b, v, v, "w", "at");
+                } else if ((v->op == LN_APPEND || v->op == LN_TAIL) && v->a[0] < 0) seq_step(u, tr, &b, v, v, "w", "at");
                 else write_value(u, tr, &b, arg(tr, r, i), "w", "at", v);
                 put(&b, "}\n");
             }

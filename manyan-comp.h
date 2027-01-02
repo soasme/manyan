@@ -69,7 +69,8 @@ enum {
     LN_SEQAT,    /* a[0][a[1]], a[0] a sequence's place, a[1] an integer (none: 1): the element's place */
     LN_APPEND,   /* Append(a[0], a[1]), a[0] a sequence's place: only what an x' = writes */
     LN_TAIL,     /* Tail(a[0]), a[0] a sequence's place: only what an x' = writes */
-    LN_WITHOUT   /* a[0] \ {a[1..]}, a[0] a subset's place or LN_WITH or LN_WITHOUT of one: the elements' bits cleared in place */
+    LN_WITHOUT,  /* a[0] \ {a[1..]}, a[0] a subset's place or LN_WITH or LN_WITHOUT of one: the elements' bits cleared in place */
+    LN_FCNDEF    /* [d \in D |-> e], a function's words: a[j] the value of its slot j, a place of the slots' layout or a value; k - 1 its tag */
 };
 /* Statements: the generator's ways (gen_untracked), in its order. */
 enum { SN_AND = 64, SN_OR, SN_EXISTS, SN_FORALL, SN_IF, SN_IMPLIES, SN_GUARD, SN_ASSIGN, SN_UNCHANGED };
