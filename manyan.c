@@ -31024,7 +31024,7 @@ static StateId ly_loaded = -1;    /* the state ly_cw holds, -1 none */
 static StateId ly_refused = -1;   /* the last state some value of which does not pack, -1 none: its other actions are the engine's at once */
 static long ly_nrefused, ly_nloaded;   /* the states refused, the states loaded */
 static int ly_asked;
-static uint32_t ly_hgen;            /* the state's number, for what is found once for it */
+static uint32_t ly_hgen = 1;        /* the state's number, for what is found once for it */
 static uint32_t **ly_slotgen;     /* a function variable's slots: the state each slot's pair was found for, and the pair */
 static uint64_t **ly_slotpair;
 static uint64_t *ly_chash;        /* each variable's hash in it, once found */
@@ -31782,11 +31782,11 @@ static int ly_nrows(Layout *l) {
 }
 
 /* Whether the pairs of variable i's slots are kept, as what lowered code keeps is held to LY_MEMO_BYTES. */
-static const uint32_t ly_nokept[1];
+static uint32_t ly_nokept[1];
 static int ly_slots_kept(int i, Layout *l) {
     if (ly_slotgen[i]) return ly_slotgen[i] != ly_nokept;
     size_t n = (size_t)ly_nrows(l), bytes = n * (sizeof(uint32_t) + sizeof(uint64_t));
-    if (bytes > LY_MEMO_BYTES - ly_memo_bytes) return ly_slotgen[i] = (uint32_t *)ly_nokept, 0;
+    if (bytes > LY_MEMO_BYTES - ly_memo_bytes) return ly_slotgen[i] = ly_nokept, 0;
     ly_memo_bytes += bytes;
     ly_slotgen[i] = xcalloc(n, sizeof(uint32_t)), ly_slotpair[i] = xmalloc(n * sizeof(uint64_t));
     return 1;
@@ -32784,7 +32784,7 @@ static void layout_reset(void) {
     LZ(ly_fail_to); LZ(ly_nslots); LZ(ly_priming); LZ(ly_at); LZ(ly_free_vars); LZ(ly_shared_defs); LZ(ly_shared); LZ(ly_nshared); LZ(ly_sharing); LZ(ly_stamp);
     LZ(ly_cur); LZ(ly_next); LZ(ly_assigned); LZ(ly_nassigned); LZ(ly_capframe); LZ(ly_frame); LZ(ly_nframe); LZ(ly_own); LZ(ly_pairs); LZ(ly_cappairs); LZ(ly_npairs);
     LZ(ly_acts); LZ(ly_ninit_held); LZ(ly_asked); LZ(ly_syml); LZ(ly_vh); LZ(ly_vq); LZ(ly_sfps); LZ(ly_csym); LZ(ly_inv_code); LZ(ly_init_run); LZ(ly_init_code); LZ(ly_build_init); LZ(ly_compiled); LZ(ln_chunk); LZ(ln_left); LZ(ln_cold); LZ(ln_cold_left); LZ(ly_build_tick); LZ(ly_unit); LZ(ly_unit_due); LZ(ly_build_t); LZ(ly_build_made); LZ(ly_build_imade); LZ(ly_build_ninv); LZ(ly_comp_from); LZ(ly_why); LZ(ly_words); LZ(ly_cw); LZ(ly_nw); LZ(ly_cid); LZ(ly_cidgen); LZ(ly_cgen); LZ(ly_out); LZ(ly_nout); LZ(ly_capout); LZ(ly_nrefused); LZ(ly_nloaded); ly_loaded = ly_refused = -1;
-    LZ(ly_hgen); LZ(ly_slotgen); LZ(ly_slotpair); LZ(ly_chash); LZ(ly_chashed); LZ(ly_csum); LZ(ly_cn); LZ(ly_csummed);
+    LZ(ly_slotgen); LZ(ly_slotpair); LZ(ly_chash); LZ(ly_chashed); LZ(ly_csum); LZ(ly_cn); LZ(ly_csummed);
     LZ(ly_invs); LZ(ly_invs_known); LZ(ly_ifilt); LZ(ly_ninit_cands); LZ(ly_ninit_packed); LZ(ly_nifilt_asked); LZ(ly_nifilt); LZ(ly_inv_slots); LZ(ly_nknown); LZ(ly_nadded); LZ(ly_noutside_found); LZ(ly_nengine); LZ(ly_inv_why);
     LZ(ly_memo_bytes); LZ(ly_outside); LZ(ly_capoutside); LZ(ly_noutside); LZ(ly_compared); LZ(ly_mismatched); LZ(ly_cmp_j); LZ(ly_cmp_bad); LZ(init_tab_now); LZ(init_cmp_tabs); LZ(init_cmp_all); LZ(init_cmp_ids); LZ(init_cmp_n); LZ(init_cmp_j); LZ(init_cmp_bad);
 #undef LZ
