@@ -16158,7 +16158,15 @@ EVAL(ev_at) {
     if (!at_value) fail_at(e, "@ used outside an EXCEPT.");
     return at_value;
 }
-EVAL(ev_decl) { return named_value(e->def, decl_value(e->def, c, e)); }
+/* Apart from ev_decl, which then saves no register on its common paths (#1327). */
+static __attribute__((noinline)) Value *ev_named(Expr *e, Ctx c) { return named_value(e->def, decl_value(e->def, c, e)); }
+EVAL(ev_decl) {
+    Def *d = e->def;
+    if (!c.inst && d->kind == D_VAR) return decl_value(d, c, e);   /* a state holds no operator */
+    Value *v = d->value;   /* decl_value's own answer, but for an operator's rows */
+    if (!c.inst && !d->replacement && v && v->kind != V_OPER) return v;
+    return ev_named(e, c);
+}
 EVAL(ev_and) { return junction(e, c, 1); }
 EVAL(ev_or) { return junction(e, c, 0); }
 EVAL(ev_enabled) {
