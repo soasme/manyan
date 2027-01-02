@@ -22372,6 +22372,10 @@ static int mixed_range(Value *v) {
     return 0;
 }
 static int sym_compares;   /* such a value was permuted: the states are compared too, as TLC */
+/* The states compared without an error, by the fold of their values as they
+   are (the identity's): the comparison gives the same again. */
+#define SYM_COMPARED (1 << 18)
+static uint64_t *sym_compared;
 
 /* The tests' build keeps MANYAN_FP_BITS bits of what a state's fingerprint
    hashes to, so that states collide at a size a test can run
@@ -22497,7 +22501,15 @@ static uint64_t own_fingerprint(Value **st, int64_t level) {
     }
     uint64_t best = fp_fps[0];
     for (int p = 1; p < nsymmetry; p++) if (fp_fps[p] < best) best = fp_fps[p];
-    if (sym_compares) least_permutation(st);   /* for its error */
+    if (sym_compares) {   /* for its error */
+        int id = 0;
+        while (id < nsymmetry && symmetry[id]->n) id++;
+        uint64_t same = id < nsymmetry ? fp_fps[id] | 1 : 0;
+        if (!sym_compared) sym_compared = xcalloc(SYM_COMPARED, sizeof *sym_compared);
+        uint64_t *seen = &sym_compared[same & (SYM_COMPARED - 1)];
+        if (!same || *seen != same) least_permutation(st);
+        if (same) *seen = same;
+    }
     return cut_fp(best);
 }
 
@@ -59328,7 +59340,7 @@ static void reset_check(void) {
     Z(action_constraints); Z(action_props); Z(temporal_props); Z(ninvariants); Z(nimplied_inits); Z(hidden_props); Z(nhidden_props); Z(ee); Z(quiet_unchanged); Z(vac_gen); Z(vac_implies); Z(vacuums); Z(nvacuums); Z(capvacuums);
     Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(unmerged_view); Z(tlcsets); Z(precomputing); Z(seeking); Z(recomputing); Z(nrec_sections); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written); Z(view_atoms); Z(subst_reads); Z(live_partial); Z(live_watched); Z(live_checked); Z(live_held); Z(live_quiet); metadir_small = -1; Z(view_pem); Z(variants); Z(vedges); Z(vnode); Z(nvnodes); Z(capvnodes); Z(vframes); Z(nvframes); Z(capvframes); Z(tlc_real); Z(tlc_real_cap); Z(huge_intervals); Z(split_failed); Z(new_strings_refused); Z(evaled_effects); Z(no_checker); Z(again_states); Z(again_cap);
     Z(periodic_expr); Z(symmetry); Z(nsymmetry); Z(fairness); Z(nfairness);
-    Z(sym_models); Z(nsym_models); Z(sym_elem); Z(sym_word); Z(sym_bufs); Z(nsym_bufs); Z(fp_fps); Z(fp_vh); Z(perm_hashes_kept);
+    Z(sym_models); Z(nsym_models); Z(sym_elem); Z(sym_word); Z(sym_bufs); Z(nsym_bufs); Z(fp_fps); Z(fp_vh); Z(sym_compared); Z(perm_hashes_kept);
     Z(fp_last); Z(fp_last_resets); Z(perm_memo); Z(keys_memo); Z(keys_base); Z(keys_to); Z(nkeys_to); Z(images); Z(nimages); Z(raw_memo); Z(raw_fps); Z(raw_last); Z(raw_last_hash); Z(raw_last_resets); Z(metadir); Z(run_files); Z(checkpoint_minutes); Z(checkpoint_gzip); Z(recover_from); Z(checkpoint_last); Z(checkpoint_path); Z(checkpoint_tmp); Z(fp_seen); Z(states_mapped); Z(store_mapped); Z(islots); Z(nislots); Z(capids);
     Z(ioff); Z(own_interned); Z(intern_region); Z(intern_frozen); Z(intern_region_used);
     Z(intern_region_size); Z(enc_tries); Z(enc_saved); Z(enc_whole); Z(enc_last); Z(enc_last_resets);
