@@ -28695,7 +28695,7 @@ static unsigned ly_infer_tick;
 static Value **lid_v;
 static int *lid_cls, lid_n, lid_cap;
 static int *lid_enc, *lid_val;   /* open addressing, id + 1: by encoding, by value */
-static uint64_t *lid_eh;   /* each id's encoding hashed: a slot's is compared before its encoding is */
+static uint32_t *lid_eh;   /* each id's encoding hashed, its low 32 bits: a slot's is compared before its encoding is */
 static size_t lid_size;
 static Buf lid_buf;
 
@@ -28742,7 +28742,7 @@ static int lid_encoded(const char *b, size_t n) {
     h = fmix(h);
     if (lid_size)
         for (size_t j = h & (lid_size - 1); lid_enc[j]; j = (j + 1) & (lid_size - 1)) {
-            if (lid_eh[lid_enc[j] - 1] != h) continue;
+            if (lid_eh[lid_enc[j] - 1] != (uint32_t)h) continue;
             lid_buf.n = 0;
             encode(&lid_buf, lid_v[lid_enc[j] - 1]);
             if (lid_buf.n == n && !memcmp(lid_buf.s, b, n)) return lid_enc[j] - 1;
@@ -28824,7 +28824,7 @@ static void lid_room(void) {   /* for one more id */
             if (lid_cls[i] == i) lid_put(lid_val, value_hash(lid_v[i]), i);
         }
     }
-    if (lid_n == lid_cap) lid_cap = lid_cap ? 2 * lid_cap : 256, lid_v = xrealloc(lid_v, sizeof(Value *) * (size_t)lid_cap), lid_cls = xrealloc(lid_cls, sizeof(int) * (size_t)lid_cap), lid_eh = xrealloc(lid_eh, sizeof(uint64_t) * (size_t)lid_cap);
+    if (lid_n == lid_cap) lid_cap = lid_cap ? 2 * lid_cap : 256, lid_v = xrealloc(lid_v, sizeof(Value *) * (size_t)lid_cap), lid_cls = xrealloc(lid_cls, sizeof(int) * (size_t)lid_cap), lid_eh = xrealloc(lid_eh, sizeof(uint32_t) * (size_t)lid_cap);
 }
 
 static int lid_guarded(Value *v, const uint64_t *known) {
@@ -28832,7 +28832,7 @@ static int lid_guarded(Value *v, const uint64_t *known) {
     uint64_t h = known ? *known : lid_enc_hash(v);
     if (!known)
         for (size_t j = h & (lid_size - 1); lid_enc[j]; j = (j + 1) & (lid_size - 1))
-            if (lid_eh[lid_enc[j] - 1] == h && lid_same_enc(lid_enc[j] - 1)) return lid_enc[j] - 1;
+            if (lid_eh[lid_enc[j] - 1] == (uint32_t)h && lid_same_enc(lid_enc[j] - 1)) return lid_enc[j] - 1;
     Arena *saved = arena;
     arena = &perm_arena;
     Value *kept = lid_keep(v);   /* its parts may be interned first */
@@ -28840,7 +28840,7 @@ static int lid_guarded(Value *v, const uint64_t *known) {
     lid_room();
     uint64_t vh = value_hash(kept);   /* what may fail, before it is interned */
     int id = lid_n++, cls = -1;
-    lid_v[id] = kept, lid_eh[id] = h;
+    lid_v[id] = kept, lid_eh[id] = (uint32_t)h;
     for (size_t j = vh & (lid_size - 1); lid_val[j] && cls < 0; j = (j + 1) & (lid_size - 1))
         if (lid_veq(lid_v[lid_val[j] - 1], kept)) cls = lid_val[j] - 1;
     lid_cls[id] = cls < 0 ? id : cls;

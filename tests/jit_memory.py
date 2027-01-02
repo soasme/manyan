@@ -12,8 +12,9 @@ engine's counts:
   reserved when made. Those layouts are walked where their table does not fit.
 * A history of records, each state holding one, under SYMMETRY, with an
   invariant lowered code evaluates by the engine. -jit's peak resident
-  memory must stay within 6 times the engine's; interning a state's history
-  and its parts, each kept twice whole, took 30 times.
+  memory must stay within 3 times the engine's; interning a state's history
+  and its parts, each kept twice whole, took 30 times, and with a memo of
+  64-bit keys and a table of the successors outside the model, 3.7.
 
 Exit 1 if a case fails.
 """
@@ -79,7 +80,7 @@ def case(engine, spec, limit):
         return f"-jit found {got[1]}, the engine {want[1]}"
     if "lowered and compiled" not in got[2]:
         return "-jit ran no lowered code"
-    if got[3] > 6 * want[3]:
+    if got[3] > 3 * want[3]:
         return f"-jit peaked at {got[3] // 1024} MB, the engine at {want[3] // 1024} MB"
     return None
 
