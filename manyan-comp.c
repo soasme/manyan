@@ -154,6 +154,9 @@ static const ManyanCompNode *node(const Tree *tr, int k) {
     return &tr->node[k];
 }
 
+/* Whether x has an operand i that is there (an `@` has none for its sequence). */
+static int has_operand(const ManyanCompNode *x, int i) { return x->a && i >= 0 && i < x->n && x->a[i] >= 0; }
+
 /* x's operand i, which the op it is has: its index. */
 static int operand(const ManyanCompNode *x, int i) {
     if (!x->a || i < 0 || i >= x->n) abort();
@@ -442,7 +445,7 @@ static void place(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompNo
         return;
     }
     case LN_APPEND: case LN_TAIL: case LN_FCNDEF: {   /* a sequence or function made of others, in words of the node's own */
-        if (x->op != LN_FCNDEF && x->a[0] < 0) break;   /* an `@`'s step: the checker's */
+        if (x->op != LN_FCNDEF && !has_operand(x, 0)) break;   /* an `@`'s step: the checker's */
         int k = tnum(u, x->ln), fn = place_fn(u, tr, x);
         put(t, "{ static uint64_t pw%d[%lld];\nv%d(pw%d, 0);\nw = pw%d, at = 0; }\n", k, (long long)(x->bits + 63) / 64, fn, k, k);
         return;
@@ -695,12 +698,12 @@ static int place_fn(ManyanCompUnit *u, const Tree *tr, const ManyanCompNode *x) 
         cell.atom = x->cellatom, cell.layout = x->sub;
         put(&b, "CLEAR(d, dat, %lld);\nPUT(d, dat, 2, %lld);\n", (long long)x->bits, (long long)(x->k - 1));
         for (int j = 0; j < x->nelems; j++) {
-            char at[64];
-            snprintf(at, sizeof at, "dat + %lld", 2 + j * eb);
-            write_value(u, tr, &b, &cell, "d", at, arg(tr, x, j));
+            put(&b, "{ int64_t cell = dat + %lld;\n", 2 + j * eb);
+            write_value(u, tr, &b, &cell, "d", "cell", arg(tr, x, j));
+            put(&b, "}\n");
         }
     } else {
-        int step = (x->op == LN_APPEND || x->op == LN_TAIL) && x->a[0] >= 0;
+        int step = (x->op == LN_APPEND || x->op == LN_TAIL) && has_operand(x, 0);
         put(&b, "uint64_t *w; int64_t at;\n");
         place(u, tr, &b, step ? arg(tr, x, 0) : x);
         put(&b, "COPY(d, dat, w, at, %lld);\n", (long long)x->bits);
@@ -755,7 +758,7 @@ static int assign_fn(ManyanCompUnit *u, const Tree *tr, const ManyanCompNode *s)
                         value_id(u, tr, &b, arg(tr, v, k));
                         put(&b, ");\nif (rk < 0) A->fail();\nint64_t q = at + 1 + rk;\nw[q >> 6] |= (uint64_t)1 << (q & 63); }\n");
                     }
-                } else if ((v->op == LN_APPEND || v->op == LN_TAIL) && v->a[0] < 0) seq_step(u, tr, &b, v, v, "w", "at");
+                } else if ((v->op == LN_APPEND || v->op == LN_TAIL) && !has_operand(v, 0)) seq_step(u, tr, &b, v, v, "w", "at");
                 else write_value(u, tr, &b, arg(tr, r, i), "w", "at", v);
                 put(&b, "}\n");
             }
