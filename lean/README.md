@@ -160,9 +160,10 @@ in TLA⁺ (a first step may stutter). A quantifier over all values that TLC refu
 is (`\E x \in {e} : P`, `TRUE`, `e`, `\E x \in S : P`; `Expr.onePoint`, with `e` not mentioning
 `x`, `P` reading `x` as a constant: `x'` is `x`), so the proofs of the bounded forms apply;
 `den_onePoint` says it means the same in every model (Specifying Systems §16.1). So is
-`[f EXCEPT ![k] = @]`, of a function written as `[x \in S |-> e]`, a record or a tuple and a key `k` that is a number
-or a string: `f` (`Expr.exceptSelf`, `except_at_self`), whether or not `k` is in `f`'s domain, as `@` is read only
-where it is.
+`[f EXCEPT ![k] = @]`, of a function written as `[x \in S |-> e]`, a record or a tuple and a key `k` that is a number,
+a string or a name bound to a value (a variable or a binder's; `Expr.isBound`, `scopeOf_notOp`): `f` (`Expr.exceptSelf`,
+`except_at_self`), whether or not `k` is in `f`'s domain, as `@` is read only where it is. A key that is an operator of
+the module is left as it is (`tests/ref/ExceptSelfKeyOp`).
 `e = e` and `e # e`, where `e` has a quantifier over all values or names a definition that has one
 (`C == CHOOSE x : TRUE`, a `LET`), are read as `TRUE` and `FALSE`, and so are `e \/ TRUE`, `e /\ FALSE`,
 `e => TRUE` and `FALSE => e` (`Expr.openNode`, in `Expr.onePoint`; a `LET` of such a definition that the
@@ -1416,8 +1417,8 @@ or set ref keeps unevaluated (`tests/ref`):
   element and `{}` apart (`eq_set_empty`) as every model does. That proves `FragUnion` Outside, `UNION {{[i \in Nat |-> i]}} # {}`, and
   `{} # UNION {{[i \in Nat |-> i]}}`, `(UNION {{[i \in Nat |-> i]}} = {}) = FALSE`, `UNION {{Nat, {n}}} # {}` and `UNION {{}, {[i \in Nat |-> i]}} # {}`. No `LRep` stands for
   such a set, so `=` of it and a set other than `{}` is not read (ref leaves `{F, G}` of two functions kept unevaluated `unknown` as it is).
-  Open: a record that holds a record. The violated half
-  of an invariant `invL?` (not `topF?`) reads has no twin: such a violation still prints `not proved: its violation ... is not covered`.
+  Open: a record that holds a record. The violated half of an invariant `invL?` reads is `model_invariant_violated_lazy`
+  (`tests/ref/ExceptSelfBad`).
 - An operator passed to an operator that takes one, `LET F(Op(_)) == Op({{1},{2}}) IN F(SUBSET)`
   (E:59): `Kinds` is by name, so `Op` is a set for `F` and not for another caller.
 - One guess of kinds `θ` for the module (`kindsAt`): `kindsOf` of the definitions its claims (assumptions,

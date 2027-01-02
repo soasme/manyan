@@ -371,6 +371,8 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.defsAll Spec.Model.defsLRep_of_checkF Spec.Model.setFcn_shape Spec.Model.equal_lazySet_lazyFcn
 -- The violated half of an invariant it reads: a run ends at a state the invariant is false of.
 #assert_axioms Spec.Model.model_invariant_violated_lazyF Spec.Model.invariant_violated_lazyF
+-- The same of an invariant `lazyE?` reads (functions kept unevaluated), the violated half of `model_invariant_lazy`.
+#assert_axioms Spec.Model.model_invariant_violated_lazy Spec.Model.invariant_violated_lazy
 -- What `ref trace` says of a trace of states as it checks them, of such a module: a behavior, the first state
 -- that is not, the first an invariant is false of, a lasso's loop, fairness and properties, so in every model
 -- (`Manyanlib/Ref/Spec/Decide.lean`).

@@ -1357,10 +1357,18 @@ invariant InvRecord proved
 invariant InvOutside proved
 invariant InvFcn proved as written
 ExceptSelfKey
-invariant Inv not proved: [i \in Nat |-> i] is not of the fragment
+invariant Inv proved
 ExceptSelfBad
-invariant Inv not proved: its violation, of functions kept unevaluated, is not covered
+invariant Inv proved
 FcnLazyNameFree
+invariant Inv proved
+ExceptSelfKeyPlus
+invariant Inv not proved: manyan-sem model says unknown: a value with a part TLA⁺ leaves open (an integer operand that is not an integer)
+ExceptSelfKeyOp
+invariant Inv not proved: [i \in Nat |-> i] is not of the fragment
+ExceptSelfKeyRec
+invariant Inv proved
+FcnLazyNameOp
 invariant Inv not proved: [i \in Nat |-> i] is not of the fragment
 InstAssumeUndef
 undefined: K!Nope, which InstAssumeUndefK does not define

@@ -336,11 +336,6 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
       | .error why => some why
       | .ok (.cut _ _ d) => if d.isSome then none else some cut
       | .ok (.whole _) => none
-    -- whether `ref model` reports the invariant `x` violated
-    let violated (x : _root_.String) : Bool := match answer with
-      | .ok (.whole v) => v.invariants.any (·.1 == x)
-      | .ok (.cut _ invs _) => invs.any (·.1 == x)
-      | .error _ => false
     let verdicts := match answer with
       | .ok (.whole v) => (While.verdict md v).properties
       | _ => []
@@ -374,10 +369,12 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
           else line
         | none => line
       else if hl : invL? θ O' Rs (lazyDefs θ O' Rs defs) defs e then
-        -- functions kept unevaluated (`LazyRep.lean`): the theorem says only that the invariant holds where
-        -- `ref model` does not report it violated, so a violation is not claimed, nor "as written"
-        if violated x then s!"invariant {x} not proved: its violation, of functions kept unevaluated, is not covered"
-        else claim (fun r h hx => model_invariant_lazy.{0} hsub hw hmd hord hok hspec (r := r) h hxe hl hx)
+        -- functions kept unevaluated (`LazyRep.lean`): both halves
+        let hinv' : ∀ e', (x, e') ∈ md.invariants → invL? θ O' Rs (lazyDefs θ O' Rs defs) defs e' = true := fun e' he' => by
+          rw [hinvs x e' he', ← hinvs x e hxe]; exact hl
+        claim (P := _ ∧ _)
+          ⟨fun r h hx => model_invariant_lazy.{0} hsub hw hmd hord hok hspec (r := r) h hxe hl hx,
+           fun d h => model_invariant_violated_lazy.{0} hsub hw hmd hord hok hspec (d := d) h hinv'⟩
           s!"invariant {x} proved"
       else if hl : invF? θ O' Rs defs e then
         -- functions of sets, `\in DOMAIN` (`LazyFcn.lean`): both halves
