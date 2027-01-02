@@ -18309,7 +18309,7 @@ static const uint64_t fp_polys[] = {
     0xa3cd71299c8b3bfdULL, 0x845b8031ef886f35ULL, 0x91f5a5fa9c5515a5ULL,
 };
 static int fp_poly;   /* -fp */
-static uint64_t fp_bytes[256];
+static uint64_t fp_slice[8][256];   /* [k][b]: the fingerprint after the byte b and then k bytes of 0, from 0: a step of bytes, as a CRC's slices, takes one lookup each, not one after the other */
 
 static void fp_init(int k) {
     uint64_t power[72], t = 0x8000000000000000ULL, poly = fp_polys[fp_poly = k];
@@ -18317,14 +18317,38 @@ static void fp_init(int k) {
     for (int j = 0; j < 256; j++) {
         uint64_t v = 0;
         for (int k = 0; k < 8; k++) if (j & (1 << k)) v ^= power[127 - 7 * 8 - k];
-        fp_bytes[j] = v;
+        fp_slice[0][j] = v;
     }
+    for (int s = 1; s < 8; s++)
+        for (int j = 0; j < 256; j++) {
+            uint64_t v = fp_slice[s - 1][j];
+            fp_slice[s][j] = (v >> 8) ^ fp_slice[0][v & 0xFF];
+        }
 }
 
-static uint64_t fp_byte(uint64_t fp, unsigned b) { return (fp >> 8) ^ fp_bytes[(b ^ (unsigned)fp) & 0xFF]; }
+static uint64_t fp_byte(uint64_t fp, unsigned b) { return (fp >> 8) ^ fp_slice[0][(b ^ (unsigned)fp) & 0xFF]; }
 
+/* The four bytes of x, lowest first. */
 static uint64_t fp_int(uint64_t fp, int64_t x) {
-    for (int i = 0; i < 4; i++) fp = fp_byte(fp, (unsigned)((uint64_t)x >> (8 * i)));
+    uint64_t v = fp ^ (uint32_t)x;
+    return (fp >> 32) ^ fp_slice[3][v & 0xFF] ^ fp_slice[2][v >> 8 & 0xFF] ^ fp_slice[1][v >> 16 & 0xFF] ^ fp_slice[0][v >> 24 & 0xFF];
+}
+
+/* A tag byte, then the four bytes of x. */
+static uint64_t fp_tag_int(uint64_t fp, unsigned tag, int64_t x) {
+    uint64_t v = fp ^ (tag & 0xFF) ^ (uint64_t)(uint32_t)x << 8;
+    return (fp >> 40) ^ fp_slice[4][v & 0xFF] ^ fp_slice[3][v >> 8 & 0xFF] ^ fp_slice[2][v >> 16 & 0xFF] ^ fp_slice[1][v >> 24 & 0xFF] ^ fp_slice[0][v >> 32 & 0xFF];
+}
+
+/* n bytes, eight at a time. */
+static uint64_t fp_bytes(uint64_t fp, const unsigned char *b, size_t n) {
+    for (; n >= 8; b += 8, n -= 8) {
+        uint64_t v = fp;
+        for (int i = 0; i < 8; i++) v ^= (uint64_t)b[i] << 8 * i;
+        fp = fp_slice[7][v & 0xFF] ^ fp_slice[6][v >> 8 & 0xFF] ^ fp_slice[5][v >> 16 & 0xFF] ^ fp_slice[4][v >> 24 & 0xFF] ^
+             fp_slice[3][v >> 32 & 0xFF] ^ fp_slice[2][v >> 40 & 0xFF] ^ fp_slice[1][v >> 48 & 0xFF] ^ fp_slice[0][v >> 56];
+    }
+    for (; n; n--) fp = fp_byte(fp, *b++);
     return fp;
 }
 
@@ -18333,13 +18357,13 @@ enum { FP_BOOL = 0, FP_INT = 1, FP_LONG = 2, FP_STRING = 3, FP_SET = 5, FP_FCN =
 /* An integer, as TLC's: its tag and four bytes. One past 32 bits, which
    TLC has none of, takes a tag of its own (TLC's of a real) and eight. */
 static uint64_t fp_integer(uint64_t fp, int64_t x) {
-    if (x == (int32_t)x) return fp_int(fp_byte(fp, FP_INT), x);
-    return fp_int(fp_int(fp_byte(fp, FP_LONG), x), x >> 32);
+    if (x == (int32_t)x) return fp_tag_int(fp, FP_INT, x);
+    return fp_int(fp_tag_int(fp, FP_LONG, x), x >> 32);
 }
 
 /* -strict's past 64 bits: a tag no TLC value has, the sign, then n limbs. */
 static uint64_t fp_big(uint64_t fp, int neg, int n, const uint32_t *w) {
-    fp = fp_int(fp_byte(fp, FP_LONG + 64), neg ? -n : n);
+    fp = fp_tag_int(fp, FP_LONG + 64, neg ? -n : n);
     for (int i = 0; i < n; i++) fp = fp_int(fp, w[i]);
     return fp;
 }
@@ -18347,6 +18371,10 @@ static uint64_t fp_big(uint64_t fp, int neg, int n, const uint32_t *w) {
 /* A string as Java's: its length and each char in UTF-16, of which TLC
    takes the low byte. */
 static uint64_t fp_string(uint64_t fp, const char *s) {
+    const unsigned char *a = (const unsigned char *)s;
+    size_t n = 0;
+    while (a[n] && a[n] < 0x80) n++;
+    if (!a[n]) return fp_bytes(fp_tag_int(fp, FP_STRING, (int64_t)n), a, n);   /* ASCII: each char is a byte */
     int len = 0;
     unsigned units[2];
     for (const unsigned char *p = (const unsigned char *)s; *p;) {
@@ -18356,7 +18384,7 @@ static uint64_t fp_string(uint64_t fp, const char *s) {
         while (more-- && (*p & 0xC0) == 0x80) c = c << 6 | (*p++ & 0x3F);
         len += c >= 0x10000 ? 2 : 1;
     }
-    fp = fp_int(fp_byte(fp, FP_STRING), len);
+    fp = fp_tag_int(fp, FP_STRING, len);
     for (const unsigned char *p = (const unsigned char *)s; *p;) {
         unsigned c = *p++;
         int more = c >= 0xF0 ? 3 : c >= 0xE0 ? 2 : c >= 0xC0 ? 1 : 0, n = 1;
@@ -18370,7 +18398,7 @@ static uint64_t fp_string(uint64_t fp, const char *s) {
 }
 
 static uint64_t fp_interval(uint64_t fp, int64_t lo, int64_t hi) {
-    fp = fp_int(fp_byte(fp, FP_SET), hi >= lo ? hi - lo + 1 : 0);
+    fp = fp_tag_int(fp, FP_SET, hi >= lo ? hi - lo + 1 : 0);
     for (int64_t i = lo, more = lo <= hi; more; more = i < hi, i += more) fp = fp_integer(fp, i);
     return fp;
 }
@@ -18381,17 +18409,17 @@ static uint64_t fp_value(uint64_t fp, Value *v) {
     case V_INT: return fp_integer(fp, v->u.i);
     case V_BIG: return fp_big(fp, v->u.big.neg, v->n, v->u.big.w);
     case V_STR: return fp_string(fp, S(v->u.i));
-    case V_MODEL: return fp_int(fp_byte(fp, FP_MODEL), v->u.i + 1);   /* its name's index in TLC's table of them, one after ours */
+    case V_MODEL: return fp_tag_int(fp, FP_MODEL, v->u.i + 1);   /* its name's index in TLC's table of them, one after ours */
     case V_TUPLE: case V_FCN:
-        fp = fp_int(fp_byte(fp, FP_FCN), v->n);
+        fp = fp_tag_int(fp, FP_FCN, v->n);
         for (int i = 0; i < v->n; i++) {
-            fp = v->kind == V_TUPLE ? fp_int(fp_byte(fp, FP_INT), i + 1) : fp_value(fp, v->u.fcn.keys[i]);
+            fp = v->kind == V_TUPLE ? fp_tag_int(fp, FP_INT, i + 1) : fp_value(fp, v->u.fcn.keys[i]);
             fp = fp_value(fp, v->u.fcn.vals[i]);
         }
         return fp;
     case V_INTERVAL: return fp_interval(fp, v->u.range.lo, v->u.range.hi);
     case V_SET:
-        fp = fp_int(fp_byte(fp, FP_SET), v->n);
+        fp = fp_tag_int(fp, FP_SET, v->n);
         for (int i = 0; i < v->n; i++) fp = fp_value(fp, v->u.set.elems[i]);
         return fp;
     case V_LAZY: return fp_value(fp, enumerate(v));
@@ -21088,18 +21116,18 @@ static uint64_t fp_encoded(uint64_t fp, const char **p) {
         return fp_big(fp, n < 0, abs(n), w);
     }
     case 's': return fp_string(fp, S(get_int(p)));
-    case 'm': return fp_int(fp_byte(fp, FP_MODEL), get_int(p) + 1);
+    case 'm': return fp_tag_int(fp, FP_MODEL, get_int(p) + 1);
     case 'I': { int64_t lo = get_int(p); return fp_interval(fp, lo, get_int(p)); }
     case 'S':
         n = get_int(p);
-        fp = fp_int(fp_byte(fp, FP_SET), n);
+        fp = fp_tag_int(fp, FP_SET, n);
         for (int i = 0; i < n; i++) fp = fp_encoded(fp, p);
         return fp;
     default:
         n = get_int(p);
-        fp = fp_int(fp_byte(fp, FP_FCN), n);
+        fp = fp_tag_int(fp, FP_FCN, n);
         for (int i = 0; i < n; i++) {
-            fp = tag == 'T' ? fp_int(fp_byte(fp, FP_INT), i + 1) : fp_encoded(fp, p);
+            fp = tag == 'T' ? fp_tag_int(fp, FP_INT, i + 1) : fp_encoded(fp, p);
             fp = fp_encoded(fp, p);
         }
         return fp;
@@ -59276,7 +59304,7 @@ static void reset_check(void) {
     Z(starting); Z(registers); Z(nregisters); Z(checker_sets); Z(forked_sets); Z(as_worker); Z(undos); Z(nundos); Z(level_counts); Z(progress_ms); Z(progress_generated); Z(progress_expanded); Z(progress_distinct); Z(progress_noted); Z(given_back); Z(tallies_at); Z(checking_posts); Z(sim_traces); Z(sim_seed); Z(sim_aril); Z(sim_reporting); Z(props); Z(nprops);
     Z(draw_model); Z(draw_behaviors); Z(draw_seed); Z(draw_from); Z(draw_due); Z(init_draws); Z(tlc_primes);
     Z(tlc_cache); Z(ntlc_cache); Z(sim_initial); Z(post_trace); Z(npicked_explored); Z(fp_poly);
-    Z(fp_bytes); Z(sim_defer); Z(rng); Z(rng_aril); Z(gen_emit); Z(gen_emits); Z(generated); Z(initials); Z(found);
+    Z(fp_slice); Z(sim_defer); Z(rng); Z(rng_aril); Z(gen_emit); Z(gen_emits); Z(generated); Z(initials); Z(found);
     Z(generating); Z(slicing); Z(drawn); Z(ndrawn); Z(names_bound); Z(nnames_bound); Z(slice_counting); Z(slice_deeper); Z(slice_depth); Z(choice_depth);
     Z(slice_seq); Z(slice_lo); Z(slice_hi); Z(enabled_names); Z(nenabled_names); Z(cdot_middle);
     Z(cdot_from); Z(cdot_emit); Z(enabled_out); Z(enabled_now); Z(prime_inst); Z(enabled_seen); Z(actions); Z(nactions); Z(split_call); Z(index_hash);
