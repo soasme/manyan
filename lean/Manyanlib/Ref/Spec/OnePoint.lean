@@ -16,6 +16,10 @@ bounded forms is proved of these.
 `e = e` and `e # e`, where `e` has a quantifier over all values, are `TRUE` and `FALSE`, and `e \/ TRUE`
 and `e => TRUE` are `TRUE`, `e /\ FALSE` is `FALSE` (`Expr.openNode`, `den_openNode`): `CHOOSE` is a
 function of its predicate, so the unspecified `CHOOSE x : TRUE` is equal to itself, which `ref` leaves open.
+Nor is such an `e` a part of the value where it is never evaluated: in the branch of `IF` not taken, as the body of
+`\A x \in {}` and `\E x \in {}`, and as an argument of a definition of the module that does not read it
+(`Const(a) == 1`, `Same(a) == a = a`), where `Expr.callNode` writes `TRUE` for it. That the definition does not read
+it is `IgnScope`, which `ignScope_scopeRec` says the scope of a flat module's definitions is.
 
 `x` is a bound name, so `P` reads it as a constant: `x = e /\ P` is
 `x \in {e} /\ P`, not `P` with `e` in place of `x`, which would read `x'`
