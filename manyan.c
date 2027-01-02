@@ -18589,14 +18589,19 @@ static void bind_natives(int first) {
     for (int i = first; i < nmodules; i++) {
         Module *m = modules[i];
         if (strict && m->supplied && builtin_module(m->name)) continue;
+        int nmine = 0, *mine;   /* the natives of m, looked for once, not for each of its definitions */
+        for (int k = 0; natives[k].module; k++) nmine += strcmp(natives[k].module, S(m->name)) == 0;
+        mine = xmalloc(sizeof(int) * (size_t)(nmine + 1));
+        for (int k = 0, j = 0; natives[k].module; k++) if (strcmp(natives[k].module, S(m->name)) == 0) mine[j++] = k;
         for (int u = 0; u < m->nunits; u++) {
             Def *d = m->units[u].def;
             if (m->units[u].kind != 0 || !d) continue;
             if (strict && m->supplied && keeps_definition(m, d)) continue;
             if (d->nparams == 2 && d->body && d->body->kind == X_FILTER && d->body->args[0]->kind == K_EQ && d->body->bounds[0].set->kind == K_SUBSET
                 && !strcmp(S(m->name), "FiniteSetsExt") && !strcmp(S(d->name), "kSubset")) d->body->ksubset = 1;
-            for (int k = 0; natives[k].module; k++)
-                if (strcmp(natives[k].module, S(m->name)) == 0 && strcmp(natives[k].name, S(d->name)) == 0
+            for (int j = 0; j < nmine; j++) {
+                int k = mine[j];
+                if (strcmp(natives[k].name, S(d->name)) == 0
                     && (native_arity(natives[k].method) < 0 || d->nparams == native_arity(natives[k].method))) {
                     d->native = natives[k].fn;
                     d->lazy = native_arity(natives[k].method) < 0;
@@ -18611,6 +18616,7 @@ static void bind_natives(int first) {
                                named ? "" : cls, named ? "" : ".", m);
                     d->java = buf_take(&b);
                 }
+            }
             for (int k = 0; k < ndefined; k++)
                 if (!strcmp(defined[k].module, S(m->name)) && !strcmp(defined[k].name, S(d->name))
                     && (defined[k].arity == MANYAN_LAZY || d->nparams == defined[k].arity)) {
@@ -18619,6 +18625,7 @@ static void bind_natives(int first) {
                     d->java = defined[k].java;
                 }
         }
+        xfree(mine);
     }
 }
 
@@ -43511,7 +43518,7 @@ static const char *sany_builtins[] = {
 };
 
 static void ctx_put(CtxNames *c, CtxName e) {
-    for (int i = 0; i < c->n; i++) if (c->a[i].module == e.module && strcmp(c->a[i].name, e.name) == 0) return;
+    for (int i = 0; i < c->n; i++) if (c->a[i].module == e.module && c->a[i].name == e.name) return;   /* interned: one string, one address */
     if (c->n == c->cap) {
         c->cap = c->cap ? c->cap * 2 : 64;
         c->a = xrealloc(c->a, sizeof(CtxName) * (size_t)c->cap);
