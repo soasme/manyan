@@ -340,7 +340,7 @@ def core? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
         ((o == "=" || o == "#") && partL? θ O R a && partL? θ O R b) ||
         ((o == "\\in" || o == "\\notin") && partE? θ O R a && partMem? θ O R b) ||
         ((o == "=" || o == "#") && setsM? θ O R a && setsM? θ O R b) ||
-        (o == "\\cdot" && θ.enab && core? θ O R a && core? θ O R b) ||
+        (o == "\\cdot" && (θ.enab || θ.flat) && core? θ O R a && core? θ O R b) ||
         (o == "\\cdot" && θ.cdotU && (namesIn a).all θ.ag && (namesIn b).all θ.ag && core? θ O R a && core? θ O R b) ||
         match a with
         | .name f => o == "app" && decide (f ∈ O) && decide (f ∈ R) && core? θ O R b
@@ -2593,7 +2593,7 @@ def enabOf (defs reached : List (_root_.String × List _root_.String × Expr)) :
 (`Core.cdotU`, `Kinds.cdotU`) where its operands read only the definitions `cleanOf` finds. -/
 def cdotOf (defs reached : List (_root_.String × List _root_.String × Expr)) : Bool :=
   (reached.any fun q => (subs q.2.2).any fun | .op "\\cdot" _ => true | _ => false) &&
-  !defs.all (fun q => !recsOf defs q.1)
+  !defs.all (fun q => !recsOf defs q.1) && !flatOf defs reached
 
 /-- The definitions `\cdot`'s operands may read beside a recursive operator: those reading only reserved names, names the
 module does not define, and their own parameters (`cleanOk?`), so neither recursive nor reading a definition that is. -/

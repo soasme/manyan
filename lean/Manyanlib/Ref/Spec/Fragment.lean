@@ -27,7 +27,8 @@ structure Kinds where
   fcns : _root_.String → Bool := fun _ => false
   /-- The module has an `ENABLED` (or an `A \cdot B`) and no recursive function: no recursive function's depth of
   evaluation matters to what a name stands for. `ENABLED` is then of the fragment (`Core.enabled`), as ref answers it
-  from a search at a depth of its own; so is `A \cdot B` (`Core.cdot`) where no operator is recursive either (`enab`). -/
+  from a search at a depth of its own; so is `A \cdot B` (`Core.cdot`), and where no operator is recursive either (`enab`) a
+  recursive function is carried to that depth. -/
   flat : Bool := false
   /-- The depth of that search (`enabledOk_oracle`), at least: where the module is `flat` with a recursive operator, and a
   world answers `ENABLED`, names stand for what an environment of that depth beneath the evaluation's gives them
@@ -36,7 +37,7 @@ structure Kinds where
   /-- The module has no recursive operator, and an `ENABLED` (or `\cdot`) is read: `ENABLED` is then of the fragment
   (`Core.enabled`) beside recursive functions too, which `EnvRep.raiseFcn` carries to the search's depth. -/
   enab : Bool := false
-  /-- The module has a recursive operator and an `A \cdot B` is read (so `enab` is not): `\cdot` is then of the fragment
+  /-- The module has a recursive operator and a recursive function, and an `A \cdot B` is read (so neither `enab` nor `flat` is): `\cdot` is then of the fragment
   (`Core.cdotU`) where its operands mention only `ag` names and no `LET`, operator argument or recursive function is
   read (`EnvRep` says so of each of those), so that `EnvRep.raise_unread` moves the environment to the search's depth. -/
   cdotU : Bool := false
@@ -517,7 +518,7 @@ inductive Core (θ : Kinds) : List _root_.String → List _root_.String → Expr
   | prime {O R e} : Core θ O R e → Core θ O R (.op "'" [e])
   | enabled {O R y} : (θ.enab = true ∨ θ.flat = true) → Core θ O R y → Core θ O R (.op "ENABLED" [y])
   | unchanged {O R e} : Core θ O R e → Core θ O R (.op "UNCHANGED" [e])
-  | cdot {O R a b} : θ.enab = true → Core θ O R a → Core θ O R b → Core θ O R (.op "\\cdot" [a, b])
+  | cdot {O R a b} : (θ.enab = true ∨ θ.flat = true) → Core θ O R a → Core θ O R b → Core θ O R (.op "\\cdot" [a, b])
   /-- `A \cdot B` beside a recursive operator (`Kinds.cdotU`): the operands mention only names `Kinds.ag` allows. -/
   | cdotU {O R a b} : θ.cdotU = true → (∀ y, Mentions y a → θ.ag y = true) → (∀ y, Mentions y b → θ.ag y = true) →
       Core θ O R a → Core θ O R b → Core θ O R (.op "\\cdot" [a, b])
@@ -1141,7 +1142,7 @@ def EnabledOk (M : Model U) (ι : _root_.String → U) (θ : Kinds) (Δ : Env) (
     (tie Oracle.exec w n).eval σ ρ (.op "ENABLED" [A]) = .ok v → Rep M ι v (M.den ρ' (.op "ENABLED" [A]) m)) ∧
   (∀ {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U},
     StRep M ι σ m → ∀ {ρ : Env} {ρ' : Scope U} {A B : Expr} {v : Val},
-    (θ.enab = true ∨ (θ.cdotU = true ∧ (∀ y, Mentions y A → θ.ag y = true) ∧ (∀ y, Mentions y B → θ.ag y = true))) →
+    (θ.enab = true ∨ θ.flat = true ∨ (θ.cdotU = true ∧ (∀ y, Mentions y A → θ.ag y = true) ∧ (∀ y, Mentions y B → θ.ag y = true))) →
     EnvRep M ι θ Δ w N O R ρ ρ' → Core θ O R A →
     Core θ O R B → (tie Oracle.exec w n).eval σ ρ (.op "\\cdot" [A, B]) = .ok v →
     Rep M ι v (M.den ρ' (.op "\\cdot" [A, B]) m))

@@ -235,9 +235,9 @@ theorem Core.eq_inv {O R o} {a b : Expr} (ce : Core θ O R (.op o [a, b])) (hO :
   | memSet ho' | memPart ho' => rcases ho with rfl | rfl <;> rcases ho' with h | h <;> exact absurd h (by decide)
   | subSet | boxAct | angleAct | boxSet | angleSet | appSelf | appMap | appFcn | cdot | cdotU => rcases ho with h | h <;> exact absurd h (by decide)
 
-/-- `A \cdot B`: `A` and `B` of the fragment, and a module with no recursive operator. -/
+/-- `A \cdot B`: `A` and `B` of the fragment, and a module with no recursive operator or no recursive function. -/
 theorem Core.cdot_inv {O R o} {a b : Expr} (ce : Core θ O R (.op o [a, b])) (hO : o ∉ O) (ho : o = "\\cdot") :
-    (θ.enab = true ∨ θ.cdotU = true) ∧ Core θ O R a ∧ Core θ O R b := by
+    (θ.enab = true ∨ θ.flat = true ∨ θ.cdotU = true) ∧ Core θ O R a ∧ Core θ O R b := by
   cases ce with
   | op ho' _ => subst ho; exact absurd ho' (by decide)
   | call ho' _ => exact absurd ho' hO
@@ -245,8 +245,8 @@ theorem Core.cdot_inv {O R o} {a b : Expr} (ce : Core θ O R (.op o [a, b])) (hO
     subst ho; rcases ho' with h | h <;> exact absurd h (by decide)
   | pre ho' _ => subst ho; exact absurd ho' (by simp only [List.length_cons, List.length_nil]; decide)
   | subSet | boxAct | angleAct | boxSet | angleSet | appSelf | appMap | appFcn => simp at ho
-  | cdot hen ca cb => exact ⟨.inl hen, ca, cb⟩
-  | cdotU hcu _ _ ca cb => exact ⟨.inr hcu, ca, cb⟩
+  | cdot hen ca cb => exact ⟨hen.imp id .inl, ca, cb⟩
+  | cdotU hcu _ _ ca cb => exact ⟨.inr (.inr hcu), ca, cb⟩
 
 theorem isBool_ofProp {P : Prop} : M.IsBool (M.ofProp P) := by
   unfold ofProp
@@ -2155,10 +2155,11 @@ its own, ref's answer is what `den` has `A \cdot B` mean, in every model, wherev
 operator (`Kinds.enab`, recursive functions carried by `EnvRep.raiseFcn`): the search in `w₀` at depth `k` is what `A \cdot B` asks of every model (`cdot_rep`). -/
 theorem cdotOk_oracle (hM : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι) {w w₀ : World} (hb : w₀.Blind w)
     (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING", "$any"], x ∉ w.vars) {k : _root_.Nat}
+    (hen : w.enabled = some (enabledAt (tie Oracle.exec w₀ k))) (hk : k + 1000 ≤ θ.depth)
     (hcd : w.cdot = some (cdotBy (tie Oracle.exec w₀ k))) :
     ∀ {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U},
     StRep M ι σ m → ∀ {ρ : Env} {ρ' : Scope U} {A B : Expr} {v : Val},
-    (θ.enab = true ∨ (θ.cdotU = true ∧ (∀ y, Mentions y A → θ.ag y = true) ∧ (∀ y, Mentions y B → θ.ag y = true))) →
+    (θ.enab = true ∨ θ.flat = true ∨ (θ.cdotU = true ∧ (∀ y, Mentions y A → θ.ag y = true) ∧ (∀ y, Mentions y B → θ.ag y = true))) →
     EnvRep M ι θ w.defs w N O R ρ ρ' → Core θ O R A →
     Core θ O R B → (tie Oracle.exec w n).eval σ ρ (.op "\\cdot" [A, B]) = .ok v →
     Rep M ι v (M.den ρ' (.op "\\cdot" [A, B]) m) := by
@@ -2167,13 +2168,18 @@ theorem cdotOk_oracle (hM : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh 
   have hl' : (tie Oracle.exec w n).lookup ρ "\\cdot" = none := by rw [lookup_eq]; exact hl.1
   obtain ⟨ρ₁, hrk, hA', hB'⟩ : ∃ ρ₁ : Scope U, EnvRep M ι θ w.defs w₀ (k + 1000) O R ρ ρ₁ ∧ M.den ρ₁ A = M.den ρ' A ∧
       M.den ρ₁ B = M.den ρ' B := by
-    rcases hdis with hfl | ⟨hcu, hA, hB⟩
+    by_cases hfl : θ.enab = true
     · have hr' := hr.blind hb
       rw [Kinds.shift_enab hfl, Nat.add_zero] at hr'
       exact ⟨ρ', EnvRep.raiseFcn hM (θ.recs_enab hfl)
         (fun j N' hj' {_ _} σ m hs ρ ρ' e v hr ce ev => ev_sound hM hι (w := w₀) hb.defs
           (fun x hx => by rw [hb.vars]; exact hv x hx) (enabledOk_blind hb.defs hb.states ⟨hb.enabled, hb.cdot⟩) hs hr hj' ce ev)
         hr' (k + 1000), rfl, rfl⟩
+    rcases hdis with hfl' | hfl' | ⟨hcu, hA, hB⟩
+    · exact absurd hfl' hfl
+    · -- a recursive operator beside: the names already stand for the search's depth (`Kinds.shift`)
+      have hsh : θ.shift w = θ.depth := by simp [Kinds.shift, hfl', hfl, hen]
+      exact ⟨ρ', (hr.blind hb).mono (by omega), rfl, rfl⟩
     · obtain ⟨ρ₁, e1, a1⟩ := (hr.blind hb).raise_unread hcu (k + 1000)
       exact ⟨ρ₁, e1, den_agree A fun y hy => a1 y (hA y hy), den_agree B fun y hy => a1 y (hB y hy)⟩
   have hden : M.den ρ' (.op "\\cdot" [A, B]) m = M.ofProp (∃ t, M.holds (M.den ρ' A { cur := m.cur, nxt := t }) ∧
@@ -2220,7 +2226,7 @@ theorem enabledOk_oracle (hM : M.Axioms) {ι : _root_.String → U} (hι : M.Fre
     (hk : k + 1000 ≤ θ.depth) :
     EnabledOk M ι θ w.defs w := by
   obtain ⟨hen, hcd⟩ := hen
-  refine ⟨fun hfl n N O R σ m hs ρ ρ' A v hr ce ev => ?_, fun {_ _ _ _ _ _} => cdotOk_oracle hM hι hb hv hcd⟩
+  refine ⟨fun hfl n N O R σ m hs ρ ρ' A v hr ce ev => ?_, fun {_ _ _ _ _ _} => cdotOk_oracle hM hι hb hv hen hk hcd⟩
   have hl := hr.lookup_op (show "ENABLED" ∈ reserved by simp [reserved]) (by decide) (by decide)
   have hl' : (tie Oracle.exec w n).lookup ρ "ENABLED" = none := by rw [lookup_eq]; exact hl.1
   -- the search runs in `w₀`, which has no oracle (`EnabledOk` of it is `enabledOk_blind`), so `ev_sound` there is the
