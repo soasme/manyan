@@ -626,6 +626,12 @@ static void write_value(ManyanCompUnit *u, const Tree *tr, Text *t, const Manyan
     if (x->t == LT_I && l->atom) {
         put(t, "A->write_int(T[%d], %s, %s, ", tnum(u, l->layout), w, at);
         expr_id(u, tr, t, x);
+    } else if (l->atom && l->ids) {   /* the rank of the id, as ly_rank_put finds it where it is known, put in its bits */
+        put(t, "{ int id = ");
+        value_id(u, tr, t, x);
+        put(t, ";\nLyIds *ids = *(LyIds **)T[%d];\nint r = ids && id < ids->n && ids->ok[id] != -2 ? (ids->ok[id] ? ids->rank[CLS[id]] : -1) : A->rank_put(T[%d], id);\n"
+               "if (r < 0) A->fail();\nSET(%s, %s, %lld, (uint64_t)r); }\n", tnum(u, l->ids), tnum(u, l->layout), w, at, (long long)l->bits);
+        return;
     } else {
         put(t, "A->write(T[%d], %s, %s, ", tnum(u, l->layout), w, at);
         value_id(u, tr, t, x);
@@ -986,6 +992,10 @@ ManyanCompBuild *_Owned _Nullable manyan_comp_build_unit(ManyanCompUnit *_Owned 
             "static inline void PUT(uint64_t *w, int64_t at, int64_t width, uint64_t v) {\n"
             "if (!width) return;\nif (width < 64) v &= ((uint64_t)1 << width) - 1;\nint64_t i = at >> 6, s = at & 63;\n"
             "w[i] |= v << s;\nif (s && s + width > 64) w[i + 1] |= v >> (64 - s);\n}\n"
+            "typedef struct { int *rid, *rank, *ok; int n; } LyIds;\n"
+            "static inline void SET(uint64_t *w, int64_t at, int64_t width, uint64_t v) {\n"
+            "if (!width) return;\nint64_t i = at >> 6, s = at & 63;\nuint64_t m = ((uint64_t)1 << width) - 1;\n"
+            "w[i] = (w[i] & ~(m << s)) | v << s;\nif (s + width > 64) w[i + 1] = (w[i + 1] & ~(m >> (64 - s))) | v >> (64 - s);\n}\n"
             "static inline void CLEAR(uint64_t *w, int64_t at, int64_t n) {\n"
             "while (n > 0) { int64_t i = at >> 6, s = at & 63, m = n < 64 - s ? n : 64 - s;\n"
             "w[i] &= ~((m == 64 ? ~(uint64_t)0 : ((uint64_t)1 << m) - 1) << s); at += m, n -= m; }\n}\n"

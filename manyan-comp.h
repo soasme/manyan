@@ -93,6 +93,7 @@ struct ManyanCompNode {
        unsigned stamp and the checker's (tab, ntab, ival). Its node; a place's layout,
        LN_READ's; a subset's elements'. */
     void *_Unchecked tab, *_Unchecked ntab, *_Unchecked ival, *_Unchecked ln, *_Unchecked _Nullable layout, *_Unchecked _Nullable sub;
+    void *_Unchecked _Nullable ids;   /* an atom layout's: where the checker keeps its ranks of ids, which the code reads in place */
 };
 
 /* What the code reads and calls in the checker. One list, for the checker

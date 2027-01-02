@@ -32516,7 +32516,7 @@ static int ly_comp_node(ManyanCompNode **all, int *n, int *cap, Ln *x) {
     if (x->z->ndom) c->dom = xcalloc((size_t)x->z->ndom, sizeof *c->dom), memcpy(c->dom, x->z->dom, sizeof *c->dom * (size_t)x->z->ndom);
     Layout *l = x->op == SN_ASSIGN ? layouts[x->k] : x->l;
     if (l) {
-        c->layout = l, c->bits = l->bits, c->atom = l->kind == LY_ATOM;
+        c->layout = l, c->bits = l->bits, c->atom = l->kind == LY_ATOM, c->ids = &l->ids;
         if (l->kind == LY_SUBSET) c->nelems = l->n, c->sub = l->sub[0];
     }
     if (x->op == SN_FORALL) c->plain = ly_plain(x->a[1]) ? 1 : ly_assign_free(x->a[1]) ? 2 : 0;
