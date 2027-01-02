@@ -698,7 +698,7 @@ MUTANTS = [
      ['"=>") && sideOk? θ O R a && sideOk? θ O R b',
       'exact .conn (or_assoc.1 h.1.1) (sideOk?_sound h.1.2) (sideOk?_sound h.2)'],
      ['"=>") && sideOk? θ O R a && (atomOk? θ O R b || openR? b)',
-      'exact .conn (or_assoc.1 h.1.1) (sideOk?_sound h.1.2)\n      (match Bool.or_eq_true_iff.1 h.2 with | .inl h => .atom (atomOk?_sound h) | .inr h => .openR (openR?_sound h))']),
+      'exact .conn (or_assoc.1 h.1.1) (sideOk?_sound h.1.2)\n      (h.2.elim (fun h => .atom (atomOk?_sound h)) (fun h => .openR (openR?_sound h)))']),
     ("`IF p THEN e ELSE b` of an unbounded CHOOSE `e` and a deciding `p` not read", 'Manyanlib/Ref/Spec/Decide.lean',
      ['sideOk? θ O R p && sideOk? θ O R a && sideOk? θ O R b',
       'exact .ite (sideOk?_sound h.1.1) (sideOk?_sound h.1.2) (sideOk?_sound h.2)'],
