@@ -251,6 +251,9 @@ ActCdotBadLet
 ActCdotRec
 ActCdotRecIn
 ActCdotOpen
+ActCdotPair
+ActCdotSelf
+ActCdotPrimed
 InstEnabledAtom
 InstEnabledAtomBad
 InstEnabledQuant

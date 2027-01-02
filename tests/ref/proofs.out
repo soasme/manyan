@@ -883,6 +883,12 @@ ActCdotRecIn
 deadlock proved as written
 ActCdotOpen
 deadlock not proved: manyan-sem model says unknown: a state that leaves y with no value
+ActCdotPair
+deadlock proved as written
+ActCdotSelf
+deadlock proved as written
+ActCdotPrimed
+deadlock proved as written
 InstEnabledAtom
 deadlock proved
 property Both proved
