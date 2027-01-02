@@ -506,7 +506,7 @@ MUTANTS = [
     ("a module not of the fragment whose model answer is unknown proved not", 'Manyanlib/Ref/Spec/Report.lean',
      '| .error (.unknown why) => [s!"unknown: {why}"]\n', '| .error (.unknown _) => [s!"not proved: {fragmentWhy m cfg w (some md)} is not of the fragment"]\n'),
     ("an ASSUME read for a name it binds with no name of the module in scope", 'Manyanlib/Ref/Check.lean',
-     'a.rebinds (scopeAt m.defs.length)', 'a.rebinds []'),
+     'a.rebinds (scopeAt j ds)', 'a.rebinds []'),
     ("an ASSUME read for a name it binds with each name of the module in scope, those declared after it too", 'Manyanlib/Ref/Check.lean',
      'm.assumeAt[i]?.getD (m.defs.length, m.consts ++ m.vars)', '(m.defs.length, m.consts ++ m.vars)'),
     ("a bare value allowed to bind a name it has bound already", 'Manyanlib/Ref/Check.lean',
