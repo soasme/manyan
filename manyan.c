@@ -14160,6 +14160,7 @@ static Value *eval_operator_arg(Expr *a, Ctx c);
 static Value *apply_oper(Value *op, Value **args, int n, Expr *where);
 static Value *call_def(Def *d, Expr **args, int n, Ctx c, Expr *call);
 static Value *memo_call(Def *d, Expr *e, Ctx c);
+static Value *memo_try(Def *d, Expr *e, Ctx c, Inst *inst);
 static int enabled(Expr *a, Ctx c);
 /* The state the liveness check evaluates in, with its values, and whether the recorded steps
    answer ENABLED there (specs/enabled-edges): -1 if not. */
@@ -15087,6 +15088,10 @@ static __attribute__((noinline)) Value *ev_instcall(Expr *e, Ctx c) {
         if (bound && !strict && d->kind == D_OP && !d->native && !d->value && def_tlceval(d))
             return eval_body(d->body, (Ctx){(Env *)&tlc_bound, inst});
         return call_own(d, NULL, 0, bare, e);
+    }
+    if (d->memo != 2 && !d->replacement) {
+        Value *v = memo_try(d, e, c, inst);
+        if (v) return v;
     }
     /* The arguments are evaluated in the caller's context. */
     Value *few[4], **vals = e->n <= 4 ? few : NEWN(Value *, e->n);
@@ -20590,10 +20595,13 @@ static Value *vmemo_call(Def *d, Value **a, int n, Inst *inst, Def **path) {
     return v;
 }
 
-static Value *memo_call(Def *d, Expr *e, Ctx c) {
+/* A call of d, its arguments read in c, kept or found again (see above);
+   NULL if it is not one kept, to be made as ever. inst is where d's body
+   is: c.inst for a call as written, its instances' for I!d. */
+static Value *memo_try(Def *d, Expr *e, Ctx c, Inst *inst) {
     if (!d->memo) d->memo = memo_candidate(d) ? 1 : 2;
     Def *path[4] = {0};
-    if (d->memo == 2 || e->n != d->nparams || memo_path(c.inst, path) < 0) return call_def(d, e->args, e->n, c, e);
+    if (d->memo == 2 || e->n != d->nparams || memo_path(inst, path) < 0) return NULL;
     Value *a[MEMO_ARGS];
     int all = 1;
     for (int i = 0; i < e->n; i++) {
@@ -20603,17 +20611,17 @@ static Value *memo_call(Def *d, Expr *e, Ctx c) {
         if (!a[i] && (x->kind == X_NUM || x->kind == X_STR || x->kind == X_BOOL)) a[i] = eval(x, c);
         if (a[i] && a[i]->kind > V_MODEL && d->vmemo) {   /* not kept: after enough such calls, none is */
             if (++d->unkept == 64) d->memo = 2;
-            return call_def(d, e->args, e->n, c, e);
+            return NULL;
         }
         all &= a[i] != NULL;
     }
     /* With TLC's KeepLazy, only of arguments already computed, kept apart */
-    if (!all && (keep_lazy || !memo_args(e, c, a))) return call_def(d, e->args, e->n, c, e);
-    int scalar = !c.inst && !keep_lazy;
+    if (!all && (keep_lazy || !memo_args(e, c, a))) return NULL;
+    int scalar = !inst && !keep_lazy;
     for (int i = 0; i < e->n; i++) scalar &= a[i]->kind <= V_MODEL;
     if (!scalar) {
         if (d->vmemo && ++d->unkept == 64) d->memo = 2;
-        return vmemo_call(d, a, e->n, c.inst, path);
+        return vmemo_call(d, a, e->n, inst, path);
     }
     Env *env = NULL;
     for (int i = 0; i < e->n; i++) env = mk_binding(d->params[i], a[i], env);
@@ -20637,6 +20645,11 @@ static Value *memo_call(Def *d, Expr *e, Ctx c) {
     memos[j] = m;
     nmemos++;
     return kept;
+}
+
+static Value *memo_call(Def *d, Expr *e, Ctx c) {
+    Value *v = memo_try(d, e, c, c.inst);
+    return v ? v : call_def(d, e->args, e->n, c, e);
 }
 
 /* Calls of state-level definitions with parameters while a state is

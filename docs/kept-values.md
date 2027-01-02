@@ -21,7 +21,7 @@ what checks that. All are in manyan.c.
 |---|---|---|
 | `cache_def` (`d->cache`), `constant_def` | a definition of no parameters is constant | `def_level` 0 and TLC's bound 0; not if computing it ran `TLCSet` (`uncached`) |
 | start-up pass over constant definitions | it can be evaluated before any state | evaluated at level 1, as TLC (#1169); one that fails is left `uncached` |
-| `memo_call` scalar table, `vmemo_call` | a call of a constant operator depends on its arguments alone | `memo_candidate`: `def_level` 0, loops, no `SCAN_STATE`; `memo_path`: no substitution that `subst_varies`; a run with an effect is not kept |
+| `memo_call` scalar table, `vmemo_call`, and through an instance `memo_try` | a call of a constant operator, written `Op(a)` or `I!Op(a)`, depends on its arguments alone | `memo_candidate`: `def_level` 0, loops, no `SCAN_STATE`; `memo_path`: no substitution that `subst_varies`; a run with an effect is not kept |
 | `inst_consts`, `I!D` | TLC computed it at start-up | filled for what `level_bound` allows |
 | `ev_fixed` (`e->value`) | a set of literals, constants and cached definitions | `fixed_expr`; never inside an instance |
 | `TLCCache` | TLC's own table | `expr_level`, the same as TLC, on purpose |
