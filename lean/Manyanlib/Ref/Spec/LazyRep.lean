@@ -733,9 +733,9 @@ variable {n N : _root_.Nat}
     EnvRep M ι θ Δ w N' O R ρ ρ' → Core θ O R e → (tie Oracle.exec w j).ev σ ρ e = .ok v → Rep M ι v (M.den ρ' e m))
   {O R : List _root_.String} {σ : St} {m : Moment U} (hs : StRep M ι σ m) {ρ : Env} {ρ' : Scope U}
   (hr : EnvRep M ι θ Δ w N O R ρ ρ') (hN : n ≤ N) {x f : _root_.String} {b : Expr}
-  (hx : x ∉ reserved) (hxR : x ∉ R) (hf : f ∉ reserved) (hfc : θ.fcns f = false) (hfl : θ.flat = false)
+  (hx : x ∉ reserved) (hxR : x ∉ R) (hf : f ∉ reserved) (hfc : θ.fcns f = false)
   (cb : Core θ (f :: O) (f :: R) b)
-include ihLow hs hr hN hx hxR hf hfc hfl cb
+include ihLow hs hr hN hx hxR hf hfc cb
 
 omit hι hw hv hE in
 /-- Where ref applies a recursive function it keeps unevaluated, it gives
@@ -774,7 +774,7 @@ theorem recfcn_app' {S : Val} (F : U)
         simp [den, List.lookup, hsx]
       rw [hd]
       refine ihLow i (by omega) i (Nat.le_refl _) σ m hs _ _ b r₀ ?_ cb e1
-      refine .fcn hf hfc hfl (by simp [List.lookup, hsx]) (by unfold Val.canon; rfl)
+      refine .fcn hf hfc (by simp [List.lookup, hsx]) (by unfold Val.canon; rfl)
         (fun k' hk' a' A' r' _ ra' ev' => hF k' a' A' r' ra' ev' (IH k' (by omega) (by omega) a' A' r' ra' ev'))
         hx hxR cb hs rfl (fun k a A r _ ra e rb => hF k a A r ra e rb) (hr.mono (by omega)) ?_
       exact .val hx hxR ra (.self (hr.mono (by omega)))
@@ -884,7 +884,7 @@ theorem natRec_rep' {γ : NatGuard} {a' b' : Expr} (hb : b = natIf x γ a' b') (
       obtain ⟨em, -⟩ := app_lazy_ok ek
       have hA : M.holds (M.mem A M.Nat) := by rw [ra.2.2]; exact (memRep_nat h hι (K := j) j (Nat.le_refl _) a true ra.1 ra.2.1 em).1 rfl
       rw [fix, Fcn_apply h hA]; exact rb
-  exact hF k va A r ra ev (recfcn_app' h ihLow hs hr hN hx hxR hf hfc hfl cb F hF k hk va A r ra ev)
+  exact hF k va A r ra ev (recfcn_app' h ihLow hs hr hN hx hxR hf hfc cb F hF k hk va A r ra ev)
 end recfcn
 end
 
@@ -910,7 +910,7 @@ theorem natRec_lrep (hι : M.Fresh ι) (hw : w.defs = Δ) (hv : ∀ x ∈ ["BOOL
   rw [hc, hc]
   obtain ⟨⟨G, hG⟩, hrep⟩ := natRec_rep' h hι (n := K) (N := N)
     (fun j hj N' hj' {_ _} σ m hs ρ ρ' e v hr ce ev => (ev_both h hι (w := w) hw hv hE j).1 N' _ _ σ m hs ρ ρ' e v hr hj' ce ev)
-    hs hr hKN nr.hx nr.hxR nr.hf nr.hfc nr.flat nr.core (a' := a) (b' := b) rfl nr.hxf nr.pa nr.pb
+    hs hr hKN nr.hx nr.hxR nr.hf nr.hfc nr.core (a' := a) (b' := b) rfl nr.hxf nr.pa nr.pb
   rw [den, hl']
   refine .lazyFcn (d := d) ?_ .nat y _ [] σ nr.hx hyk ?_ ?_
   · show M.holds (M.isAFcn (M.den Δ' (natRec f y γ a b) m)); rw [hG]; exact h.fcnIsAFcn _ _

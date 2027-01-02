@@ -3264,16 +3264,16 @@ theorem tbuilt_wscope (hn : (defs.map (·.1)).Nodup) (hwo : worldOk? P defs = tr
 /-- The temporal scope of a module's definitions is a `WScope` of the
 kinds the checker finds of them, where `worldOk?` holds. -/
 theorem tscopeOf_wscope {θ : Kinds} {Γ : List (_root_.String × Val)} {vars S Rs : List _root_.String}
-    (mo : ModOk θ Γ defs vars S Rs) (hwo : worldOk? θ.recs defs = true) :
-    WScope M ρ0 defs (fun y => (worldKinds θ.recs defs).1.contains y)
-      (fun y => (defs.map (·.1)).contains y && !(worldKinds θ.recs defs).2.contains y) (M.tscopeOf ρ0 defs) ∧
-    ∀ y, (worldKinds θ.recs defs).1.contains y = true → tflag (M.tscopeOf ρ0 defs) y = true := by
+    (mo : ModOk θ Γ defs vars S Rs) (hwo : worldOk? θ.recursive defs = true) :
+    WScope M ρ0 defs (fun y => (worldKinds θ.recursive defs).1.contains y)
+      (fun y => (defs.map (·.1)).contains y && !(worldKinds θ.recursive defs).2.contains y) (M.tscopeOf ρ0 defs) ∧
+    ∀ y, (worldKinds θ.recursive defs).1.contains y = true → tflag (M.tscopeOf ρ0 defs) y = true := by
   have hr : runsBy (fun q : _root_.String × List _root_.String × Expr => [q.1]) Uses defs =
       runsBy (fun q : _root_.String × List _root_.String × Expr => [q.1]) (fun y q => Mentions y q.2.2) defs :=
     runsBy_congr _ fun u hu y hy =>
       ⟨fun h => h.1, fun h => ⟨h, fun hp => mo.hpa u hu y hp (by simpa using hy)⟩⟩
   have hP : ∀ g ∈ runsBy (fun q : _root_.String × List _root_.String × Expr => [q.1]) Uses defs,
-      (∃ q ∈ g, ∃ y ∈ g.map (·.1), Uses y q) → ∀ q ∈ g, q.2.1 ≠ [] ∧ θ.recs q.1 = true := by
+      (∃ q ∈ g, ∃ y ∈ g.map (·.1), Uses y q) → ∀ q ∈ g, q.2.1 ≠ [] ∧ θ.recursive q.1 = true := by
     intro g hg hc q hq
     rw [hr] at hg
     obtain ⟨q', hq', y, hy, hu⟩ := hc
@@ -3300,10 +3300,10 @@ variable {U : Type u} {M : Model U} (hM : M.Axioms) {ι : _root_.String → U} (
 reads it of `pos`: the kinds of the definitions, and the formula. -/
 def tsemOk? (c : Ctx) (θ : Kinds) (O Rs : List _root_.String) (defs : List (_root_.String × List _root_.String × Expr))
     (pos : Bool) (e : Expr) : Bool :=
-  worldOk? θ.recs defs && (bridgeOk? c θ O Rs (fun y => (worldKinds θ.recs defs).1.contains y)
-    (fun y => (defs.map (·.1)).contains y && !(worldKinds θ.recs defs).2.contains y) [] pos e ||
-    clOk? c defs (fun y => (worldKinds θ.recs defs).1.contains y)
-      (fun y => (defs.map (·.1)).contains y && !(worldKinds θ.recs defs).2.contains y) θ O Rs [] pos e)
+  worldOk? θ.recursive defs && (bridgeOk? c θ O Rs (fun y => (worldKinds θ.recursive defs).1.contains y)
+    (fun y => (defs.map (·.1)).contains y && !(worldKinds θ.recursive defs).2.contains y) [] pos e ||
+    clOk? c defs (fun y => (worldKinds θ.recursive defs).1.contains y)
+      (fun y => (defs.map (·.1)).contains y && !(worldKinds θ.recursive defs).2.contains y) θ O Rs [] pos e)
 
 include hM hι mo hw hwd hwv hE in
 /-- The formula `toLtl` writes of a module's formula `e` (of `~e`, if not

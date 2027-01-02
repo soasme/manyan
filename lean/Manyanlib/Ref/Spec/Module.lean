@@ -664,15 +664,15 @@ theorem defsRep_built (h : M.Axioms) {ι : _root_.String → U} {Γ : List (_roo
     (hr : ∀ q ∈ defs, q.1 ∉ reserved ∧ ∀ p ∈ q.2.1, p ∉ reserved ∧ p ∉ Rs) (hRs : ∀ x ∈ Rs, x ∈ defs.map (·.1))
     (hc : ∀ q ∈ defs, ((Core θ (opsIn q.2.1 (θ q.1) ++ opsOf defs S) Rs q.2.2 ∨
       q.2.1 ≠ [] ∧ θ.sets q.1 = true ∧ SetE θ (opsIn q.2.1 (θ q.1) ++ opsOf defs S) Rs q.2.2 ∧
-        (θ.recs q.1 = true → FinSet θ (opsIn q.2.1 (θ q.1) ++ opsOf defs S) Rs q.2.2)) ∧
+        (θ.recursive q.1 = true → FinSet θ (opsIn q.2.1 (θ q.1) ++ opsOf defs S) Rs q.2.2)) ∧
       (∀ p ∈ opsIn q.2.1 (θ q.1), ∀ j, kindAt θ p j = false) ∧
-      (∀ j p, q.2.1[j]? = some p → setAt θ q.1 j = true → θ.sets p = true ∧ θ.recs p = false) ∧ q.1 ∉ Rs) ∨
+      (∀ j p, q.2.1[j]? = some p → setAt θ q.1 j = true → θ.sets p = true ∧ θ.recursive p = false) ∧ q.1 ∉ Rs) ∨
       (q.2.1 = [] ∧ q.1 ∈ S ∧ SetE θ (opsOf defs S) Rs q.2.2 ∧ q.1 ∉ Rs) ∨
       (q.2.1 = [] ∧ q.1 ∈ S ∧ q.1 ∈ Rs ∧ ∃ y γ a b, q.2.2 = natRec q.1 y γ a b ∧ NatRecOk θ (opsOf defs S) Rs q.1 y γ a b) ∨
       (q.1 ∈ Rs ∧ (q.2.1 = [] → q.1 ∉ S)) ∨
       (q.2.1 = [] ∧ q.1 ∈ S ∧ q.1 ∈ Rs ∧ θ.fcns q.1 = true ∧
         ∃ y s e, q.2.2 = .bind .fcn y s e ∧ FcnLit θ (opsOf defs S) Rs y s e)) :
-    ∀ N {Δ'}, Built M N (fun x => θ.recs x = true ∧ cyclic? (constEnv Γ ++ defsEnv defs) x = true)
+    ∀ N {Δ'}, Built M N (fun x => θ.recursive x = true ∧ cyclic? (constEnv Γ ++ defsEnv defs) x = true)
       (FixRun θ (opsOf defs S) Rs) (M.constScope ι Γ ++ M.preludeScope) defs Δ' →
       DefsRep M ι θ (constEnv Γ ++ defsEnv defs) N Δ' (opsOf defs S) Rs := by
   intro N
@@ -785,7 +785,7 @@ theorem defsRep_built (h : M.Axioms) {ι : _root_.String → U} {Γ : List (_roo
       rw [hrest.lookup hpost, List.lookup_append, M.knotScope_lookup _ hgn hps]; rfl
     -- the body, in a scope the run bound to `H'` builds, is `knotBody` at the index
     have body : ∀ {j Δ''} (H' : _root_.Nat × List (Arg U) × Moment U → U),
-        Built M j (fun x => θ.recs x = true ∧ cyclic? (constEnv Γ ++ defsEnv defs) x = true) (FixRun θ (opsOf defs S) Rs) (M.knotScope ρ (g1 ++ (x', ps, d) :: g2) H' ++ ρ) post Δ'' →
+        Built M j (fun x => θ.recursive x = true ∧ cyclic? (constEnv Γ ++ defsEnv defs) x = true) (FixRun θ (opsOf defs S) Rs) (M.knotScope ρ (g1 ++ (x', ps, d) :: g2) H' ++ ρ) post Δ'' →
         ∀ a, M.den (M.bindParams ps a.1 ++ Δ'') d a.2 =
           M.knotBody (M.runMean ρ (g1 ++ (x', ps, d) :: g2)) H' (g2.length, a) := fun H' hb' a => by
       rw [M.knotBody_at ρ hps H' a]
@@ -866,21 +866,21 @@ structure ModOk (θ : Kinds) (Γ : List (_root_.String × Val)) (defs : List (_r
   hRs : ∀ x ∈ Rs, x ∈ defs.map (·.1)
   hc : ∀ q ∈ defs, ((Core θ (opsIn q.2.1 (θ q.1) ++ opsOf defs S) Rs q.2.2 ∨
       q.2.1 ≠ [] ∧ θ.sets q.1 = true ∧ SetE θ (opsIn q.2.1 (θ q.1) ++ opsOf defs S) Rs q.2.2 ∧
-        (θ.recs q.1 = true → FinSet θ (opsIn q.2.1 (θ q.1) ++ opsOf defs S) Rs q.2.2)) ∧
+        (θ.recursive q.1 = true → FinSet θ (opsIn q.2.1 (θ q.1) ++ opsOf defs S) Rs q.2.2)) ∧
       (∀ p ∈ opsIn q.2.1 (θ q.1), ∀ j, kindAt θ p j = false) ∧
-      (∀ j p, q.2.1[j]? = some p → setAt θ q.1 j = true → θ.sets p = true ∧ θ.recs p = false) ∧ q.1 ∉ Rs) ∨
+      (∀ j p, q.2.1[j]? = some p → setAt θ q.1 j = true → θ.sets p = true ∧ θ.recursive p = false) ∧ q.1 ∉ Rs) ∨
     (q.2.1 = [] ∧ q.1 ∈ S ∧ SetE θ (opsOf defs S) Rs q.2.2 ∧ q.1 ∉ Rs) ∨
     (q.2.1 = [] ∧ q.1 ∈ S ∧ q.1 ∈ Rs ∧ ∃ y γ a b, q.2.2 = natRec q.1 y γ a b ∧ NatRecOk θ (opsOf defs S) Rs q.1 y γ a b) ∨
     (q.1 ∈ Rs ∧ (q.2.1 = [] → q.1 ∉ S)) ∨
     (q.2.1 = [] ∧ q.1 ∈ S ∧ q.1 ∈ Rs ∧ θ.fcns q.1 = true ∧
       ∃ y s e, q.2.2 = .bind .fcn y s e ∧ FcnLit θ (opsOf defs S) Rs y s e)
   /-- Each run of definitions that apply each other (`runsBy`), as
-  `RECURSIVE` lets them, is of operators of `θ.recs`, each applying
+  `RECURSIVE` lets them, is of operators of `θ.recursive`, each applying
 itself through the others (`cyclic?`, which ref reads), or of two functions
 that apply each other (`FixRun`). -/
   hm : ∀ g ∈ runsBy (fun q : _root_.String × List _root_.String × Expr => [q.1]) (fun y q => Mentions y q.2.2) defs,
     (∃ q ∈ g, ∃ y ∈ g.flatMap (fun q : _root_.String × List _root_.String × Expr => [q.1]), Mentions y q.2.2) →
-      (∀ q ∈ g, q.2.1 ≠ [] ∧ θ.recs q.1 = true ∧ cyclic? (constEnv Γ ++ defsEnv defs) q.1 = true) ∨
+      (∀ q ∈ g, q.2.1 ≠ [] ∧ θ.recursive q.1 = true ∧ cyclic? (constEnv Γ ++ defsEnv defs) q.1 = true) ∨
         FixRun θ (opsOf defs S) Rs g
 
 /-- The world ref makes of a module (`mkWorld_substs`). -/
@@ -927,7 +927,7 @@ theorem ModOk.lookup_def {Γ : List (_root_.String × Val)} {defs : List (_root_
     exact (mo.hΓ p hp).2.1 (e ▸ List.mem_map_of_mem (f := (·.1)) hq)
   refine ⟨?_, ?_⟩
   · rw [modWorld, List.lookup_append, constEnv, lookup_map_snd _ y Γ, hg, defsEnv_some mo.hn hq]; rfl
-  rcases (M.built_scopeRec h (N := 0) (R := fun x => θ.recs x = true ∧ cyclic? (constEnv Γ ++ defsEnv defs) x = true)
+  rcases (M.built_scopeRec h (N := 0) (R := fun x => θ.recursive x = true ∧ cyclic? (constEnv Γ ++ defsEnv defs) x = true)
       (Fx := FixRun θ (opsOf defs S) Rs) κ gκ defs (fun g hg hi => (mo.hm g hg hi).elim
         (fun h' => .inl fun q hq => ⟨(h' q hq).1, (h' q hq).2⟩) (fun fr => .inr ⟨fr.data, fr⟩))
       mo.hpa fun q hq => (mo.hr q hq).1).find h gκ hq with ⟨pre, post, ρ, hsplit, hmq, hrest⟩ |
@@ -952,7 +952,7 @@ theorem ModOk.lookup_def {Γ : List (_root_.String × Val)} {defs : List (_root_
 meaning of its arguments, in a scope that agrees with the module's on what the body mentions. -/
 theorem ModOk.lookup_op {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
     {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {y : _root_.String} {ps : List _root_.String} {d : Expr}
-    (hq : (y, ps, d) ∈ defs) (hps : ps ≠ []) (hrec : θ.recs y = false) (κ : Scope U) (h : M.Axioms := by assumption)
+    (hq : (y, ps, d) ∈ defs) (hps : ps ≠ []) (hrec : θ.recursive y = false) (κ : Scope U) (h : M.Axioms := by assumption)
     (gκ : GoodScope M κ := by exact mo.good _) :
     (modWorld Γ defs vars).defs.lookup y = some (.op ps d []) ∧
       ∃ G, (M.scopeRec κ defs).lookup y = some (.op G) ∧ ∀ as, G as = M.den (M.bindParams ps as ++ M.scopeRec κ defs) d := by
@@ -964,7 +964,7 @@ theorem ModOk.lookup_op {Γ : List (_root_.String × Val)} {defs : List (_root_.
     cases ps with
     | nil => exact absurd rfl hps
     | cons => rfl
-  rcases (M.built_scopeRec h (N := 0) (R := fun x => θ.recs x = true ∧ cyclic? (constEnv Γ ++ defsEnv defs) x = true)
+  rcases (M.built_scopeRec h (N := 0) (R := fun x => θ.recursive x = true ∧ cyclic? (constEnv Γ ++ defsEnv defs) x = true)
       (Fx := FixRun θ (opsOf defs S) Rs) κ gκ defs (fun g hg hi => (mo.hm g hg hi).elim
         (fun h' => .inl fun q hq => ⟨(h' q hq).1, (h' q hq).2⟩) (fun fr => .inr ⟨fr.data, fr⟩))
       mo.hpa fun q hq => (mo.hr q hq).1).find h gκ hq with ⟨pre, post, ρ, hsplit, hmq, hrest⟩ |

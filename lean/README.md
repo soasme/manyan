@@ -1177,7 +1177,7 @@ only where its body is `Core`, `SUBSET` of `Core`, `IF` of two such, or
 a call of one (`FinSet`): the value manyan-sem finds, enumerated or `SUBSET` of
 one kept unevaluated, pins the set in every scope, so each expansion
 means the same (`finSet_pinned`, `staged_pinned`). It is no operator's
-argument (`Kinds.recs`), and manyan-sem does not take one for a constant
+argument (`Kinds.recursive`), and manyan-sem does not take one for a constant
 (`constLevel`). The states manyan-sem enumerates through one are
 all the model's: where none is, the action is FALSE, so FALSE at each
 expansion and fixed so (`states_none`). Open: of
@@ -1251,29 +1251,26 @@ allows, in every model.
 
 `Core.enabled`: `ENABLED A` of an action of the fragment, as a conjunct of the next-state action or
 anywhere an expression of the fragment is, `(ENABLED A)'` too (`PrimedEnabled`, `Primed`), where the
-module has no recursive operator (`Kinds.enab`, `enabOf`; recursive functions may be there, and in their bodies), or no recursive
-function a claim reads (`Kinds.flat`, `flatOf`; recursive operators may be there). `ref` answers it from a search in
+module reads an `ENABLED` or an `A \cdot B` (`Kinds.search`, `searchOf`; recursive operators and functions may be there, and in their bodies). `ref` answers it from a search in
 another world, `w₀`, with no answer of its own, at a depth of its own (`enabledAt`), which `eval_rep`'s
 induction on depth does not reach: `eval_rep` asks the world for it (`EnabledOk`, the answer is what `den`
 has `ENABLED A` mean), and `enabledOk_blind` (a world with no universe and no answer: vacuous) and
 `enabledOk_oracle` (`w.enabled = enabledAt (tie Oracle.exec w₀ k)`, `w₀.Blind w`: `enabled_rep` of `w₀`,
-whose `EnvRep` is raised to the search's depth, `EnvRep.raiseFcn`: a recursive function in it is raised by `FcnRep.raise`,
-from the data `EnvRep.fcn` keeps, with `ev_sound` in `w₀`; beside a recursive operator no `EnvRep.raise` exists, so where the
-module is `flat` and not `enab` and a world answers `ENABLED`, `EnvRep` stands for names at the evaluation's depth `N` plus
-`Kinds.depth` (`Kinds.shift`, at least the search's `k + 1000`; `ModOk.depth`), and `EnvRep.blind` gives `w₀` an environment
-deep enough for the search) give it. Each theorem about a world the search runs in has it (`BoxOk.enabledOk`,
+whose `EnvRep` is at the search's depth: where the module searches and a world answers `ENABLED`, `EnvRep` stands for names at the
+evaluation's depth `N` plus `Kinds.depth` (`Kinds.shift`, at least the search's `k + 1000`; `ModOk.depth`), and `EnvRep.blind` gives `w₀`
+an environment of that depth: a recursive operator's meaning is at it already, and a recursive function in the environment is raised
+to it by `FcnRep.raise`, from the data `EnvRep.fcn` keeps, with `ev_sound` in `w₀`) give it. Each theorem about a world the search runs in has it (`BoxOk.enabledOk`,
 `mkModel_enabledOk`).
 
-`Core.cdot`: `A \cdot B` of actions of the fragment, where the module has no recursive function (`Kinds.flat`) or no recursive operator (`Kinds.enab`): a step from `s` to `u` through some state `t` that `A` allows from `s` and `B` allows to `u`
+`Core.cdot`: `A \cdot B` of actions of the fragment, where the module searches (`Kinds.search`): a step from `s` to `u` through some state `t` that `A` allows from `s` and `B` allows to `u`
 (*Specifying Systems* §16.2.3, `law_cdot`). `ref` answers it from the world's search (`cdotBy`): it enumerates the states
 `A` allows from `s` (`Gen.cdotStates`, `genStates`, every variable given a value, else `unknown`) and keeps
 those `B` allows to `u`. `cdot_rep` says that is what `den` has it mean, in every model, `cdotOk_oracle` carries
-it to the world's depth as `enabledOk_oracle` does `ENABLED`'s (beside a recursive operator the names already stand for the search's depth, `Kinds.shift`, so an operand may read it, a `LET` or a definition that reads another), and `cdotOk_world` and `allows_cdot` give
+it to the world's depth as `enabledOk_oracle` does `ENABLED`'s (the names already stand for the search's depth, `Kinds.shift`, so an operand may read a recursive operator or function, a `LET` or a definition that reads another), and `cdotOk_world` and `allows_cdot` give
 `states_complete` the states `A` allows from `s` and `B` from each of them (`CdotOk`), so enumeration lists each
-state `A \cdot B` allows. `tests/ref/ActCdot`, `ActCdotOrder`, `ActCdotBadFact` (an operand reads the recursive operator), `ActCdotBadLet` (a `LET`), `ActCdotChain` (a definition that reads another) pin it.
-
-`tests/ref/ActCdotBadFun` (a recursive function read beside a recursive operator and `\cdot`: the function is not carried to the search's depth, so `Core.cdot`
-asks `Kinds.enab` or `Kinds.flat` and the module is not of the fragment) stays `not proved`, as `BookLambdaRecFun` does; `ActCdotBad`, `ActCdotBadInline` are proved by `Core.cdot`.
+state `A \cdot B` allows. `tests/ref/ActCdot`, `ActCdotOrder`, `ActCdotBadFact` (an operand reads the recursive operator), `ActCdotBadLet` (a `LET`), `ActCdotChain` (a definition that reads another) pin it, and `ActCdotBadFun`, `ActCdotLetFun`, `BookLambdaRecFun` (a recursive function read beside a recursive operator and `\cdot`),
+`ActEnabledRecFun` (an `ENABLED` in a recursive function's body beside a recursive operator). `ActCdotBadHalf` (a function that recurses on `n \div 2`) and `ActCdotBadDeep` (one applied
+deeper than `manyan-sem` evaluates) are answered `unknown`, as they are without the `\cdot`.
 
 `enabledAt_marked`: `ENABLED A` where an instance `I == INSTANCE N WITH
 x <- e` marks `A`, its twin `T` of the fragment, is *Specifying Systems*'
@@ -1338,11 +1335,6 @@ Not proved there yet:
   value it may have; nor is a counterexample of a specification with a
   constraint (a lasso through a state outside it), nor `ENABLED` over a
   universe, nor an instance's `ENABLED` under a quantifier or in an operator's argument.
-- `ENABLED` in the next-state action of a module with both a recursive operator and a recursive function a claim reads
-  (no test pins it): `Core.enabled` needs `Kinds.enab` (no recursive operator) or `Kinds.flat` (no recursive function
-  reached). A recursive function's body is proved at the depth it is evaluated at (`FcnRep`, by induction on it), below the
-  one `ENABLED`'s search runs at, which `Kinds.shift` does not move it to and `EnvRep.raiseFcn` cannot where an operator is
-  recursive. (A recursive operator alone is not in the way: `recprimed/RecActionArgDeadlock`, `recprimed/RecActionArgPlain`.)
 - `[x \in S |-> e]` over a set kept unevaluated, which keeps its
   environment, but applied where it is written or under `DOMAIN`
   (`Core.appMap`, `SetE.domMap`, `e` mentioning no `$self`) (over `S1 \X ... \X Sn` of the fragment it is: `Core.fcnX`,

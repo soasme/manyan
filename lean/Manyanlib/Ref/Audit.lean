@@ -284,10 +284,10 @@ namespace Manyanlib.Ref
 -- `w₀`'s do (`Manyanlib/Ref/Blind.lean`). And `w.enabled = enabledAt (tie Oracle.exec w₀ k)`, `ENABLED A` of the
 -- fragment in an environment as `EnvRep` has it, is what `den` has it mean (`Manyanlib/Ref/Spec/Complete.lean`, `EnabledOk`).
 #assert_axioms sem_blind sem_blind_ok app_blind_ok Spec.Model.EnvRep.blind
-#assert_axioms Spec.Model.enabled_rep Spec.Model.enabledOk_oracle Spec.Model.enabledOk_blind Spec.Model.EnvRep.raise
--- A recursive function's `FcnRep` at a depth holds at every greater one, from the data `EnvRep.fcn` keeps; so does an environment
--- with no recursive operator (`Manyanlib/Ref/Spec/Fragment.lean`, `LazyFcn.lean`).
-#assert_axioms Spec.Model.FcnRep.raise Spec.Model.EnvRep.raiseFcn Spec.Model.FcnRep.raise_sound Spec.Model.EnvRep.raise_sound
+#assert_axioms Spec.Model.enabled_rep Spec.Model.enabledOk_oracle Spec.Model.enabledOk_blind
+-- A recursive function's `FcnRep` at a depth holds at every greater one, from the data `EnvRep.fcn` keeps; `EnvRep.blind` raises
+-- each to the search's depth (`Manyanlib/Ref/Spec/Fragment.lean`, `LazyFcn.lean`).
+#assert_axioms Spec.Model.FcnRep.raise Spec.Model.FcnRep.raise_sound
 -- `ENABLED A` an instance marks, where ref answers it so, is Specifying Systems' `I!(ENABLED A)` (`atomIn`)
 #assert_axioms Spec.Model.enabledAt_marked
 -- `A \cdot B` of a step, where ref answers it from the states `A` allows (`cdotBy`), is what `den` has it mean: some

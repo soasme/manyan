@@ -267,6 +267,10 @@ ActCdotBadFact
 ActCdotBadLet
 ActCdotChain
 ActCdotBadFun
+ActCdotLetFun
+ActCdotBadHalf
+ActCdotBadDeep
+ActEnabledRecFun
 ActCdotRec
 ActCdotRecIn
 ActCdotOpen

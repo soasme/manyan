@@ -1,6 +1,6 @@
 ---- MODULE ActCdotChain ----
 \* As ActCdotBadFact, an operand reads a definition that reads another (One), beside the recursive operator: proved. TLC runs \cdot
-\* only with -Dtlc2.tool.impl.Tool.cdot=true, and answers as here. ActCdotBadFun is the near miss that stays not proved.
+\* only with -Dtlc2.tool.impl.Tool.cdot=true, and answers as here. ActCdotBadFun reads a recursive function too.
 EXTENDS Naturals
 VARIABLE x
 RECURSIVE Fact(_)

@@ -65,7 +65,7 @@ theorem EnvRep.self_val {ι : _root_.String → U} {Δ : Env} {w : World} {N O R
   | op hx _ _ _ _ _ _ _ _ _ _ _ ih => simp only [List.lookup, ne hx] at e; exact ih e
   | setExpr hx _ _ _ _ _ ih => simp only [List.lookup, ne hx] at e; exact ih e
   | self _ ih => simp only [List.lookup, beq_self_eq_true] at e; cases e; exact ⟨_, rfl⟩
-  | fcn hf _ _ _ _ _ _ _ _ _ _ _ _ _ _ ih => simp only [List.lookup, ne hf] at e; exact ih e
+  | fcn hf _ _ _ _ _ _ _ _ _ _ _ _ _ ih => simp only [List.lookup, ne hf] at e; exact ih e
   | recNat hn _ _ _ ih => simp only [List.lookup, ne hn.hf] at e; exact ih e
   | fcnLit hf _ _ _ _ _ _ ih => simp only [List.lookup, ne hf] at e; exact ih e
   | hide hx _ _ ih => simp only [List.lookup, ne hx] at e; exact ih e
@@ -235,9 +235,9 @@ theorem Core.eq_inv {O R o} {a b : Expr} (ce : Core θ O R (.op o [a, b])) (hO :
   | memSet ho' | memPart ho' => rcases ho with rfl | rfl <;> rcases ho' with h | h <;> exact absurd h (by decide)
   | subSet | boxAct | angleAct | boxSet | angleSet | appSelf | appMap | appFcn | cdot => rcases ho with h | h <;> exact absurd h (by decide)
 
-/-- `A \cdot B`: `A` and `B` of the fragment, and a module with no recursive operator or no recursive function. -/
+/-- `A \cdot B`: `A` and `B` of the fragment, in a module that searches (`Kinds.search`). -/
 theorem Core.cdot_inv {O R o} {a b : Expr} (ce : Core θ O R (.op o [a, b])) (hO : o ∉ O) (ho : o = "\\cdot") :
-    (θ.enab = true ∨ θ.flat = true) ∧ Core θ O R a ∧ Core θ O R b := by
+    θ.search = true ∧ Core θ O R a ∧ Core θ O R b := by
   cases ce with
   | op ho' _ => subst ho; exact absurd ho' (by decide)
   | call ho' _ => exact absurd ho' hO
@@ -344,8 +344,8 @@ theorem letIn_env {N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ w N
     have e : ps.isEmpty = false := by cases ps; exact absurd rfl hps; rfl
     refine ⟨_, _, _, ?_, cb, by rw [den, e]; rfl⟩
     rw [e]; exact .op hx hps hp hpR (ks := θ x) (kf := θ x) (fun _ h => ⟨h, h⟩) hfo hsl (.inl fun _ _ => rfl) (.mk cd cr cs) hr hr
-  | letRecNat hf hfc hx hxR hxf cn pa pb cb hfl =>
-    exact ⟨_, _, _, .recNat ⟨hf, hfc, hfl, hx, hxR, hxf, cn, pa, pb⟩ hr hr, cb, by rw [den]; rfl⟩
+  | letRecNat hf hfc hx hxR hxf cn pa pb cb =>
+    exact ⟨_, _, _, .recNat ⟨hf, hfc, hx, hxR, hxf, cn, pa, pb⟩ hr hr, cb, by rw [den]; rfl⟩
 
 omit h hι hv hE in
 /-- A name of the fragment that stands for an expression means it. -/
@@ -1950,13 +1950,14 @@ theorem genStates_any {c : Ctx} {s ρ e us} (h : genStates c s ρ e = .ok us) :
 the search in a different world, `w₀`, the oracle removed (`World.Blind`), at a constant depth `k`. `eval_rep`'s induction
 on depth is in the one world `w`. Here is what carries it over:
 
-* `EnvRep.blind`: what `w` has names stand for, `w₀` has them stand for (`FcnRep`, the one part of `EnvRep` that reads
-  the world, is `app`'s answers, which `app_blind_ok` carries from `w₀` to `w`).
+* `EnvRep.blind`: what `w` has names stand for, `w₀` has them stand for, at the search's depth (`Kinds.shift`). A recursive
+  function is raised to it (`FcnRep.raise`, reading `ev_sound` in `w₀`), where `app_blind_ok` carries `app`'s answers from `w₀`
+  to `w`.
 * `enabled_rep`: where ref answers `ENABLED A` from `s` with no universe (`enabledBy`), `A` of the fragment with names
   bound as `EnvRep` has them, it answers as every model does: some next state, of any values, `A` allows from `s`.
 * `enabledOk_oracle`: where `w.enabled` is `enabledAt (tie Oracle.exec w₀ k)`, `ev`'s `ENABLED A` is what `den` has
-  `ENABLED A` mean (`EnabledOk`). `Kinds.flat` makes the depth of an environment immaterial (`EnvRep.raise`), so
-  that the search's depth, `k + 1000`, need not be the evaluation's.
+  `ENABLED A` mean (`EnabledOk`). `Kinds.search` moves each name to the search's depth (`EnvRep.blind`), so that it,
+  `k + 1000`, need not be the evaluation's.
 -/
 
 /-- A function ref keeps unevaluated stands for the same function in a world with no oracle: it has fewer answers there. -/
@@ -1965,8 +1966,10 @@ theorem FcnRep.blind {ι : _root_.String → U} {w₀ w : World} (hb : w₀.Blin
   fun k hk a A r ca ra e => hf k hk a A r ca ra (app_blind_ok hb e)
 
 /-- Names bound to what they stand for in `w` are bound to it in `w₀`, the oracle removed: at the depth that `w`'s answer to
-`ENABLED` shifts them to (`Kinds.shift`), which `w₀`, with no answer, does not. -/
-theorem EnvRep.blind {ι : _root_.String → U} {Δ : Env} {w₀ w : World} (hb : w₀.Blind w) {N : _root_.Nat}
+`ENABLED` shifts them to (`Kinds.shift`), which `w₀`, with no answer, does not. A recursive function is raised to that depth
+(`FcnRep.raise`, with `ev_sound` in `w₀`), its closure standing at it by the induction. -/
+theorem EnvRep.blind (hM : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι) {Δ : Env} {w₀ w : World} (hb : w₀.Blind w)
+    (hd : w₀.defs = Δ) (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING", "$any"], x ∉ w₀.vars) {N : _root_.Nat}
     {O R : List _root_.String} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ w N O R ρ ρ') :
     EnvRep M ι θ Δ w₀ (N + θ.shift w) O R ρ ρ' := by
   have h0 : θ.shift w₀ = 0 := Kinds.shift_blind hb.enabled
@@ -1977,9 +1980,13 @@ theorem EnvRep.blind {ι : _root_.String → U} {Δ : Env} {w₀ w : World} (hb 
   | op hx hps hp hpR hks hfo hsl hG cd _ _ ih0 ih => exact .op hx hps hp hpR hks hfo hsl (by rw [h0]; exact hG) cd ih0 ih
   | setExpr hx hR cd _ _ ih0 ih => exact .setExpr hx hR cd ih0 ih
   | self _ ih => exact .self ih
-  | fcn hf hfc hfl hL hc hF hx hxR cb hs hLe hFix _ _ ihc ih =>
-    rw [Kinds.shift_nonflat hfl, Nat.add_zero] at ih ihc ⊢
-    exact .fcn hf hfc hfl hL hc (hF.blind hb) hx hxR cb hs hLe (fun k a A r ca ra e => hFix k a A r ca ra (app_blind_ok hb e)) ihc ih
+  | fcn hf hfc hL hc hF hx hxR cb hs hLe hFix _ _ ihc ih =>
+    exact .fcn hf hfc hL hc
+      (FcnRep.raise hM (fun j N' hj' {_ _} σ m hs ρ ρ' e v hr ce ev => ev_sound hM hι (w := w₀) hd hv
+        (enabledOk_blind hd hb.states ⟨hb.enabled, hb.cdot⟩) hs hr hj' ce ev)
+        hx hxR hf hfc cb hs hLe (fun k a A r ca ra e => hFix k a A r ca ra (app_blind_ok hb e)) (Nat.le_add_right _ _)
+        (hF.blind hb) ihc)
+      hx hxR cb hs hLe (fun k a A r ca ra e => hFix k a A r ca ra (app_blind_ok hb e)) ihc ih
   | recNat hn _ _ ih0 ih => exact .recNat hn ih0 ih
   | fcnLit hf hfc hR hl _ _ ih0 ih => exact .fcnLit hf hfc hR hl ih0 ih
   | hide hx hO _ ih => exact .hide hx hO ih
@@ -2150,35 +2157,25 @@ theorem cdot_rep (hM : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι) {
            fun _ t' et x v e => by cases et; exact hu x v e⟩ hr (by omega) cb ev2)).2 rfl
 
 /-- Where `w` answers `A \cdot B` with `cdotBy (tie Oracle.exec w₀ k)`, `w₀` that world with no universe and no answer of
-its own, ref's answer is what `den` has `A \cdot B` mean, in every model, wherever the module has no recursive
-operator (`Kinds.enab`, recursive functions carried by `EnvRep.raiseFcn`): the search in `w₀` at depth `k` is what `A \cdot B` asks of every model (`cdot_rep`). -/
+its own, ref's answer is what `den` has `A \cdot B` mean, in every model, wherever the module searches (`Kinds.search`): the
+search in `w₀` at depth `k` is what `A \cdot B` asks of every model (`cdot_rep`). -/
 theorem cdotOk_oracle (hM : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι) {w w₀ : World} (hb : w₀.Blind w)
     (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING", "$any"], x ∉ w.vars) {k : _root_.Nat}
     (hen : w.enabled = some (enabledAt (tie Oracle.exec w₀ k))) (hk : k + 1000 ≤ θ.depth)
     (hcd : w.cdot = some (cdotBy (tie Oracle.exec w₀ k))) :
     ∀ {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U},
     StRep M ι σ m → ∀ {ρ : Env} {ρ' : Scope U} {A B : Expr} {v : Val},
-    (θ.enab = true ∨ θ.flat = true) →
+    θ.search = true →
     EnvRep M ι θ w.defs w N O R ρ ρ' → Core θ O R A →
     Core θ O R B → (tie Oracle.exec w n).eval σ ρ (.op "\\cdot" [A, B]) = .ok v →
     Rep M ι v (M.den ρ' (.op "\\cdot" [A, B]) m) := by
-  intro n N O R σ m hs ρ ρ' A B v hdis hr ca cb ev
+  intro n N O R σ m hs ρ ρ' A B v hse hr ca cb ev
   have hl := hr.lookup_op (show "\\cdot" ∈ reserved by simp [reserved]) (by decide) (by decide)
   have hl' : (tie Oracle.exec w n).lookup ρ "\\cdot" = none := by rw [lookup_eq]; exact hl.1
-  obtain ⟨ρ₁, hrk, hA', hB'⟩ : ∃ ρ₁ : Scope U, EnvRep M ι θ w.defs w₀ (k + 1000) O R ρ ρ₁ ∧ M.den ρ₁ A = M.den ρ' A ∧
-      M.den ρ₁ B = M.den ρ' B := by
-    by_cases hfl : θ.enab = true
-    · have hr' := hr.blind hb
-      rw [Kinds.shift_enab hfl, Nat.add_zero] at hr'
-      exact ⟨ρ', EnvRep.raiseFcn hM (θ.recs_enab hfl)
-        (fun j N' hj' {_ _} σ m hs ρ ρ' e v hr ce ev => ev_sound hM hι (w := w₀) hb.defs
-          (fun x hx => by rw [hb.vars]; exact hv x hx) (enabledOk_blind hb.defs hb.states ⟨hb.enabled, hb.cdot⟩) hs hr hj' ce ev)
-        hr' (k + 1000), rfl, rfl⟩
-    rcases hdis with hfl' | hfl'
-    · exact absurd hfl' hfl
-    · -- a recursive operator beside: the names already stand for the search's depth (`Kinds.shift`)
-      have hsh : θ.shift w = θ.depth := by simp [Kinds.shift, hfl', hfl, hen]
-      exact ⟨ρ', (hr.blind hb).mono (by omega), rfl, rfl⟩
+  -- the names already stand for the search's depth (`Kinds.shift`)
+  have hrk : EnvRep M ι θ w.defs w₀ (k + 1000) O R ρ ρ' := by
+    have hsh : θ.shift w = θ.depth := by simp [Kinds.shift, hse, hen]
+    exact (hr.blind hM hι hb hb.defs (fun x hx => by rw [hb.vars]; exact hv x hx)).mono (by omega)
   have hden : M.den ρ' (.op "\\cdot" [A, B]) m = M.ofProp (∃ t, M.holds (M.den ρ' A { cur := m.cur, nxt := t }) ∧
       M.holds (M.den ρ' B { cur := t, nxt := m.nxt })) := by
     rw [den, hl.2]; rfl
@@ -2200,7 +2197,6 @@ theorem cdotOk_oracle (hM : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh 
         have hiff := cdot_rep hM hι (w := w₀) hb.defs (fun x hx => by rw [hb.vars]; exact hv x hx)
           (enabledOk_blind hb.defs hb.states ⟨hb.enabled, hb.cdot⟩) hrk (Nat.le_refl _) ca cb
           (fun x v e => hcur x v e) (fun x v e => hnx rfl u rfl x v e) hbb
-        rw [hA', hB'] at hiff
         rw [hden]
         unfold ofProp
         split <;> rename_i hP
@@ -2212,10 +2208,9 @@ theorem cdotOk_oracle (hM : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh 
     cases ev
 
 /-- Where `w` answers `ENABLED A` with `enabledAt (tie Oracle.exec w₀ k)`, `w₀` that world with no universe and no answer
-of its own (`World.Blind`), ref's answer is what `den` has `ENABLED A` mean, in every model, wherever the module has no
-recursive function (`Kinds.flat`), or no recursive operator (`Kinds.enab`): ref's search in `w₀` at depth `k`, where its names
-are bound as in `w` (`EnvRep.blind`, at the depth `Kinds.shift` gives it, or `EnvRep.raiseFcn` gives it), is what `ENABLED`
-asks of every model (`enabled_rep`). The
+of its own (`World.Blind`), ref's answer is what `den` has `ENABLED A` mean, in every model, wherever the module searches
+(`Kinds.search`): ref's search in `w₀` at depth `k`, where its names are bound as in `w` (`EnvRep.blind`, at the depth
+`Kinds.shift` gives it), is what `ENABLED` asks of every model (`enabled_rep`). The
 universe is none (`w.states`), as for the model-checker's search with no universe of states. -/
 theorem enabledOk_oracle (hM : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι) {w w₀ : World} (hb : w₀.Blind w)
     (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING", "$any"], x ∉ w.vars) (hst : w.states = none) {k : _root_.Nat}
@@ -2226,20 +2221,10 @@ theorem enabledOk_oracle (hM : M.Axioms) {ι : _root_.String → U} (hι : M.Fre
   refine ⟨fun hfl n N O R σ m hs ρ ρ' A v hr ce ev => ?_, fun {_ _ _ _ _ _} => cdotOk_oracle hM hι hb hv hen hk hcd⟩
   have hl := hr.lookup_op (show "ENABLED" ∈ reserved by simp [reserved]) (by decide) (by decide)
   have hl' : (tie Oracle.exec w n).lookup ρ "ENABLED" = none := by rw [lookup_eq]; exact hl.1
-  -- the search runs in `w₀`, which has no oracle (`EnabledOk` of it is `enabledOk_blind`), so `ev_sound` there is the
-  -- soundness `EnvRep.raiseFcn` reads: the environment, recursive functions in it too, is raised to the search's depth
+  -- the names already stand for the search's depth (`Kinds.shift`)
   have hrk : EnvRep M ι θ w.defs w₀ (k + 1000) O R ρ ρ' := by
-    by_cases he : θ.enab = true
-    · have hr' := hr.blind hb
-      rw [Kinds.shift_enab he, Nat.add_zero] at hr'
-      exact EnvRep.raiseFcn hM (θ.recs_enab he)
-        (fun j N' hj' {_ _} σ m hs ρ ρ' e v hr ce ev => ev_sound hM hι (w := w₀) hb.defs
-          (fun x hx => by rw [hb.vars]; exact hv x hx) (enabledOk_blind hb.defs hb.states ⟨hb.enabled, hb.cdot⟩) hs hr hj' ce ev)
-        hr' (k + 1000)
-    · -- a recursive operator beside: the names already stand for the search's depth (`Kinds.shift`)
-      have hf : θ.flat = true := hfl.resolve_left he
-      have hsh : θ.shift w = θ.depth := by simp [Kinds.shift, hf, he, hen]
-      exact (hr.blind hb).mono (by omega)
+    have hsh : θ.shift w = θ.depth := by simp [Kinds.shift, hfl, hen]
+    exact (hr.blind hM hι hb hb.defs (fun x hx => by rw [hb.vars]; exact hv x hx)).mono (by omega)
   have hden : M.den ρ' (.op "ENABLED" [A]) m = M.ofProp (∃ t, M.holds (M.den ρ' A { cur := m.cur, nxt := t })) := by
     rw [den, hl.2]; rfl
   -- the answer of the search from the state `s`, which `m.cur` stands for
