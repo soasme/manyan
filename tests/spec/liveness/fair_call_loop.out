@@ -1,0 +1,22 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Temporal property Leaves was violated.
+
+Error: The following behavior constitutes a counter-example:
+
+State 1: <Initial predicate>
+pc = (p1 :> "a" @@ p2 :> "a")
+
+State 2: <Go(p2) line 10, col 10 to line 10, col 52 of module fair_call_loop>
+pc = (p1 :> "a" @@ p2 :> "b")
+
+State 3: <Done(p2) line 12, col 12 to line 12, col 54 of module fair_call_loop>
+pc = (p1 :> "a" @@ p2 :> "c")
+
+State 4: <Go(p1) line 10, col 10 to line 10, col 52 of module fair_call_loop>
+pc = (p1 :> "b" @@ p2 :> "c")
+
+Back to state 3: <Back(p1) line 11, col 12 to line 11, col 54 of module fair_call_loop>
+
+19 states generated, 9 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 5.
+exit 13

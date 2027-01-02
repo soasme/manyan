@@ -19975,19 +19975,27 @@ static int enabled(Expr *a, Ctx c) {
 /* The next-state action split at its disjunctions, constant existential
    quantifiers, and the definitions it uses; each part is named by the
    definition it belongs to and located by its expression (Output §5.1). */
-typedef struct { Expr *e; Ctx c; int name; Expr *loc; Def *op; Cov *cov; void *fast; Expr *site; } Action;   /* op: the definition whose arguments label it; cov: its coverage; fast: its fast_gen form, once tried; site: the call with arguments whose body it is, else e, where -vacuity tells of it */
+/* A call whose body the split went into, with the bindings of its parameters. */
+typedef struct { Expr *call; Env *env; } SplitStep;
+typedef struct { Expr *e; Ctx c; int name; Expr *loc; Def *op; Cov *cov; void *fast; Expr *site; SplitStep *path; int npath; } Action;   /* op: the definition whose arguments label it; cov: its coverage; fast: its fast_gen form, once tried; site: the call with arguments whose body it is, else e, where -vacuity tells of it; path: the calls it was split out of, outermost first */
 
 static Action *actions;
 static int nactions;
 #define ACTIONS_MOST (1 << 20)   /* a state keeps its action in 21 bits, signed (StateRec) */
 
 static Expr *split_call;   /* the innermost call split into its body */
+#define SPLIT_DEPTH 32
+static SplitStep split_path[SPLIT_DEPTH];
+static int nsplit_path;   /* the calls being split */
+static int split_unkept;  /* whether a call on the way was not kept: past SPLIT_DEPTH, or through an instance */
 
 static void add_action(Expr *e, Ctx c, int name, Expr *loc, Def *op) {
     if (nactions >= ACTIONS_MOST) { fputs("manyan: too many actions\n", stderr); stop(MANYAN_ERROR); }
     actions = xrealloc(actions, sizeof(Action) * (size_t)(nactions + 1));
     Expr *site = split_call && split_call->n && split_call->def->body == e ? split_call : e;
-    actions[nactions] = (Action){e, c, name, loc, op, NULL, NULL, site};
+    int kept = nsplit_path < SPLIT_DEPTH ? nsplit_path : SPLIT_DEPTH;
+    actions[nactions] = (Action){e, c, name, loc, op, NULL, NULL, site, NULL, kept};
+    if (kept) actions[nactions].path = memcpy(NEWN(SplitStep, kept), split_path, sizeof(SplitStep) * (size_t)kept);
     nactions++;
 }
 
@@ -20078,7 +20086,8 @@ static void split_action(Expr *e, Ctx c, int name, Def *op) {
             ErrorState er = error_save();
             sigjmp_buf here;
             handler = &here;
-            if (sigsetjmp(here, 0)) nactions = n;
+            int depth = nsplit_path;
+            if (sigsetjmp(here, 0)) nactions = n, nsplit_path = depth;
             /* past TLC's bound on a set's size, one action: TLC, out of memory, splits none */
             else if (!(many = bindings_many(e, c, symbolic_mode ? 64 : set_bound))) for_bindings(e->bounds, e->nb, c, NULL, split_fn, &s);
             eval_restore(es);
@@ -20118,11 +20127,13 @@ static void split_action(Expr *e, Ctx c, int name, Def *op) {
         whole |= !d->nparams && d->local != 2 && !d->scoped && def_level(d) == 0 && d->body->kind != X_NUM && d->body->kind != X_STR;
         if (whole) { add_action(e, c, e->def->name, e, NULL); return; }
         Env *volatile env = d->local == 2 || d->scoped ? c.env : NULL;   /* a LET definition sees the LET */
+        const int depth = nsplit_path;
         EvalState es = eval_save();
         ErrorState er = error_save();
         sigjmp_buf here;
         handler = &here;
         int failed = sigsetjmp(here, 0);
+        nsplit_path = depth;
         precomputing = 1;   /* TLC has no worker yet: an argument reaching a TLCSet fails (#844) */
         if (!failed)
             for (int i = 0; i < e->n; i++)
@@ -20135,13 +20146,18 @@ static void split_action(Expr *e, Ctx c, int name, Def *op) {
         Expr *outer = split_call;
         split_call = e;
         int n = nactions;
+        if (nsplit_path < SPLIT_DEPTH) split_path[nsplit_path] = (SplitStep){e, env};
+        split_unkept |= nsplit_path >= SPLIT_DEPTH || c.inst || e->ndefs;
+        nsplit_path++;
         split_action(d->body, (Ctx){env, c.inst}, d->name, d);
+        nsplit_path--;
         split_call = outer;
         eval_depth--;
         if (split_failed) split_failed = 0, nactions = n, add_action(e, c, e->def->name, e, NULL);
         return;
     }
     case K_INSTCALL: {
+        split_unkept = 1;
         Expr *own = replaced_call(e);
         if (own) { split_action(own, (Ctx){c.env, NULL}, name, op); return; }
         if (e->def->kind != D_OP || e->def->native) break;
@@ -21129,7 +21145,8 @@ static inline StateRec state_rec(uint64_t fp, int64_t parent, size_t off, int ac
     return (StateRec){(uint32_t)fp, (uint32_t)(fp >> 32), (uint32_t)p, (uint32_t)off,
                       (uint32_t)((uint64_t)off >> 32 & 0xff) | (uint32_t)(p >> 32 & 7) << PARENT_SHIFT | (uint32_t)action << ACTION_SHIFT};
 }
-typedef struct { int *edges; int nedges, capedges; uint64_t acts; } Edges;   /* a state's steps, (target, action) pairs; acts: the actions (below 64) that found any, which a target kept once loses */
+typedef struct { int *edges; int nedges, capedges; uint64_t acts, moves; } Edges;   /* a state's steps, (target, action) pairs; acts: the actions (below 64) that found any, which a target kept once loses; moves: those (below 63) that found one to another state, and EDGE_DUP if two found one target */
+#define EDGE_DUP ((uint64_t)1 << 63)
 
 /* The states a search can hold: with -metadir as many as an int indexes,
    in memory the 2^29 the fingerprint table holds; and the bytes of the
@@ -32734,7 +32751,12 @@ static void edges_done(StateId idx) {
 static void add_edge(StateId from, StateId to, int action) {
     Edges *r = &state_edges[from];
     if ((unsigned)action < 64) r->acts |= (uint64_t)1 << action;
-    for (int i = 0; i < r->nedges; i++) if (r->edges[2 * i] == to) return;
+    if ((unsigned)action < 63) r->moves |= (uint64_t)(to != from) << action;
+    for (int i = 0; i < r->nedges; i++)
+        if (r->edges[2 * i] == to) {
+            if (r->edges[2 * i + 1] != action) r->moves |= EDGE_DUP;   /* the first's label hides this one */
+            return;
+        }
     if (r->nedges == r->capedges) edges_room(r);
     r->edges[2 * r->nedges] = (int)to;   /* liveness's states number from 0 */
     r->edges[2 * r->nedges + 1] = action;
@@ -45540,37 +45562,233 @@ static int holds_from(Expr *e, Ctx c, int s, Value **next) {
     return v;
 }
 
+/* The actions of Next that are steps of the call, the bits of acts: those
+   the split of Next found under a call of its definition with these
+   arguments, each a constant, as they are in c. They are all of its steps
+   from any state, as the call is one of Next's parts. 0 if it is not, or
+   where the split could not say. */
+/* Whether the split of Next can tell the actions that are steps of the call: its
+   arguments are constants, and it is a definition of the specification. */
+static int split_tells(Expr *call) {
+    Def *d = call->def;
+    if (split_unkept || nactions > 63 || call->n > 8 || call->ndefs || d->local || d->scoped || d->replacement || d->kind != D_OP || d->native || d->nparams != call->n) return 0;
+    for (int k = 0; k < call->n; k++) if (d->params[k]->arity || expr_level(call->args[k]) != 0) return 0;
+    return 1;
+}
+
+static uint64_t actions_under(Expr *call, Ctx c) {
+    Def *d = call->def;
+    Value *args[8];
+    int at = enabled_at;
+    Value **cur = enabled_cur;
+    EvalState es = eval_save();
+    sigjmp_buf here;
+    handler = &here;
+    volatile int ok = 0;
+    if (!sigsetjmp(here, 0)) {
+        ok = 1;
+        for (int k = 0; k < call->n; k++) ok &= (args[k] = eval(call->args[k], c)) != NULL;
+    }
+    eval_restore(es);
+    enabled_at = at, enabled_cur = cur;
+    if (!ok) return 0;
+    uint64_t mine = 0;
+    for (int i = 0; i < nactions; i++)
+        for (int j = 0; j < actions[i].npath; j++) {
+            SplitStep *p = &actions[i].path[j];
+            int same = p->call->def == d;
+            for (int k = 0; k < call->n && same; k++) same = veq(force(env_find(p->env, d->params[k])), args[k]);
+            if (same) mine |= (uint64_t)1 << i;
+        }
+    return mine;
+}
+
+/* Whether e, a subscript, is the tuple of every variable, or the only one:
+   a step changes it if it goes to another state. */
+static int all_variables(Expr *e) {
+    e = unfold(e);
+    if (nvars == 1) return e->kind == K_DECL && e->def == vars[0];
+    if (e->kind != X_TUPLE || e->n != nvars) return 0;
+    uint64_t seen = 0;
+    for (int i = 0; i < e->n; i++) {
+        Expr *x = e->args[i];
+        int k = 0;
+        while (k < nvars && !(x->kind == K_DECL && x->def == vars[k])) k++;
+        if (k == nvars || k >= 64 || seen >> k & 1) return 0;
+        seen |= (uint64_t)1 << k;
+    }
+    return 1;
+}
+
+/* Whether the state predicate e holds in state s; -1 if it fails. */
+static int guard_holds(Expr *e, Ctx c, int s) {
+    int at = enabled_at;
+    Value **cur = enabled_cur;
+    EvalState es = eval_save();
+    sigjmp_buf here;
+    handler = &here;
+    volatile int v = -1;
+    if (!sigsetjmp(here, 0)) v = holds_from(e, c, s, NULL);
+    eval_restore(es);
+    enabled_at = at, enabled_cur = cur;   /* eval_restore left them: a check that failed is not on its state */
+    return v;
+}
+
+/* What the edges need of an ENABLED a or a step atom <<A>>_v, a, to answer
+   it, found once for a (RecShape): A with the state predicates conjoined
+   before it, as in Q /\ B, which TLC evaluates first, and ENABLED (Q /\ B)
+   is Q /\ ENABLED B; B a call of Next's parts, or Next itself; and whether
+   v is every variable, so that a step leaves v if it goes to another state.
+   call is NULL where the edges cannot answer. What depends on the context
+   the call is in, the arguments of B and so the actions of the split it is
+   (mine, the bits of acts), and where the guards were last evaluated, is
+   kept for each context up to RECORDED_MOST of them (Recorded). */
+typedef struct { Expr *a, *call, **guards; int nguards, next, vars_all; } RecShape;
+typedef struct { RecShape *shape; Env *env; uint64_t mine; int guarded_at, guarded_holds; } Recorded;   /* guarded_at: the state the guards were last evaluated in, which they held in if guarded_holds */
+#define RECORDED_MOST 4096
+static RecShape **rec_shapes;   /* by a, open; each stays where it is */
+static Recorded **recorded;     /* by a and its context, open */
+static int nrec_shapes, caprec_shapes, nrecorded, caprecorded;
+
+static uint64_t rec_hash(Expr *a, Env *env) { return fmix(fmix((uint64_t)(uintptr_t)a) ^ (uint64_t)(uintptr_t)env); }
+
+static void recorded_reset(void) {
+    for (int i = 0; i < caprec_shapes; i++) if (rec_shapes[i]) xfree(rec_shapes[i]->guards), xfree(rec_shapes[i]);
+    for (int i = 0; i < caprecorded; i++) xfree(recorded[i]);
+    if (rec_shapes) memset(rec_shapes, 0, sizeof *rec_shapes * (size_t)caprec_shapes);
+    if (recorded) memset(recorded, 0, sizeof *recorded * (size_t)caprecorded);
+    nrec_shapes = nrecorded = 0;
+}
+
+static RecShape *rec_shape(Expr *a, Ctx c) {
+    if (2 * (nrec_shapes + 1) > caprec_shapes) {
+        RecShape **old = rec_shapes;
+        int n = caprec_shapes;
+        rec_shapes = xcalloc((size_t)(caprec_shapes = n ? 2 * n : 64), sizeof *rec_shapes);
+        for (int i = 0; i < n; i++) if (old[i]) {
+            size_t j = rec_hash(old[i]->a, NULL) & (size_t)(caprec_shapes - 1);
+            while (rec_shapes[j]) j = (j + 1) & (size_t)(caprec_shapes - 1);
+            rec_shapes[j] = old[i];
+        }
+        xfree(old);
+    }
+    size_t j = rec_hash(a, NULL) & (size_t)(caprec_shapes - 1);
+    for (; rec_shapes[j]; j = (j + 1) & (size_t)(caprec_shapes - 1)) if (rec_shapes[j]->a == a) return rec_shapes[j];
+    RecShape *r = rec_shapes[j] = xcalloc(1, sizeof *r);
+    nrec_shapes++;
+    r->a = a;
+    Expr *call = a->kind == X_ANGLEACT ? a->args[0] : a;
+    if (c.inst || !next_expr || nconstraints || naction_constraints || npicked_explored || simulating || coverage >= 0 || expr_scan(a) & (SCAN_IMPURE | SCAN_PRINTS)) return r;
+    int nguards = 0;
+    for (Expr *x = call; x->kind == K_AND && expr_level(x->args[x->n - 1]) == 2; x = x->args[x->n - 1]) nguards += x->n - 1;
+    Expr **guards = xmalloc(sizeof(Expr *) * (size_t)(nguards + 1));
+    nguards = 0;
+    while (call->kind == K_AND && expr_level(call->args[call->n - 1]) == 2) {
+        for (int i = 0; i + 1 < call->n; i++) {
+            if (expr_level(call->args[i]) > 1) { xfree(guards); return r; }
+            guards[nguards++] = call->args[i];
+        }
+        call = call->args[call->n - 1];
+    }
+    if (call->kind == K_CALL && !call->def->replacement && call->def->kind == D_OP && !call->def->native) {
+        r->next = !call->n && next_named() && call->def == next_expr->def;
+        if (!r->next && !split_tells(call)) { xfree(guards); return r; }
+        r->vars_all = a->kind == X_ANGLEACT && !nsymmetry && !view_expr && all_variables(a->args[1]);
+        r->call = call, r->guards = guards, r->nguards = nguards;
+        return r;
+    }
+    xfree(guards);
+    return r;
+}
+
+/* What the edges need of a in the context c, else NULL: where they cannot
+   answer. The context is kept in *own if there is no room for it. */
+static Recorded *recorded_for(Expr *a, Ctx c, Recorded *own) {
+    RecShape *shape = rec_shape(a, c);
+    if (!shape->call || c.inst) return NULL;
+    if (2 * (nrecorded + 1) > caprecorded && nrecorded < RECORDED_MOST) {
+        Recorded **old = recorded;
+        int n = caprecorded;
+        recorded = xcalloc((size_t)(caprecorded = n ? 2 * n : 64), sizeof *recorded);
+        for (int i = 0; i < n; i++) if (old[i]) {
+            size_t j = rec_hash(old[i]->shape->a, old[i]->env) & (size_t)(caprecorded - 1);
+            while (recorded[j]) j = (j + 1) & (size_t)(caprecorded - 1);
+            recorded[j] = old[i];
+        }
+        xfree(old);
+    }
+    size_t j = 0;
+    Recorded *r = NULL;
+    if (caprecorded) {
+        j = rec_hash(a, c.env) & (size_t)(caprecorded - 1);
+        for (; recorded[j]; j = (j + 1) & (size_t)(caprecorded - 1))
+            if (recorded[j]->shape == shape && recorded[j]->env == c.env) return shape->next || recorded[j]->mine ? recorded[j] : NULL;
+    }
+    r = caprecorded && 2 * (nrecorded + 1) <= caprecorded ? (recorded[j] = xcalloc(1, sizeof *r)) : own;
+    if (r != own) nrecorded++;
+    *r = (Recorded){.shape = shape, .env = c.env, .guarded_at = -1};
+    r->mine = shape->next ? 0 : actions_under(shape->call, c);
+    return shape->next || r->mine ? r : NULL;
+}
+
+/* Whether the guards of r hold in state s, -1 if one fails. */
+static int recorded_guards(Recorded *r, Ctx c, int s) {
+    if (r->guarded_at == s) return r->guarded_holds;
+    int holds = 1;
+    for (int i = 0; i < r->shape->nguards && holds > 0; i++) holds = guard_holds(r->shape->guards[i], c, s);
+    r->guarded_at = s, r->guarded_holds = holds;
+    return holds;
+}
+
 /* ENABLED a at the state the check is on, from the steps the search recorded
    there (specs/enabled-edges); -1 when they cannot say, and ENABLED is
    evaluated. They can for a state expanded whole, when no constraint cut a
    step TLC's ENABLED counts, and a is Next (a step), <<Next>>_v (a step that
    changes v) or an action Next has (one of its steps found it: the label an
-   edge keeps is the first to find its target, so the actions are kept apart).
-   Any other a is evaluated: Next /\ P is a strengthened Next. */
+   edge keeps is the first to find its target, so the actions are kept apart),
+   a call of a definition with arguments too, and <<A>>_v of one where v is
+   every variable (a step to another state changes it). Q /\ A, Q of the
+   state alone, is Q and ENABLED A. Any other a is evaluated: Next /\ P is a
+   strengthened Next. */
 static int enabled_recorded(Expr *a, Ctx c) {
-    if (enabled_at < 0 || enabled_at >= edges_whole || cur_state != enabled_cur || c.inst || !next_expr) return -1;
+    int s = enabled_at;
+    if (s < 0 || s >= edges_whole || cur_state != enabled_cur) return -1;
+    Recorded own, *r = recorded_for(a, c, &own);
+    if (!r) return -1;
+    int holds = recorded_guards(r, c, s);
+    if (holds <= 0) return holds;
     int angle = a->kind == X_ANGLEACT;
-    Expr *call = angle ? a->args[0] : a;
-    if (call->kind != K_CALL || call->n || call->def->replacement || call->def->kind != D_OP || call->def->native || call->def->nparams) return -1;
-    if (nconstraints || naction_constraints || npicked_explored || simulating || coverage >= 0 || expr_scan(a) & (SCAN_IMPURE | SCAN_PRINTS)) return -1;
-    Edges *r = &state_edges[enabled_at];
-    if (next_named() && call->def == next_expr->def) {
-        if (!angle) return r->nedges > 0;
+    Edges *e = &state_edges[s];
+    if (r->shape->next) {
+        if (!angle) return e->nedges > 0;
         if (nsymmetry || view_expr) return -1;   /* a step goes to the state kept for its permutation or view */
         Value *now = eval(a->args[1], c);
         Value **saved = next_state;
         int changes = 0;
-        for (int e = 0; e < r->nedges && !changes; e++) {
-            next_state = state_values(r->edges[2 * e]);
+        for (int k = 0; k < e->nedges && !changes; k++) {
+            next_state = state_values(e->edges[2 * k]);
             changes = !veq(now, eval_primed(a->args[1], c));
         }
         next_state = saved;
         return changes;
     }
-    if (angle || nactions > 64 || call->def->local || call->def->scoped) return -1;
-    uint64_t mine = 0;
-    for (int i = 0; i < nactions; i++) if (actions[i].e == call->def->body && !actions[i].c.inst) mine |= (uint64_t)1 << i;
-    return mine ? (r->acts & mine) != 0 : -1;
+    if (!angle) return (e->acts & r->mine) != 0;
+    return r->shape->vars_all ? (e->moves & r->mine) != 0 : -1;
+}
+
+/* The step atom <<A>>_v on the step k of state s, from the action that
+   found the step, where no other did (a target found twice keeps the
+   first's); -1 where the edges cannot say. The stuttering step, k past
+   the edges, leaves v. */
+static int step_recorded(TF *t, int s, int k) {
+    if (t->atom->kind != X_ANGLEACT || s >= edges_whole) return -1;
+    Recorded own, *r = recorded_for(t->atom, t->c, &own);
+    Edges *e = &state_edges[s];
+    if (!r || r->shape->next || !r->shape->vars_all || e->moves & EDGE_DUP) return -1;
+    int holds = recorded_guards(r, t->c, s);
+    if (holds < 0) return -1;
+    unsigned label = k < e->nedges ? (unsigned)e->edges[2 * k + 1] : 63;
+    return holds && label < 63 && (r->mine >> label & 1) && e->edges[2 * k] != s;
 }
 
 static int met_value(TF *t, int s);
@@ -45592,7 +45810,10 @@ static int holds_at(TF *t, int s, Value **next) {
 /* t on the state graph's step e of s, to the state `to`. */
 static int atom_holds_edge(TF *t, int s, int e, int to) {
     signed char *slot = step_atom(t, s, e);
-    if (!*slot) *slot = (signed char)(holds_at(t, s, state_values(to)) ? 2 : 1);
+    if (!*slot) {
+        int v = step_recorded(t, s, e);
+        *slot = (signed char)((v < 0 ? holds_at(t, s, state_values(to)) : v) ? 2 : 1);
+    }
     return (*slot == 2) != t->neg;
 }
 
@@ -48242,6 +48463,7 @@ static int live_error(void) {
 
 static void collect_fairnesses(void) {
     nfairs = nfair_rest = fair_depth = 0;
+    recorded_reset();
     for (int i = 0; i < nfairness; i++) collect_fairness(fairness[i], root_ctx);
 }
 
@@ -59277,7 +59499,7 @@ static void reset_check(void) {
     Z(shifted); Z(gen_init); Z(state_reads); Z(moving_reads); Z(lazies_made); Z(at_value); Z(keep_lazy); Z(lambdas_made); Z(cur_level); Z(depth_last); Z(read_text); Z(read_size); Z(prime_now); Z(primes);
     Z(eval_depth); Z(boolean_set); Z(order_keys); Z(simulating); Z(to_simulate); Z(enabled_mark); Z(nowarning); Z(strict); Z(minimize); Z(lncheck_end); Z(as_errors); Z(suppressed);
     Z(keep_going); Z(inst_consts); Z(ninst_consts); Z(te_started); Z(run_begun); Z(now_buf); Z(refusal_note); Z(tool_at_buf); Z(te_spec); Z(te_write); Z(te_dir); Z(te_name); Z(te_json_path); Z(te); Z(te_constants); Z(cfg_raw); Z(sim_stopped); Z(json_traced); Z(own_extends); Z(validating); Z(first_trace); Z(warned); Z(warnings_seen); Z(nwarnings_seen); Z(fixed_making); Z(witnesses); Z(built); Z(post_given); Z(initial_bad);
-    Z(nwitnesses); Z(gen_values); Z(ngen_values); Z(gen_step); Z(apalache_name); Z(folds_name); Z(gen_name);
+    Z(nsplit_path); Z(split_unkept); Z(rec_shapes); Z(nrec_shapes); Z(caprec_shapes); Z(recorded); Z(nrecorded); Z(caprecorded); Z(nwitnesses); Z(gen_values); Z(ngen_values); Z(gen_step); Z(apalache_name); Z(folds_name); Z(gen_name);
     Z(eval_tracking); Z(effects); Z(register_reads); Z(host_calls); Z(format_msg); Z(user_file); Z(unwritten); Z(reprinting); Z(expansion_printed); Z(w_printed); Z(part_recording); Z(w_warned); Z(settling); Z(settle_sets); Z(registers_discard); Z(merging_claims); Z(expansion_undos); Z(nexpansion_undos);
     Z(starting); Z(registers); Z(nregisters); Z(checker_sets); Z(forked_sets); Z(as_worker); Z(undos); Z(nundos); Z(level_counts); Z(progress_ms); Z(progress_generated); Z(progress_expanded); Z(progress_distinct); Z(progress_noted); Z(given_back); Z(tallies_at); Z(checking_posts); Z(sim_traces); Z(sim_seed); Z(sim_aril); Z(sim_reporting); Z(props); Z(nprops);
     Z(draw_model); Z(draw_behaviors); Z(draw_seed); Z(draw_from); Z(draw_due); Z(init_draws); Z(tlc_primes);
