@@ -76,7 +76,7 @@ import Manyanlib.Ref.Spec.TemporalRun
 import Manyanlib.Ref.Spec.MonoAssume
 import Manyanlib.Ref.Spec.MonoNeg
 import Manyanlib.Ref.Spec.OpenRun
-import Manyanlib.Ref.Modules
+import Manyanlib.Ref.Spec.StdModules
 import Manyanlib.Ref.Temporal
 import Manyanlib.Ref.Spec.Recursive
 import Manyanlib.Ref.Spec.TypeRows
@@ -190,8 +190,12 @@ namespace Manyanlib.Ref
 #assert_axioms tie_const
 -- `WF` and `SF` as `toLtl` writes them are Specifying Systems' (`Manyanlib/Ref/Temporal.lean`).
 #assert_axioms wf_logic sf_logic
--- The built-ins' denotations are those of the standard modules' own definitions (`Manyanlib/Ref/Modules.lean`).
-#assert_axioms len_def head_def tail_def append_def concat_def seq_def range_def div_def mod_def order_defs neg_def cardinality_def card_recurs isFiniteSet_def
+-- The built-ins' meanings in `Spec.Model.den` are those of the standard modules' own definitions, in every model of TLAPS's
+-- axioms and under every scope that leaves the operators' names unbound (`Manyanlib/Ref/Modules.lean` writes the definitions
+-- out, `Manyanlib/Ref/Spec/StdModules.lean`, `Manyanlib/Ref/Spec/Card.lean`).
+#assert_axioms Spec.Model.len_def Spec.Model.head_def Spec.Model.tail_def Spec.Model.append_def Spec.Model.concat_def Spec.Model.seq_def
+#assert_axioms Spec.Model.range_def Spec.Model.div_def Spec.Model.mod_def Spec.Model.order_defs Spec.Model.neg_def
+#assert_axioms Spec.Model.card_fix Spec.Model.card_recurs Spec.Model.isFiniteSet_def
 -- -validateTrace's search finds as many of a trace's states as some behavior has (`Manyanlib/Ref/Validate.lean`).
 #assert_axioms levels_ne traceNext_out traceNext_in reach_follows trace_inj follows_found Model.followed_iff Model.reachedNext_iff
 
