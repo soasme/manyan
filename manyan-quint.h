@@ -980,11 +980,6 @@ static void q_check(const char *backend, CliJson *request, const char *dir, CliB
     for (int i = 0; inv && i < inv->n; i++) put_format(&cfg, "INVARIANT %s\n", q_name(inv->v[i]->s));
     for (int i = 0; temporal && i < temporal->n; i++) put_format(&cfg, "PROPERTY %s\n", q_name(temporal->v[i]->s));
     CliJson *nodl = cli_json_get(checker, "no-deadlock");
-    for (int i = 0; i < 2 && strcmp(backend, "manyan"); i++) {   /* the modules Quint's TLA+ extends, which a checker of TLC's family has not */
-        const char *name = i ? "Variants" : "Apalache", *text = manyan_builtin_module(name);
-        FILE *lib = text ? fopen(tl_cat("%s/%s.tla", dir, name), "w") : NULL;
-        if (lib) fputs(text, lib), fclose(lib);
-    }
     FILE *f = fopen(tl_cat("%s/%s.tla", dir, module), "w");
     if (f) fwrite(spec.s, 1, spec.n, f), fclose(f);
     FILE *g = fopen(tl_cat("%s/%s.cfg", dir, module), "w");

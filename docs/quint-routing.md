@@ -161,7 +161,7 @@ Where the steps stand ([Use](#use), [After](#after)):
 
 | step | now |
 |---|---|
-| 1. The two modules | Built in for the explicit check (#2165), and written beside the model by `-quint-server` for the TLC family. `manyan -backend tlc` by hand still hands them none: the by-hand counts above are as measured. |
+| 1. The two modules | Built in for the explicit check (#2165). `-backend tlc`, `tlc-rs` and `bbcvc-tla-rs` run a spec that names `Apalache` or `Variants`, and has no file of the name, on links to its directory with Manyan's two as files beside them (`tests/backends.py`, `builtin`). The by-hand counts above are as measured, before this: not measured again. |
 | 2. Quint's Apalache endpoint | Done: `manyan -quint-server`, reflection, `CHECK` for any checker, every other command to Apalache. |
 | 3. `quint verify --backend manyan` | Not started: a change in Quint's repository, to ask its maintainers about first. |
 | 4. A flag map | Done in the server, for what a request holds: `length`, `init`, `next`, `inv`, `temporal`, `no-deadlock`, `search.simulation`; any other key is refused. `--inductive-invariant` is Quint's three `CHECK`s, so it needs nothing more. |
@@ -197,8 +197,7 @@ A `CHECK` for a checker that reads TLA⁺ and a `.cfg` (`manyan`, `tlc`, `tlc-rs
    and the bound of Apalache's: `--max-steps N` is
    `CONSTRAINT TLCGet("level") <= N`, so that states at step N are checked and
    not left; `no-deadlock` of `--apalache-config` is `-deadlock`;
-   `--random-transitions` is `-simulate num=100 -depth N`. `Apalache.tla` and
-   `Variants.tla` are written beside it for the checkers that have not got them.
+   `--random-transitions` is `-simulate num=100 -depth N`.
 3. `manyan -backend NAME -config ...` (Manyan's own check for `manyan`), in a
    directory of its own. Its status 0 is a success; 11, 12 and 13 with a trace
    are a counterexample, the trace as ITF with the types of Apalache's TLA⁺
