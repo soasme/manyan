@@ -105,6 +105,7 @@ BookInstance
 BookCall
 BookLambda
 BookLambdaRec
+BookLambdaRecFun
 SubsetSet
 EnabledInv
 FiniteSet

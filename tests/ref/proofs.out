@@ -406,6 +406,8 @@ BookLambdaRec
 invariant Own proved
 invariant Clash proved
 deadlock proved
+BookLambdaRecFun
+not proved: the definition Count, of a part is not of the fragment
 SubsetSet
 invariant Inv proved as written
 invariant Small proved as written
