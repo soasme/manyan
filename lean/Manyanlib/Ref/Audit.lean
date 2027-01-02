@@ -649,10 +649,13 @@ namespace Manyanlib.Ref
 -- value it is, and `e = e`, `e # e`, `e \/ TRUE`, `e /\ FALSE` and `e => TRUE` of an `e` with a quantifier over all
 -- values, or that names a definition with one, as `TRUE`, `FALSE`, `TRUE`, `FALSE` and `TRUE`, and a `LET` of such a
 -- definition that is not used as its body, `IF FALSE THEN e ELSE b` and `IF TRUE THEN a ELSE e` of such an `e` as `b` and `a`,
--- and `\A x \in {} : e` and `\E x \in {} : e` of such an `e` as `TRUE` and `FALSE` (`Expr.onePoint`), means the same in every
--- model of TLAPS's axioms, under any scope that binds none of `=`, `#`, `/\`, `\/`, `=>`, `\in`, `{}` and `IF`
--- (`Manyanlib/Ref/Spec/OnePoint.lean`).
-#assert_axioms Spec.Model.den_onePoint Spec.Model.den_rewriteForms
+-- and `\A x \in {} : e` and `\E x \in {} : e` of such an `e` as `TRUE` and `FALSE`, and such an `e` as an argument of a
+-- call of an operator that reads none of its arguments there as `TRUE` (`Expr.onePoint`), means the same in every model of
+-- TLAPS's axioms, under any scope that binds none of `=`, `#`, `/\`, `\/`, `=>`, `\in`, `{}` and `IF`, and binds each
+-- operator the call names, `Ig`, to one that reads none of its arguments at the positions given (`IgnScope`), where no
+-- name the expression binds is one of those (`Manyanlib/Ref/Spec/OnePoint.lean`). The scope of a flat module's definitions
+-- is such a scope for the operators `Module.ignoring` gives (`ignScope_scopeRec`).
+#assert_axioms Spec.Model.den_onePoint Spec.Model.den_rewriteForms Spec.Model.ignScope_scopeRec
 -- an expression on standard input with those forms, which `manyan-sem` evaluates written as their bounded form or value, is
 -- the value it finds in every model (`model_value`, `model_same`)
 #assert_axioms Spec.Model.model_value_forms Spec.Model.model_same_forms
