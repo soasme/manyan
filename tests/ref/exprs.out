@@ -306,3 +306,9 @@ unknown: a quantifier or CHOOSE over all values
 3
 TRUE
 undefined: a function applied outside its domain
+undefined: k, which the expression binds where it has it already
+undefined: k, which the expression binds where it has it already
+undefined: k, which the expression binds where it has it already
+undefined: k, which the expression binds where it has it already
+0
+2
