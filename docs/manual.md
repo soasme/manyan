@@ -145,6 +145,7 @@ those given, read and written in memory).
 | `-lncheck WHEN` | with `final`, `seqfinal` or `off`, as TLC, check temporal properties only once the search ends, but for finite counterexamples (`off` does not turn them off, as it does in TLC) |
 | `-add [-dev] URL[@TAG]`, `-remove NAME`, `-lock`, `-sync`, `-test` | manage the project's packages and check its models, each alone on the command line ([tlasm](#packages-tlasm)) |
 | `-backend NAME[@VERSION]` | alone first on the command line: run another checker, TLC, Apalache or tlc-rs, on the same options where it has them ([Other checkers](backends.md)); `-backend-list [-all]`, `-backend-install`, `-backend-remove` and `-backend-pin NAME[@VERSION]` manage them |
+| `-quint-server [-backend NAME[@VERSION]] [-port N]` | alone first on the command line: serve the endpoint Quint's `verify` reaches with `--server-endpoint`, answered by that checker (Apalache if none is named), on 127.0.0.1 and port 8822 unless `-port` says ([Quint through Manyan](quint-routing.md)) |
 | `-h` | print the usage and exit |
 
 A run prints TLC's report on standard output: the initial states, then

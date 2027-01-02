@@ -939,7 +939,8 @@ static int command_options(int argc, char **__counted_by(argc) argv, ManyanOptio
     o->postconditions = postconditions;
     static const char usage[] = "usage: manyan [-config FILE] [-deadlock] [-workers N|auto] [-dump dot FILE] SPEC\n"
                         "       manyan -add [-dev] URL[@TAG] | DIR | -remove NAME | -lock [-locked] | -sync [-locked | -frozen] | -test\n"
-                        "       manyan -backend NAME[@VERSION] [OPTIONS] SPEC | -backend-list [-all] | -backend-install | -backend-remove | -backend-pin NAME[@VERSION]\n";
+                        "       manyan -backend NAME[@VERSION] [OPTIONS] SPEC | -backend-list [-all] | -backend-install | -backend-remove | -backend-pin NAME[@VERSION]\n"
+                        "       manyan -quint-server [-backend NAME[@VERSION]] [-port N]\n";
     for (int i = 1; i < argc; i++) {
         const char *__null_terminated option = cli_arg(argc, argv, i);
         if (strcmp(option, "-config") == 0 && i + 1 < argc) o->config = cli_arg(argc, argv, ++i);
@@ -5293,7 +5294,14 @@ static int bk_command(int argc, char **argv) {
     fprintf(stderr, "usage: manyan -backend NAME[@VERSION] [OPTIONS] SPEC | -backend-list [-all] | -backend-install NAME[@VERSION] | -backend-remove NAME[@VERSION] | -backend-pin NAME[@VERSION], each with [-backend-registry URL] [-backend-insecure]\n");
     return MANYAN_ERROR;
 }
+
+#include "manyan-quint.h"
 #else
+static int quint_serve(int argc, char **argv) {
+    (void)argc, (void)argv;
+    fprintf(stderr, "manyan: -quint-server needs a system with fork, which this build's has not\n");
+    return MANYAN_ERROR;
+}
 static int bk_command(int argc, char **argv) {
     (void)argc, (void)argv;
     fprintf(stderr, "manyan: -backend needs a system with fork, which this build's has not\n");
@@ -5319,6 +5327,7 @@ static int run(int argc, char **argv) {
     if (argc == 2 && !strcmp(argv[1], "-mcp")) return mcp_serve(argv[0]);
     if (argc >= 2 && !strcmp(argv[1], "-join")) return manyan_join(argc, argv, command_options);
     if (argc >= 2 && !strncmp(argv[1], "-backend", 8)) return bk_command(argc, argv);
+    if (argc >= 2 && !strcmp(argv[1], "-quint-server")) return quint_serve(argc, argv);
     if (argc >= 2 && (!strcmp(argv[1], "-add") || !strcmp(argv[1], "-remove") || !strcmp(argv[1], "-lock") || !strcmp(argv[1], "-sync") || !strcmp(argv[1], "-test"))) return tlasm_command(argc, argv);
     ManyanOptions o;
     int status = command_options(argc, argv, &o);

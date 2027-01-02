@@ -304,6 +304,9 @@ int manyan_define(const char *module, const char *name, int arity, ManyanNative 
    returns 0, or -1 when out of memory. */
 int manyan_module(const char *name, const char *text);
 
+/* The text of the module NAME where Manyan has it built in (Apalache, Variants), or NULL. */
+const char *manyan_builtin_module(const char *name);
+
 /* Values live until the evaluation that made them ends; a native's
    arguments, as they are given, and what it makes. Sets and functions are
    given in TLC's order: sorted. */

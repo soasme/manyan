@@ -6414,6 +6414,16 @@ static const struct { const char *name, *text; } apalache_modules[] = {
      "============================================================\n"},
     {NULL, NULL}};
 
+/* The text of a module manyan_module gave or Apalache's library has, or NULL:
+   what a checker with no such modules is handed as a file. */
+const char *manyan_builtin_module(const char *name) {
+    for (int i = 0; i < nlibrary; i++)
+        if (!strcmp(library[i].name, name)) return library[i].text;
+    for (int i = 0; apalache_modules[i].name; i++)
+        if (!strcmp(apalache_modules[i].name, name)) return apalache_modules[i].text;
+    return NULL;
+}
+
 /* The standard modules of tla2tools, without their comments (§8). Their
    operators are evaluated natively; their identifiers are interned as
    TLC interns them. */
