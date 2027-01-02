@@ -585,7 +585,8 @@ namespace Manyanlib.Ref
 -- A function `[x \in S |-> e]` written where a function goes (`FcnE.lit`: `[[x \in Nat |-> x] EXCEPT ![2] = 7][3]`), a `LET` of
 -- one (`Core.letFcn`, `EnvRep.fcnLit`: `LET f == [x \in Nat |-> x] IN f[3]`; `ev_sound` and `fcnE_rep` above cover both), and
 -- `DOMAIN [x \in Nat |-> e]`, which means `Nat` whatever `e` is: ref keeps the set, no value written out says so.
-#assert_axioms Spec.Model.model_domain_same
+-- The same holds of `LET Id(S) == S IN Id(Nat)`: an operator applied to `Nat`, `Int` or `STRING` that gives the set back.
+#assert_axioms Spec.Model.model_lazily_same
 
 -- A whole tuple or record of set expressions as a value, compared (`Core.eqPart`): ref writes the function out and keeps a member
 -- unevaluated where its set is, `PartRep` (`Manyanlib/Ref/Spec/PartRep.lean`); where nothing is, it is `Rep`.
