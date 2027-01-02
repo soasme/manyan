@@ -84,6 +84,7 @@ In the order they were made.
 | `ENABLED A` and the step atom `<<A>>_v` of a fair call `P(self)`, alone or after state guards (`WF_vars(pc[self] # "ncs" /\ P(self))`), answered from the steps the search recorded: each action keeps the calls it was split out of, each state the actions that found a step to another state, and whether two found one target | dijkstra-mutex LSpec, -jit, one machine, not in CI: 1.24 → 0.52 s, 11.7 → 5.7 G instructions (the default engine the same) |
 | A set of more than 32 elements built in order is taken as sorted after one comparison per element, not sorted | MisraReachability/MCReachabilityTestAllGraphs, -jit: 1.456 → 1.213 s |
 | A set of function sets a check enumerates more than once (each comparison of sets, as in a UNION of them or a map to them) keeps its elements the first time, as a UNION or a filter does | MisraReachability/MCReachabilityTestAllGraphs, -jit: 1.27 → 1.07 s |
+| A call of a constant operator the configuration replaces, or of the root module's made inside an instance, is kept by its arguments as any other; a lazy set it gives (a UNION of function sets) is kept in the permanent arena, with the elements it enumerates, and given as it is | MisraReachability/MCReachabilityTestAllGraphs, -jit: 1.03 → 0.69 s (the ASSUME's Seq <- LimitedSeq was made again at each of 252,624 calls) |
 
 ## Tried and dropped
 

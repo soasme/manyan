@@ -20481,6 +20481,7 @@ static void memo_room(void) {
 #define VMEMOS 4096
 #define VMEMO_BYTES ((size_t)64 << 20)
 #define VMEMO_PARTS 4096   /* parts of the arguments, hashed and copied */
+#define VMEMO_LAZIES 1024  /* the lazy sets kept in the permanent arena, which is not given back */
 typedef struct { Def *d, *path[4]; uint64_t h; Value *a[MEMO_ARGS], *v; int keep_lazy; } VMemo;
 static VMemo *vmemos;
 static Arena vmemo_arena;
@@ -20552,9 +20553,13 @@ static int memo_same(Value *a, Value *b) {
    LambdaMemo), is the same call, found without hashing them. */
 typedef struct { Def *d, *path[4]; Value *a[MEMO_ARGS], *v; unsigned frees, closes; int depth, keep_lazy; } VMemoAt;
 static VMemoAt vmemo_at[1024];
+static int vmemo_lazies;
 
-/* A value kept, copied where the caller is. */
+/* A value kept, copied where the caller is; a lazy set kept in the permanent
+   arena is given as it is, as a constant TLC keeps the value of is, and
+   keeps the elements it enumerates there. */
 static Value *memo_out(Value *v) {
+    if (v->kind == V_LAZY) return v;
     long budget = VMEMO_PARTS;
     return copy_value(v, &budget);
 }
@@ -20598,7 +20603,7 @@ static Value *vmemo_call(Def *d, Value **a, int n, Inst *inst, Def **path) {
     if (++d->vmisses == 4096) d->vmemo = 1;
     unsigned long seen = effects;
     Value *v = eval_body(d->body, body);
-    if (effects != seen || v->kind == V_LAZY || v->kind == V_LAMBDA || v->kind == V_OPER) return v;
+    if (effects != seen || v->kind == V_LAMBDA || v->kind == V_OPER || (v->kind == V_LAZY && vmemo_lazies >= VMEMO_LAZIES)) return v;
     if (arena_bytes(&vmemo_arena) > VMEMO_BYTES) {
         arena_reset(&vmemo_arena);
         memset(vmemos, 0, VMEMOS * sizeof *vmemos);
@@ -20607,8 +20612,11 @@ static Value *vmemo_call(Def *d, Value **a, int n, Inst *inst, Def **path) {
     Arena *saved = arena;
     arena = &vmemo_arena;
     budget = VMEMO_PARTS;
-    VMemo k = {d, {path[0], path[1], path[2], path[3]}, h, {0}, copy_value(v, &budget), keep_lazy};
-    for (int i = 0; i < n && k.v; i++) if (!(k.a[i] = copy_value(a[i], &budget))) k.v = NULL;
+    VMemo k = {d, {path[0], path[1], path[2], path[3]}, h, {0}, NULL, keep_lazy};
+    int copied = 1;
+    for (int i = 0; i < n && copied; i++) copied = (k.a[i] = copy_value(a[i], &budget)) != NULL;
+    if (copied && v->kind == V_LAZY) arena = &perm_arena;
+    if (copied && (k.v = copy_value(v, &budget)) && v->kind == V_LAZY) vmemo_lazies++;
     arena = saved;
     if (!k.v) return v;
     *m = k;
@@ -20616,10 +20624,12 @@ static Value *vmemo_call(Def *d, Value **a, int n, Inst *inst, Def **path) {
     return v;
 }
 
-static Value *memo_call(Def *d, Expr *e, Ctx c) {
-    if (!d->memo) d->memo = memo_candidate(d) ? 1 : 2;
+static Value *memo_call(Def *call_d, Expr *e, Ctx c) {
+    Def *d = call_d->replacement ? call_d->replacement : call_d;   /* as call_replaced: the replacement's calls are its own */
+    if (!call_d->memo) call_d->memo = !d->effectful && memo_candidate(d) ? 1 : 2;
     Def *path[4] = {0};
-    if (d->memo == 2 || e->n != d->nparams || memo_path(c.inst, path) < 0) return call_def(d, e->args, e->n, c, e);
+    Inst *inst = d->mod == root ? NULL : c.inst;   /* the root module's definition is the same inside an instance, as ev_call has it */
+    if (call_d->memo == 2 || e->n != d->nparams || memo_path(inst, path) < 0) return call_def(call_d, e->args, e->n, c, e);
     Value *a[MEMO_ARGS];
     int all = 1;
     for (int i = 0; i < e->n; i++) {
@@ -20628,18 +20638,18 @@ static Value *memo_call(Def *d, Expr *e, Ctx c) {
         a[i] = b ? kept_value(b) : NULL;
         if (!a[i] && (x->kind == X_NUM || x->kind == X_STR || x->kind == X_BOOL)) a[i] = eval(x, c);
         if (a[i] && a[i]->kind > V_MODEL && d->vmemo) {   /* not kept: after enough such calls, none is */
-            if (++d->unkept == 64) d->memo = 2;
-            return call_def(d, e->args, e->n, c, e);
+            if (++d->unkept == 64) call_d->memo = 2;
+            return call_def(call_d, e->args, e->n, c, e);
         }
         all &= a[i] != NULL;
     }
     /* With TLC's KeepLazy, only of arguments already computed, kept apart */
-    if (!all && (keep_lazy || !memo_args(e, c, a))) return call_def(d, e->args, e->n, c, e);
-    int scalar = !c.inst && !keep_lazy;
+    if (!all && (keep_lazy || !memo_args(e, c, a))) return call_def(call_d, e->args, e->n, c, e);
+    int scalar = !inst && !keep_lazy;
     for (int i = 0; i < e->n; i++) scalar &= a[i]->kind <= V_MODEL;
     if (!scalar) {
-        if (d->vmemo && ++d->unkept == 64) d->memo = 2;
-        return vmemo_call(d, a, e->n, c.inst, path);
+        if (d->vmemo && ++d->unkept == 64) call_d->memo = 2;
+        return vmemo_call(d, a, e->n, inst, path);
     }
     Env *env = NULL;
     for (int i = 0; i < e->n; i++) env = mk_binding(d->params[i], a[i], env);
