@@ -30208,8 +30208,9 @@ typedef struct LyMemo {
     size_t size, n, asked, found, trial;   /* slots, entries; asks and finds since its table was made; n at the next trial */
     int32_t *slots;
     int width, off;
-    int64_t last[16], last_val;   /* the last key asked, and its value: the state asks it again */
+    int64_t last_val;   /* the value of the last key asked, which is the width words after the node: the state asks it again */
     int has_last;
+    int64_t last[];
 } LyMemo;
 
 /* Whether v holds no lazy value, however deep. */
@@ -30285,7 +30286,7 @@ static __attribute__((noinline)) int64_t ly_eval_generic(Ln *x) {   /* out of ly
 static int64_t ly_eval_keyed(Ln *x, const int64_t *key) {
     if (x->n > 15) ly_fail();
     LyMemo *m = x->z->memo;
-    if (!m) m = x->z->memo = xcalloc(1, sizeof *m), m->width = x->n, m->trial = LY_MEMO_TRIAL;
+    if (!m) m = x->z->memo = xcalloc(1, sizeof *m + sizeof(int64_t) * (size_t)x->n), m->width = x->n, m->trial = LY_MEMO_TRIAL;
     if (m->has_last && !memcmp(m->last, key, sizeof(int64_t) * (size_t)x->n)) return m->last_val;
     uint64_t h = 0;
     for (int i = 0; i < x->n; i++) h = fmix(h + (uint64_t)key[i]);
