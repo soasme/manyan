@@ -14,6 +14,8 @@ name, is the same and will go.
   lowered code cannot take is the engine's, which reports what it reports
   without `-jit`. Each action lowers, or none does: a model of which one
   does not runs as the engine with the JIT below.
+- A set or a sequence of records of several shapes (a protocol's messages) has the
+  layout of an atom for each value seen, as an atom of strings has.
 - On a variable that is a subset, `S \cup {...}` and `S \ {...}` set and clear
   bits in the successor's words, and `\E` and `\A` over `S \ T`, T a variable,
   run over S and test `\notin T`: the sets themselves are never made.
