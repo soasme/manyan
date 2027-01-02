@@ -1355,4 +1355,30 @@ theorem firstAt_none {n : Nat} {bad : Nat → M Bool} (h : firstAt n bad = .ok n
     ∀ k', 1 ≤ k' → k' ≤ n → bad k' = .ok false :=
   firstAt.go_none (by omega) (by omega) h
 
+/-- Where `Model.check` finds no initial state, the initial states ref computed are none. -/
+theorem Model.check_init_none {md : Model} {v} (h : md.check = .ok v) (hv : v.init = 0) :
+    ∃ init outside, md.initial = .ok (init, outside) ∧ init = [] := by
+  have peel : ∀ {α β} {x : M α} {f : α → M β} {r}, x >>= f = .ok r → ∃ a, x = .ok a ∧ f a = .ok r := by
+    intro α β x f r h
+    cases hx : x with
+    | error => rw [hx] at h; cases h
+    | ok a => rw [hx] at h; exact ⟨a, rfl, h⟩
+  unfold Model.check Model.verdict at h
+  obtain ⟨⟨levels, outside⟩, hx, h⟩ := peel (soft_ok h)
+  obtain ⟨⟨invs, dl⟩, -, h⟩ := peel h
+  simp only [pure, Except.pure, Except.ok.injEq] at h
+  subst h
+  obtain ⟨init, fuel, hi, he, hc⟩ := Model.explore_eq hx
+  refine ⟨init, outside, hi, ?_⟩
+  cases init with
+  | nil => rfl
+  | cons s t =>
+    exfalso
+    obtain ⟨m, hm, u, ⟨l, hl, hul⟩, -⟩ := explore_complete hc he (n := 0) (.init (List.mem_cons_self ..))
+    obtain rfl : m = 0 := by omega
+    simp only [graph, List.length_map, List.length_eq_zero_iff] at hv
+    cases levels with
+    | nil => simp at hl
+    | cons a _ => simp at hl hv; subst hl; rw [hv] at hul; cases hul
+
 end Manyanlib.Ref

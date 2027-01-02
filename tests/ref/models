@@ -206,6 +206,7 @@ SsWfPrimed
 MutualRecursive
 OpBare
 NoNext
+NoNextOne
 ExtLocal
 RefineMap
 DefReplaced

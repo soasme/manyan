@@ -44,6 +44,7 @@ import Manyanlib.Ref.Spec.Models
 import Manyanlib.Ref.Spec.Fresh
 import Manyanlib.Ref.Spec.Apart
 import Manyanlib.Ref.Spec.Count
+import Manyanlib.Ref.Spec.NoInit
 import Manyanlib.Ref.Spec.Undefined
 import Manyanlib.Ref.Spec.PtlBox
 import Manyanlib.Ref.Spec.Den
@@ -675,5 +676,9 @@ namespace Manyanlib.Ref
 -- an expression on standard input with those forms, which `manyan-sem` evaluates written as their bounded form or value, is
 -- the value it finds in every model (`model_value`, `model_same`)
 #assert_axioms Spec.Model.model_value_forms Spec.Model.model_same_forms
+
+-- Where ref finds no initial state, no model has one, so there is no state to deadlock, of a specification with no next-state
+-- action too (`Manyanlib/Ref/Spec/NoInit.lean`; `Model.check_init_none`, of ref's count of initial states, is in `Graph.lean`).
+#assert_axioms Model.check_init_none Spec.Model.no_init Spec.Model.model_no_init
 
 end Manyanlib.Ref
