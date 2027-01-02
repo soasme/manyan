@@ -35605,7 +35605,8 @@ static void worker_expand(StateId idx) {
         w_clean = 0;
     } else {
         cur_level = control->level;
-        cur_state = decode_state(idx);
+        ids_drop();
+        cur_state = expanded_state(idx);   /* as the search: a value interned whole is decoded once, and stored as its id */
         fast_stamp++;   /* what the fast forms keep is of the state before */
         draw_restart(cur_state);
         succ_count = 0;
@@ -35622,6 +35623,7 @@ static void worker_expand(StateId idx) {
         if (succ_count == 0 && check_deadlock) w_clean = 0;
     }
     eval_restore(saved);
+    exp_vals = NULL;
     as_worker = cov_noting = 0;
     if (w_n + printed_room(w_printed.n) > results_room()) w_clean = 0;
     /* The search expands again a state with a successor whose invariant was
