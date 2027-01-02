@@ -27860,6 +27860,7 @@ enum { LY_ATOM, LY_FCN, LY_REC, LY_SUBSET, LY_SEQ };
 static struct Layout **ly_syml;   /* under SYMMETRY, each variable's layout once for each permutation (ly_permuted) */
 #define LY_ATOM_MAX 65536   /* elements of an atom's universe */
 #define LY_SLOTS_MAX 4096   /* keys of a function, elements of a subset's universe */
+#define LY_SMALL 16   /* bits: a value of so few has its hash kept, by its bits (ly_hash) */
 #define LY_SEQ_CAP 16       /* cells of a sequence: a longer one is the engine's (specs/seq-layout) */
 
 typedef struct Layout {
@@ -27909,7 +27910,7 @@ static Layout **layouts;   /* each variable's, NULL if none */
 static const char **layout_why;   /* why a variable has none */
 static Expr **layout_from;        /* the conjunct x \in S or x \subseteq S it was taken from: true of every state that packs */
 
-static int ly_width(int64_t n) { int b = 0; while (((int64_t)1 << b) < n) b++; return b; }
+static int ly_width(int64_t n) { return n <= 1 ? 0 : 64 - __builtin_clzll((uint64_t)n - 1); }
 
 static Layout *ly_new(int kind, int n) {
     Layout *l = xcalloc(1, sizeof *l);
@@ -28214,7 +28215,7 @@ static void ly_put(uint64_t *w, int64_t *at, int64_t width, uint64_t v) {
     *at += width;
 }
 
-static uint64_t ly_get(const uint64_t *w, int64_t *at, int64_t width) {
+static inline uint64_t ly_get(const uint64_t *w, int64_t *at, int64_t width) {
     if (!width) return 0;
     int64_t i = *at >> 6, s = *at & 63;
     uint64_t v = w[i] >> s;
@@ -28414,10 +28415,13 @@ static void ly_slot_tables(Layout *l) {
 /* What the first n slots of l add to its hash: by that table, else slot by slot. */
 static uint64_t ly_slots_sum(Layout *l, const uint64_t *w, int64_t *at, int64_t n) {
     uint64_t sum = 0;
-    ly_slot_tables(l);
+    if (!l->ph && !l->noph) ly_slot_tables(l);
+    if (l->ph) {
+        for (int j = 0; j < n; j++) sum += l->ph[l->poff[j] + ly_get(w, at, ly_slot(l, j)->bits)];
+        return sum;
+    }
     for (int j = 0; j < n; j++) {
         Layout *e = ly_slot(l, j);
-        if (l->ph) { sum += l->ph[l->poff[j] + ly_get(w, at, e->bits)]; continue; }
         uint64_t y;
         ly_hash(e, w, at, &y);
         sum += wymix(l->kh[j] ^ 0x8ebc6af09c88c6e3ULL, y ^ 0x589965cc75374cc3ULL);
@@ -28450,14 +28454,16 @@ static uint64_t ly_hash_walk(Layout *l, const uint64_t *w, int64_t *at, uint64_t
     }
     case LY_SEQ: {   /* a function of 1..len: its first len cells */
         int64_t len = (int64_t)ly_get(w, at, ly_width(l->n + 1)), end = *at + l->n * l->sub[0]->bits;
-        ly_keys(l);
-        sum = ly_slots_sum(l, w, at, len);
+        if (len) {
+            if (!l->kh) ly_keys(l);
+            sum = ly_slots_sum(l, w, at, len);
+        }
         *at = end;
         return *x = fmix(sum ^ (0x06 | (uint64_t)len << 8));
     }
     default: {
         *at += 2;   /* a tuple or a function: they hash alike */
-        ly_keys(l);
+        if (!l->kh) ly_keys(l);
         sum = ly_slots_sum(l, w, at, l->n);
         h = fmix(sum ^ (0x06 | (uint64_t)l->n << 8));
         return *x = h;
@@ -28468,7 +28474,6 @@ static uint64_t ly_hash_walk(Layout *l, const uint64_t *w, int64_t *at, uint64_t
 /* l's hash of the value in w at *at. A value of few bits has its hash kept,
    by its bits: a function's slots, a record's fields, a set's, hashed once
    for each of the values they take, not each time a state holds one. */
-#define LY_SMALL 16
 
 /* What lowered code keeps to save work, all of it together, is held to
    LY_MEMO_BYTES (as outside_held's table is): past it, a table of hashes
@@ -28492,7 +28497,7 @@ static int ly_memo(Layout *l, uint64_t **h, char **has, size_t per) {
 }
 
 static uint64_t ly_hash(Layout *l, const uint64_t *w, int64_t *at, uint64_t *x) {
-    if (l->kind == LY_ATOM || l->bits > LY_SMALL || !ly_memo(l, &l->wh, &l->whas, 1)) return ly_hash_walk(l, w, at, x);
+    if (l->kind == LY_ATOM || l->bits > LY_SMALL || !(l->wh || ly_memo(l, &l->wh, &l->whas, 1))) return ly_hash_walk(l, w, at, x);
     int64_t from = *at, s = from & 63;
     uint64_t k = w[from >> 6] >> s;
     if (s + l->bits > 64) k |= w[(from >> 6) + 1] << (64 - s);
@@ -29816,6 +29821,15 @@ static Ln *ly_lower(Expr *e, Ctx c, LyEnv *env) {
                 return x;
             }
         }
+        if (!e->def->replacement && ((d->native == n_append && e->n == 2) || (d->native == n_tail && e->n == 1))) {   /* a sequence's words, made again */
+            a = ly_lower(e->args[0], c, env);
+            if (a->t == LT_P && a->l->kind == LY_SEQ) {
+                x = ln_new(e->n == 2 ? LN_APPEND : LN_TAIL, LT_P, e->n);
+                x->a[0] = a, x->l = a->l;
+                if (e->n == 2 && (x->a[1] = ly_val(ly_lower(e->args[1], c, env)))->t == LT_P) ly_fail();
+                return x;
+            }
+        }
         return ly_call_or_engine(d, e, c, env);
     }
     default:
@@ -30070,6 +30084,7 @@ static int ly_value_id(Ln *x);
 static int ly_int_id(int64_t v);
 
 static LyPlace ly_place(Ln *x);
+static void ly_write_place(Layout *l, Ln *x, uint64_t *w, int64_t at);
 
 /* Whether x is a state variable's slot, at a fixed offset or by a bound
    name's class once known: its place in p. */
@@ -30165,6 +30180,14 @@ static LyPlace ly_place(Ln *x) {
         return p;
     case LN_TARGET:
         return (LyPlace){ly_next[x->k], 0};
+    case LN_APPEND: case LN_TAIL: case LN_FCNDEF: {   /* a sequence or a function made of others, in words of its own */
+        if (x->op != LN_FCNDEF && !x->a[0]) ly_fail();
+        size_t words = (size_t)(x->l->bits + 63) / 64;
+        if (!x->z->words) x->z->words = xmalloc(words * sizeof(uint64_t));
+        memset(x->z->words, 0, words * sizeof(uint64_t));
+        ly_write_place(x->l, x, x->z->words, 0);
+        return (LyPlace){x->z->words, 0};
+    }
     case LN_SEQAT: {   /* out of 1..Len: the engine's error */
         p = ly_place(x->a[0]);
         int lb = ly_width(x->a[0]->l->n + 1);
@@ -30701,6 +30724,48 @@ static Ln *ly_steps(Expr *e, Ctx c, LyEnv *env, Layout *l) {
     return x;
 }
 
+/* The function that y is, or the operator without recursion that y calls has for its body,
+   [d \in D |-> e] with D a constant set that is the keys of the layout l: its slots' values,
+   each e lowered with d bound to the key, and as words of l; NULL if y is not one, or a slot
+   does not lower. */
+static Ln *ly_fcn_value(Expr *y, Layout *l, Ctx c, LyEnv *env) {
+    if (l->kind != LY_FCN || !l->n) return NULL;
+    Def *d = y->kind == K_CALL && !y->def->replacement ? y->def : NULL;
+    Expr *f = d ? d->body : y;
+    if (d && (d->kind != D_OP || d->native || d->recursive || d->local == 2 || d->nparams != y->n || !f)) return NULL;
+    if (f->kind != X_FCN || f->nb != 1 || f->bounds[0].n != 1 || f->bounds[0].tuple) return NULL;
+    sigjmp_buf here, *was = ly_fail_to;
+    volatile int unrolled = ly_unrolled;
+    ly_fail_to = &here;
+    if (sigsetjmp(here, 0)) { ly_fail_to = was, ly_unrolled = unrolled; return NULL; }
+    if (d) {
+        LyEnv *inner = NULL;   /* its body sees only its parameters */
+        for (int i = 0; i < y->n; i++) {
+            if (d->params[i]->arity) ly_fail();
+            LyEnv *p = xcalloc(1, sizeof *p);
+            *p = (LyEnv){d->params[i], ly_lower(y->args[i], c, env), inner, y->args[i], c, env, 0, ly_many(d->body, d->params[i])};
+            inner = p;
+        }
+        c = (Ctx){NULL, c.inst}, env = inner;
+    }
+    Ln *dom = ly_known(f->bounds[0].set, c, env);
+    Value *keys = dom && dom->t == LT_ID && is_set(lid_v[dom->k]) ? enumerate(lid_v[dom->k]) : NULL;
+    if (!keys || keys->n != l->n) ly_fail();
+    for (int j = 0; j < l->n; j++) if (!veq(keys->u.set.elems[j], l->univ->u.set.elems[j])) ly_fail();
+    Ln *x = ln_new(LN_FCNDEF, LT_P, l->n);
+    x->l = l;
+    x->k = 1 + (interval_domain(lid_v[dom->k], f->bounds, 1) ? 1 : 2);   /* its tag, as fcn_in_full's ("TNFR"), plus 1 */
+    for (int j = 0; j < l->n; j++) {
+        LyEnv *b = xcalloc(1, sizeof *b);
+        *b = (LyEnv){.d = f->bounds[0].defs[0], .n = ln_value(keys->u.set.elems[j]), .next = env};
+        Ln *v = ly_lower(f->args[0], c, b);
+        if (v->t == LT_P && v->l != l->sub[0]) ly_fail();   /* a place of another layout: by its value */
+        x->a[j] = v->t == LT_P ? v : ly_val(v);
+    }
+    ly_fail_to = was;
+    return x;
+}
+
 static Ln *ly_rhs(Expr *e, Ctx c, LyEnv *env, int var) {
     Layout *l = layouts[var];
     if (e->kind == K_CALL && !e->def->replacement && l->kind == LY_SEQ && ((e->def->native == n_append && e->n == 2) || (e->def->native == n_tail && e->n == 1))) {
@@ -30735,6 +30800,7 @@ static Ln *ly_rhs(Expr *e, Ctx c, LyEnv *env, int var) {
                 v = ln_new(y->n == 2 ? LN_APPEND : LN_TAIL, LT_P, y->n);   /* Append(@, e), Tail(@): in place */
                 v->l = ly_at->l;
                 if (y->n == 2 && (v->a[1] = ly_val(ly_lower(y->args[1], c, env)))->t == LT_P) ly_fail();
+            } else if ((v = ly_fcn_value(y, ly_at->l, c, env))) {
             } else {
                 v = ly_val(ly_lower(y, c, env));
                 if (v->t == LT_P) ly_fail();
@@ -31056,6 +31122,7 @@ static void ly_write_int(Layout *l, uint64_t *w, int64_t at, int64_t v) {
 }
 
 static void ly_write_value(Layout *l, uint64_t *w, int64_t at, Ln *x) {
+    if (x->t == LT_P) { ly_write_place(l, x, w, at); return; }
     if (x->t == LT_I && l->kind == LY_ATOM) { ly_write_int(l, w, at, ly_id(x)); return; }
     ly_write(l, w, at, ly_value_id(x));
 }
@@ -31194,6 +31261,22 @@ static void ly_seq_step(Layout *l, Ln *v, uint64_t *w, int64_t at) {
     ly_clear(w, at, lb), i = at, ly_put(w, &i, lb, (uint64_t)len);
 }
 
+/* The value of the place x, of layout l, written at w + at: a place's bits
+   copied, Append(q, e) and Tail(q) of a place q taken on the copy, and
+   [d \in D |-> e] written by its tag and its slots' values. */
+static void ly_write_place(Layout *l, Ln *x, uint64_t *w, int64_t at) {
+    if (x->op == LN_FCNDEF) {
+        int64_t eb = l->sub[0]->bits, i = at;
+        ly_clear(w, at, l->bits);
+        ly_put(w, &i, 2, (uint64_t)(x->k - 1));
+        for (int j = 0; j < l->n; j++) ly_write_value(l->sub[0], w, at + 2 + j * eb, x->a[j]);
+        return;
+    }
+    LyPlace p = ly_place((x->op == LN_APPEND || x->op == LN_TAIL) && x->a[0] ? x->a[0] : x);
+    ly_copy(w, at, p.w, p.at, l->bits);
+    if ((x->op == LN_APPEND || x->op == LN_TAIL) && x->a[0]) ly_seq_step(l, x, w, at);
+}
+
 /* Whether r adds elements to a subset or takes them out. */
 static int ly_step(Ln *r) { return r->op == LN_WITH || r->op == LN_WITHOUT; }
 
@@ -31241,7 +31324,7 @@ static void ly_assign_to(Ln *s, uint64_t *w) {
                         int64_t b = t.at + 1 + rank;
                         t.w[b >> 6] |= (uint64_t)1 << (b & 63);
                     }
-                } else if (v->op == LN_APPEND || v->op == LN_TAIL) ly_seq_step(v->l, v, t.w, t.at);
+                } else if ((v->op == LN_APPEND || v->op == LN_TAIL) && !v->a[0]) ly_seq_step(v->l, v, t.w, t.at);
                 else ly_write_value(r->a[i]->l, t.w, t.at, v);
             }
         else if (ly_step(r)) {
@@ -32441,7 +32524,6 @@ static int cr_slot_of(void *l, int id) { return ly_slot_of(l, id); }
 static int cr_dom_list(void *x, int **ids) { return ly_dom_list(x, ids); }
 static int cr_elements(void *x, int64_t *ids) { return ly_elements(x, ids, LY_SLOTS_MAX); }
 static int cr_next_passing(void *q, uint64_t *w, int64_t at, int r) { return ly_next_passing(q, (LyPlace){w, at}, r); }
-static void cr_assign_to(void *s, uint64_t *w) { ly_assign_to(s, w); }
 static int cr_assign_holds(void *s) { return ly_assign_holds(s); }
 static int cr_formula(void *s, int by_gen) { return ly_formula_by(s, by_gen); }
 static int64_t cr_dot(void *x, int id) { return ly_dot(x, id); }
@@ -32462,7 +32544,7 @@ static void cr_gen(void *s, int nk, void *const *ks, const int *is) {   /* k: ks
 typedef struct { MANYAN_COMP_API_FIELDS } ManyanCompApi;
 static ManyanCompApi ly_api = {&ly_cur, &ly_next, &ly_frame, &ly_assigned, &ly_nassigned, &lid_cls, &wide_ints,
                                cr_fail, cr_id, cr_b, ly_ids_equal, cr_rid, cr_value_id, cr_slot_of, cr_dom_list, cr_elements,
-                               cr_next_passing, ly_found, cr_assign_to, cr_assign_holds, cr_formula, ly_bool_id, ly_int_id,
+                               cr_next_passing, ly_found, cr_assign_holds, cr_formula, ly_bool_id, ly_int_id,
                                cr_dot, cr_toint_rank, cr_rank_id, cr_rank_put, cr_write, cr_write_int, cr_place, cr_gen, cr_count, cr_eval, cr_read,
                                ly_begin, ly_init_pass};
 
@@ -32480,6 +32562,7 @@ static int ly_comp_node(ManyanCompNode **all, int *n, int *cap, Ln *x) {
     if (l) {
         c->layout = l, c->bits = l->bits, c->atom = l->kind == LY_ATOM;
         if (l->kind == LY_SUBSET) c->nelems = l->n, c->sub = l->sub[0];
+        if (l->kind == LY_SEQ || l->kind == LY_FCN) c->nelems = l->n, c->sub = l->sub[0], c->cellatom = l->sub[0]->kind == LY_ATOM;
     }
     if (x->op == SN_FORALL) c->plain = ly_plain(x->a[1]) ? 1 : ly_assign_free(x->a[1]) ? 2 : 0;
     if (x->op == LN_FILTER) {   /* words kept while what it reads is the same: the checker's to make */

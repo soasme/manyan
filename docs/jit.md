@@ -14,6 +14,13 @@ name, is the same and will go.
   lowered code cannot take is the engine's, which reports what it reports
   without `-jit`. Each action lowers, or none does: a model of which one
   does not runs as the engine with the JIT below.
+- A sequence's `Len`, `Head`, `s[i]`, `Append` and `Tail`, read or written
+  in a variable's words (a queue, a channel, a log), are code in the same way:
+  the code does not call back to the checker for them.
+- An EXCEPT clause's value that is a function constructor over a constant set
+  (`[r \in S |-> e]`, or an operator whose body is one: a broadcast) is written
+  slot by slot in the successor's words, each slot the words of a place, of an
+  `Append(q, e)` or `Tail(q)` of one, or a value: the function is never made.
 - On a variable that is a subset, `S \cup {...}` and `S \ {...}` set and clear
   bits in the successor's words, and `\E` and `\A` over `S \ T`, T a variable,
   run over S and test `\notin T`: the sets themselves are never made.
