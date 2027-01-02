@@ -30,7 +30,7 @@ name, is the same and will go.
   engine are kept for each node by the ids of its inputs, and a node whose
   results are not asked again (fewer than 1 in 8 of the asks found one, at
   65536 entries and at twice as many) stops keeping them. A successor outside the model has its
-  invariants checked each time it is found, as TLC does.
+  invariants checked each time it is found.
 - One worker only for the packed search; with `-workers`, `-simulate`,
   `-coordinator`, `-partitions` or a temporal property (whose check would
   unpack each state again) the packed search is off, and the JIT runs alone.

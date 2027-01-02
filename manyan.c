@@ -32431,7 +32431,7 @@ static int ly_expand(StateId idx, int a) {
             continue;
         }
         /* As next_emit: outside the model, not kept, its invariants checked
-           each time it is found, as TLC does. */
+           each time it is found. */
         if (in == 0 && ly_checks(j, nconstraints, checks, 0) == 1) {
             succ_count++, generated++, violation_fresh = 0;
             ly_noutside_found++;
