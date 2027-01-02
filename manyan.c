@@ -27887,6 +27887,8 @@ typedef struct Layout {
     struct LyWords *wc;    /* a value of LY_WORDS_BITS or less: its packed words, by id */
     uint64_t *wh;          /* a value of LY_SMALL bits or less: its hash by its bits, where whas */
     char *whas;
+    uint64_t *whv;         /* wh for ly_hash_all, of the layout permuted by the first permutation: a hash by each permutation */
+    char *whvas;
     size_t nwc, capwc;
     int64_t ilo;
 } Layout;
@@ -28384,24 +28386,26 @@ static uint64_t ly_bits_sum(Layout *l, const uint64_t *w, const uint64_t *minus,
 static uint64_t ly_hash(Layout *l, const uint64_t *w, int64_t *at, uint64_t *x);
 static Layout *ly_slot(Layout *l, int j) { return l->kind == LY_REC ? l->sub[l->perm[j]] : l->sub[0]; }
 
-/* What the first n slots of function, record or sequence l add to its
-   hash, its keys' hashes made: by a table of each slot's pairs if each is
-   an atom (a rank packed is of the universe), else slot by slot. */
+/* The table of each slot's pairs of function, record or sequence l, its
+   keys' hashes made, if each slot is an atom (a rank packed is of the universe). */
+static void ly_slot_tables(Layout *l) {
+    if (l->ph || l->noph) return;
+    int64_t total = 0;
+    for (int j = 0; j < l->n && !l->noph; j++) l->noph = ly_slot(l, j)->kind != LY_ATOM || (total += ly_slot(l, j)->n) > 1 << 16;
+    if (l->noph) return;
+    l->poff = xmalloc(sizeof(int) * (size_t)(l->n + 1)), l->ph = xmalloc(sizeof(uint64_t) * (size_t)(total + 1));
+    for (int j = 0, off = 0; j < l->n; off += ly_slot(l, j)->n, j++) {
+        Layout *e = ly_slot(l, j);
+        ly_atom_hashes(e);
+        l->poff[j] = off;
+        for (int r = 0; r < e->n; r++) l->ph[off + r] = wymix(l->kh[j] ^ 0x8ebc6af09c88c6e3ULL, e->xh[r] ^ 0x589965cc75374cc3ULL);
+    }
+}
+
+/* What the first n slots of l add to its hash: by that table, else slot by slot. */
 static uint64_t ly_slots_sum(Layout *l, const uint64_t *w, int64_t *at, int64_t n) {
     uint64_t sum = 0;
-    if (!l->ph && !l->noph) {
-        int64_t total = 0;
-        for (int j = 0; j < l->n && !l->noph; j++) l->noph = ly_slot(l, j)->kind != LY_ATOM || (total += ly_slot(l, j)->n) > 1 << 16;
-        if (!l->noph) {
-            l->poff = xmalloc(sizeof(int) * (size_t)(l->n + 1)), l->ph = xmalloc(sizeof(uint64_t) * (size_t)(total + 1));
-            for (int j = 0, off = 0; j < l->n; off += ly_slot(l, j)->n, j++) {
-                Layout *e = ly_slot(l, j);
-                ly_atom_hashes(e);
-                l->poff[j] = off;
-                for (int r = 0; r < e->n; r++) l->ph[off + r] = wymix(l->kh[j] ^ 0x8ebc6af09c88c6e3ULL, e->xh[r] ^ 0x589965cc75374cc3ULL);
-            }
-        }
-    }
+    ly_slot_tables(l);
     for (int j = 0; j < n; j++) {
         Layout *e = ly_slot(l, j);
         if (l->ph) { sum += l->ph[l->poff[j] + ly_get(w, at, e->bits)]; continue; }
@@ -28410,6 +28414,14 @@ static uint64_t ly_slots_sum(Layout *l, const uint64_t *w, int64_t *at, int64_t 
         sum += wymix(l->kh[j] ^ 0x8ebc6af09c88c6e3ULL, y ^ 0x589965cc75374cc3ULL);
     }
     return sum;
+}
+
+/* The hashes of the keys of l, a sequence's or a function's or record's, once. */
+static void ly_keys(Layout *l) {
+    if (l->kh) return;
+    l->kh = xmalloc(sizeof(uint64_t) * (size_t)(l->n + 1));
+    for (int j = 0; j < l->n; j++)
+        l->kh[j] = elem_hash(l->kind == LY_SEQ ? mk_int(j + 1) : l->kind == LY_FCN ? l->univ->u.set.elems[j] : l->names[l->perm[j]]);
 }
 
 static uint64_t ly_hash_walk(Layout *l, const uint64_t *w, int64_t *at, uint64_t *x) {
@@ -28429,20 +28441,14 @@ static uint64_t ly_hash_walk(Layout *l, const uint64_t *w, int64_t *at, uint64_t
     }
     case LY_SEQ: {   /* a function of 1..len: its first len cells */
         int64_t len = (int64_t)ly_get(w, at, ly_width(l->n + 1)), end = *at + l->n * l->sub[0]->bits;
-        if (!l->kh) {
-            l->kh = xmalloc(sizeof(uint64_t) * (size_t)(l->n + 1));
-            for (int j = 0; j < l->n; j++) l->kh[j] = elem_hash(mk_int(j + 1));
-        }
+        ly_keys(l);
         sum = ly_slots_sum(l, w, at, len);
         *at = end;
         return *x = fmix(sum ^ (0x06 | (uint64_t)len << 8));
     }
     default: {
         *at += 2;   /* a tuple or a function: they hash alike */
-        if (!l->kh) {
-            l->kh = xmalloc(sizeof(uint64_t) * (size_t)(l->n + 1));
-            for (int j = 0; j < l->n; j++) l->kh[j] = elem_hash(l->kind == LY_FCN ? l->univ->u.set.elems[j] : l->names[l->perm[j]]);
-        }
+        ly_keys(l);
         sum = ly_slots_sum(l, w, at, l->n);
         h = fmix(sum ^ (0x06 | (uint64_t)l->n << 8));
         return *x = h;
@@ -31457,6 +31463,72 @@ static int ly_seen_first(void) { return seen_first() || (ly_sym_lookup() && !nco
    variable the step left as it was has the state's, ly_csym. */
 static uint64_t *ly_sfps, *ly_csym;
 
+/* ly_hash of a value under every permutation in one walk. q[p] is a layout
+   permuted by p, all of one shape: the walk reads the words once, and each
+   node adds its slots for every p, where ly_hash walks them once for each.
+   A node at depth d leaves its hashes in row d of ly_vh, and an atom's *x
+   after them (any other's is its hash); the layouts of its slots are in row
+   d + 1 of ly_vq. */
+static uint64_t *ly_vh;
+static Layout **ly_vq;
+
+static int ly_depth(Layout *l) {
+    int d = 0;
+    for (int i = 0; l->kind != LY_ATOM && i < (l->kind == LY_REC ? l->n : 1); i++) { int e = ly_depth(l->sub[i]); if (e > d) d = e; }
+    return d + 1;
+}
+
+static void ly_hash_all(Layout *const *q, const uint64_t *w, int64_t *at, int d) {
+    size_t n = (size_t)nsymmetry;
+    Layout *l = q[0];
+    uint64_t *h = ly_vh + 2 * n * (size_t)d;
+    if (l->kind == LY_ATOM) {
+        uint64_t r = ly_get(w, at, l->bits);
+        for (size_t p = 0; p < n; p++) h[p] = q[p]->eh[r], h[n + p] = q[p]->xh[r];
+        return;
+    }
+    int64_t from = *at, k = 0;
+    if (l->bits <= LY_SMALL) {
+        int64_t was = from;
+        k = (int64_t)ly_get(w, &was, l->bits);
+        if (!l->whv) l->whv = xcalloc(n << l->bits, sizeof *l->whv), l->whvas = xcalloc((size_t)1 << l->bits, 1);
+        if (l->whvas[k]) {
+            memcpy(h, l->whv + (size_t)k * n, n * sizeof *h);
+            *at = was;
+            return;
+        }
+    }
+    uint64_t tag;
+    if (l->kind == LY_SUBSET) {
+        uint64_t c = 0;
+        for (size_t p = 0; p < n; p++) h[p] = ly_bits_sum(q[p], w, NULL, from + 1, &c);
+        *at = from + 1 + l->n, tag = 0x05 | c << 8;
+    } else {
+        int64_t len = l->n, end = 0;
+        if (l->kind == LY_SEQ) len = (int64_t)ly_get(w, at, ly_width(l->n + 1)), end = *at + l->n * l->sub[0]->bits;
+        else *at += 2;   /* a tuple or a function: they hash alike */
+        Layout **sq = ly_vq + n * (size_t)(d + 1);
+        for (size_t p = 0; p < n; p++) ly_keys(q[p]), ly_slot_tables(q[p]), h[p] = 0;
+        for (int64_t j = 0; j < len; j++) {
+            Layout *e = ly_slot(l, (int)j);
+            if (l->ph) {
+                uint64_t r = ly_get(w, at, e->bits);
+                for (size_t p = 0; p < n; p++) h[p] += q[p]->ph[q[p]->poff[j] + r];
+                continue;
+            }
+            if (j == 0 || l->kind == LY_REC)
+                for (size_t p = 0; p < n; p++) sq[p] = ly_slot(q[p], (int)j);
+            ly_hash_all(sq, w, at, d + 1);
+            const uint64_t *y = h + 2 * n + (e->kind == LY_ATOM ? n : 0);   /* the slot's, in row d + 1 */
+            for (size_t p = 0; p < n; p++) h[p] += wymix(q[p]->kh[j] ^ 0x8ebc6af09c88c6e3ULL, y[p] ^ 0x589965cc75374cc3ULL);
+        }
+        if (l->kind == LY_SEQ) *at = end;
+        tag = 0x06 | (uint64_t)len << 8;
+    }
+    for (size_t p = 0; p < n; p++) h[p] = fmix(h[p] ^ tag);
+    if (l->bits <= LY_SMALL) memcpy(l->whv + (size_t)k * n, h, n * sizeof *h), l->whvas[k] = 1;
+}
+
 /* The hashes h[p] of the value words v of variable i hold, permuted by
    each p: an atom's rank, or a function's slots' when each is an atom
    (ph, made as its hash was), read once. */
@@ -31483,7 +31555,8 @@ static void ly_sym_hashes(int i, const uint64_t *v, uint64_t *h) {
         }
         return;
     }
-    for (size_t p = 0; p < n; p++) at = 0, h[p] = ly_hash(pl[p], v, &at, &x);
+    ly_hash_all(pl, v, &at, 0);
+    memcpy(h, ly_vh, n * sizeof *h);
 }
 
 static uint64_t ly_fp_sym(const uint64_t *w) {
@@ -31491,6 +31564,9 @@ static uint64_t ly_fp_sym(const uint64_t *w) {
     if (!ly_syml) {
         ly_syml = xmalloc(sizeof *ly_syml * (size_t)nvars * n), ly_sfps = xmalloc(sizeof(uint64_t) * n);
         ly_csym = xmalloc(sizeof(uint64_t) * (size_t)nvars * n);
+        int depth = 0;
+        for (int i = 0; i < nvars; i++) depth = depth > ly_depth(layouts[i]) ? depth : ly_depth(layouts[i]);
+        ly_vh = xmalloc(2 * n * sizeof *ly_vh * (size_t)depth), ly_vq = xmalloc(n * sizeof *ly_vq * (size_t)(depth + 1));
         for (int i = 0; i < nvars; i++)
             for (size_t p = 0; p < n; p++) ly_syml[(size_t)i * n + p] = ly_permuted(layouts[i], (int)p);
     }
@@ -32475,7 +32551,7 @@ static void layout_reset(void) {
     LZ(lid_v); LZ(lid_cls); LZ(lid_n); LZ(lid_cap); LZ(lid_enc); LZ(lid_val); LZ(lid_size); LZ(ly_bool_ids); LZ(ly_int_ids);
     LZ(ly_fail_to); LZ(ly_nslots); LZ(ly_priming); LZ(ly_at); LZ(ly_free_vars); LZ(ly_shared_defs); LZ(ly_shared); LZ(ly_nshared); LZ(ly_sharing); LZ(ly_stamp);
     LZ(ly_cur); LZ(ly_next); LZ(ly_assigned); LZ(ly_nassigned); LZ(ly_capframe); LZ(ly_frame); LZ(ly_nframe); LZ(ly_own); LZ(ly_pairs); LZ(ly_cappairs); LZ(ly_npairs);
-    LZ(ly_acts); LZ(ly_ninit_held); LZ(ly_asked); LZ(ly_syml); LZ(ly_sfps); LZ(ly_csym); LZ(ly_inv_code); LZ(ly_init_run); LZ(ly_init_code); LZ(ly_build_init); LZ(ly_compiled); LZ(ln_chunk); LZ(ln_left); LZ(ln_cold); LZ(ln_cold_left); LZ(ly_build_tick); LZ(ly_unit); LZ(ly_unit_due); LZ(ly_build_t); LZ(ly_build_made); LZ(ly_build_imade); LZ(ly_build_ninv); LZ(ly_comp_from); LZ(ly_why); LZ(ly_words); LZ(ly_cw); LZ(ly_nw); LZ(ly_cid); LZ(ly_cidgen); LZ(ly_cgen); LZ(ly_out); LZ(ly_nout); LZ(ly_capout); LZ(ly_nrefused); LZ(ly_nloaded); ly_loaded = ly_refused = -1;
+    LZ(ly_acts); LZ(ly_ninit_held); LZ(ly_asked); LZ(ly_syml); LZ(ly_vh); LZ(ly_vq); LZ(ly_sfps); LZ(ly_csym); LZ(ly_inv_code); LZ(ly_init_run); LZ(ly_init_code); LZ(ly_build_init); LZ(ly_compiled); LZ(ln_chunk); LZ(ln_left); LZ(ln_cold); LZ(ln_cold_left); LZ(ly_build_tick); LZ(ly_unit); LZ(ly_unit_due); LZ(ly_build_t); LZ(ly_build_made); LZ(ly_build_imade); LZ(ly_build_ninv); LZ(ly_comp_from); LZ(ly_why); LZ(ly_words); LZ(ly_cw); LZ(ly_nw); LZ(ly_cid); LZ(ly_cidgen); LZ(ly_cgen); LZ(ly_out); LZ(ly_nout); LZ(ly_capout); LZ(ly_nrefused); LZ(ly_nloaded); ly_loaded = ly_refused = -1;
     LZ(ly_chash); LZ(ly_chashed); LZ(ly_csum); LZ(ly_cn); LZ(ly_csummed);
     LZ(ly_invs); LZ(ly_invs_known); LZ(ly_ifilt); LZ(ly_ninit_cands); LZ(ly_ninit_packed); LZ(ly_nifilt_asked); LZ(ly_nifilt); LZ(ly_inv_slots); LZ(ly_nknown); LZ(ly_nadded); LZ(ly_noutside_found); LZ(ly_nengine); LZ(ly_inv_why);
     LZ(ly_outside); LZ(ly_capoutside); LZ(ly_noutside); LZ(ly_compared); LZ(ly_mismatched); LZ(ly_cmp_j); LZ(ly_cmp_bad); LZ(init_tab_now); LZ(init_cmp_tabs); LZ(init_cmp_all); LZ(init_cmp_ids); LZ(init_cmp_n); LZ(init_cmp_j); LZ(init_cmp_bad);
