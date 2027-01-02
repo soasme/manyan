@@ -684,6 +684,11 @@ MUTANTS = [
      '      if let .error _ := checkValue e then open_ else\n      if hc', '      if hc'),
     ("two values compared not read for a name they bind twice before their proof line", 'Main.lean',
      'checkValue e₁ *> checkValue e₂', 'checkValue e₁'),
+    ("an operator applied to a variable not read against `tsem`", 'Manyanlib/Ref/Spec/TemporalRun.lean',
+     ['(defs.lookup g).any (·.1.isEmpty) || ((defs.lookup g).isNone && !reserved.contains g)\n    | _ => true',
+      "    | none =>\n      simp only [hl, Option.any_none, Option.isNone_none, Bool.false_or, Bool.true_and, Bool.not_eq_true',\n        Bool.not_eq_eq_eq_not, Bool.not_true] at hC\n      obtain ⟨τb, -, hσ, -⟩ := hc.lookup_none hn\n      exact mo.lookup_var hM (by simpa using hC) (lookup_none_iff.1 hl) f (hσ ▸ hf)\n"],
+     ['(defs.lookup g).any (·.1.isEmpty)\n    | _ => true',
+      '    | none => simp [hl] at hC\n']),
 ]
 
 def failing():

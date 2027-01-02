@@ -1951,12 +1951,13 @@ def quietMb (ρ : Env) (y : _root_.String) : Bool := Mb y || visTemE ρ y
 def admit? (ρ : Env) (a : Expr) : Bool := quiet? (quietMb Mb ρ) a || temW? (fun _ => false) a
 
 /-- An argument that stays an expression (`toLtl` folds it to no value): an expression `admit?` finds
-temporal or quiet, that no operator can be read as: neither a `LAMBDA` nor the name of one. -/
+temporal or quiet, that no operator can be read as: neither a `LAMBDA` nor the name of one (a name bound by `ρ`, a definition
+of no parameters, or one neither reserved nor defined, a variable). -/
 def stayArg? (ρ : Env) (a : Expr) : Bool :=
   (match foldDef c (c.arg ρ a) with | .expr _ _ => true | _ => false) && admit? Mb ρ a &&
     match a with
     | .lambda .. => false
-    | .name g => (ρ.lookup g).isSome || (defs.lookup g).any (·.1.isEmpty)
+    | .name g => (ρ.lookup g).isSome || (defs.lookup g).any (·.1.isEmpty) || ((defs.lookup g).isNone && !reserved.contains g)
     | _ => true
 
 /-- A part not temporal that `toLtl` writes as an atom with the closures it names wrapped around it. -/
@@ -2199,6 +2200,21 @@ theorem ClEnv.params {ρ : Env} {σ : Scope U} {τ : TScope U} {τo : TScope U}
       simp only [List.map_cons, List.zip_cons_cons, List.cons_append]
       exact ClEnv.expr hc ih h1 h2
 
+/-- A name that is neither reserved nor defined is no operator of the module's scope. -/
+theorem ModOk.lookup_var {θ : Kinds} {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) (hM : M.Axioms)
+    {y : _root_.String} (hr : y ∉ reserved) (hd : y ∉ defs.map (·.1)) :
+    ∀ f, (M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs).lookup y ≠ some (.op f) := by
+  have hp : y ∉ prelude.map (·.1) := fun h => hr (by simp [reserved, h])
+  have hb := M.built_scopeRec hM (N := 0) (R := fun x => θ.recs x = true ∧ cyclic? (constEnv Γ ++ defsEnv defs) x = true)
+    (Fx := FixRun θ (opsOf defs S) Rs) (M.constScope ι Γ ++ M.preludeScope) (mo.good ι) defs
+    (fun g hg hi => (mo.hm g hg hi).elim (fun h' => .inl fun q hq => ⟨(h' q hq).1, (h' q hq).2⟩) (fun fr => .inr ⟨fr.data, fr⟩))
+    mo.hpa fun q hq => (mo.hr q hq).1
+  intro f hf
+  have hκ : (M.constScope ι Γ).lookup y = (Γ.lookup y).map fun v => Meaning.exp fun _ => M.ofVal ι v :=
+    lookup_map_snd (fun v => Meaning.exp fun _ => M.ofVal ι v) y Γ
+  rw [hb.lookup hd, List.lookup_append, hκ, preludeScope_none hp] at hf
+  cases hg : Γ.lookup y <;> simp [hg] at hf
+
 /-- Arguments `stayArg?` accepts are neither `LAMBDA`s nor names that the scope reads as operators. -/
 theorem stay_args_plain {θ : Kinds} {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) (hM : M.Axioms) {c : Ctx} {ρ : Env}
     {σ : Scope U} {τ : TScope U}
@@ -2233,10 +2249,14 @@ theorem stay_args_plain {θ : Kinds} {vars S Rs : List _root_.String} (mo : ModO
       | some _ => simp [hh] at hρ
     simp only [hρ, Bool.false_or, Bool.false_eq_true] at hC
     cases hl : defs.lookup g with
-    | none => simp [hl] at hC
+    | none =>
+      simp only [hl, Option.any_none, Option.isNone_none, Bool.false_or, Bool.true_and, Bool.not_eq_true',
+        Bool.not_eq_eq_eq_not, Bool.not_true] at hC
+      obtain ⟨τb, -, hσ, -⟩ := hc.lookup_none hn
+      exact mo.lookup_var hM (by simpa using hC) (lookup_none_iff.1 hl) f (hσ ▸ hf)
     | some q =>
       obtain ⟨ps', d'⟩ := q
-      simp only [hl, Option.any_some, List.isEmpty_iff] at hC
+      simp only [hl, Option.any_some, Option.isNone_some, Bool.false_and, Bool.or_false, List.isEmpty_iff] at hC
       subst hC
       have hm : (g, [], d') ∈ defs := mem_of_lookup hl
       obtain ⟨-, Δ₀, hlk, -⟩ := mo.lookup_def hm (M.constScope ι Γ ++ M.preludeScope) hM
