@@ -400,12 +400,10 @@ static void seq_step(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCom
     long long eb = q->nelems ? ((long long)q->bits - lb) / q->nelems : 0;
     put(t, "{ int64_t len = (int64_t)GET(%s, %s, %d), cells = %s + %d;\n", w, at, lb, at, lb);
     if (v->op == LN_APPEND) {
-        char cell[64];
         ManyanCompNode c = {0};
         c.atom = q->cellatom, c.layout = q->sub;
-        snprintf(cell, sizeof cell, "cells + len * %lld", eb);
-        put(t, "if (len == %d) A->fail();\n", q->nelems);
-        write_value(u, tr, t, &c, w, cell, arg(tr, v, 1));
+        put(t, "if (len == %d) A->fail();\nint64_t cell = cells + len * %lld;\n", q->nelems, eb);
+        write_value(u, tr, t, &c, w, "cell", arg(tr, v, 1));
         put(t, "len++;\n");
     } else {
         put(t, "if (!len) A->fail();\nfor (int64_t j = 1; j < len; j++) COPY(%s, cells + (j - 1) * %lld, %s, cells + j * %lld, %lld);\nlen--;\n", w, eb, w, eb, eb);
