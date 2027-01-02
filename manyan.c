@@ -3030,10 +3030,14 @@ static Value *enumerate_lazy(Value *s) {
     }
     case L_FCNSET: {
         if (tlc_empty(s)) return mk_set(0);
+        if (s->u.l.set) return s->u.l.set;
+        Arena *saved = keeping(s->perm);
         fp_enter(s->u.l.expr);
         Value *dom = fcnset_domain(s);
         Value *out = enumerate_functions(dom->u.set.elems, dom->n, s->u.l.b, s->u.l.a->kind == V_INTERVAL);
         fp_leave(s->u.l.expr);
+        if (may_keep(s)) s->u.l.set = out;
+        arena = saved;
         return out;
     }
     case L_RCDSET: case L_TIMES: {
