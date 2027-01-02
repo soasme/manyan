@@ -1377,6 +1377,9 @@ or set ref keeps unevaluated (`tests/ref`):
   `proofReport` falls back to it where `invOk?` fails, and prints `proved` through it only where `ref model` does not
   report the invariant violated (the theorem is the holds half: there is no `model_invariant_violated` twin of this one).
   Proved by it: `ExceptLazy` 4, 5 and 6, `FcnLazyOps` 6, `FragPartLazy` OutsideBody, `FragPartFcn` OutsideMember.
+  A value or an expression on standard input with a function over `Nat` or `Int` applied to a numeral (`[i \in Nat |-> [j \in Nat |-> i + j]][1][2]`,
+  also `= 3`) is written as the `LET`s of the arguments (`Expr.beta`, through `app`, `=` and `#`; `den_beta`), which `core` reads, so `proof -values`
+  proves it (`exprs`); `model_value_forms` and `model_same_forms` are of that form. A module is not rewritten so (`as written` stays).
 - A function whose body is a set expression (`Sub == [i \in Nat |-> SUBSET {i}]`), and a definition of a set expression:
   `Spec/LazyFcn.lean`. `defsLRep_of_checkF` gives such a definition an `LRep`: a function of sets at depth `2` (its value at each
   argument a set written out or kept unevaluated, `LRep.of_setRep`, from `ev_both`'s `SetRep` of a `SetE` body), a set at
