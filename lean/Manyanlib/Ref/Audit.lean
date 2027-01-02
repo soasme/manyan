@@ -680,7 +680,8 @@ namespace Manyanlib.Ref
 -- is such a scope for the operators `Module.ignoring` gives (`ignScope_scopeRec`).
 #assert_axioms Spec.Model.den_onePoint Spec.Model.den_rewriteForms Spec.Model.ignScope_scopeRec
 -- an expression on standard input with those forms, which `manyan-sem` evaluates written as their bounded form or value, is
--- the value it finds in every model (`model_value`, `model_same`)
-#assert_axioms Spec.Model.model_value_forms Spec.Model.model_same_forms
+-- the value it finds in every model (`model_value`, `model_same`); so is one with a function over `Nat` or `Int` applied to a
+-- numeral, which ref keeps unevaluated, written as the `LET` of its argument (`Expr.beta`, `den_beta`)
+#assert_axioms Spec.Model.model_value_forms Spec.Model.model_same_forms Spec.Model.den_beta
 
 end Manyanlib.Ref
