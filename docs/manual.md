@@ -584,7 +584,8 @@ found with no file beside the specification, so the TLA⁺ that `quint
 compile --target tlaplus` writes, which extends `Apalache` and `Variants`,
 checks with no `-DTLA-Library`. In explicit state the operators are
 the untyped ones: `Skolem`, `Expand` and `ConstCardinality` are the
-identity, `Guess` an element, `Gen` the empty set, a variant a record of one
+identity, `Guess` an element, `Gen` the empty set, `FunAsSeq(f, len, cap)` the
+first `len` values of `f`, which is over `1..len`, a variant a record of one
 field named by its tag ([design](../specs/quint-modules/QuintModules.tla)).
 A file of that name beside the specification wins.
 
