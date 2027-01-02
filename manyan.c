@@ -15098,15 +15098,22 @@ static inline __attribute__((always_inline)) Value *int_call(Def *d, Expr *e, Ct
 static Value **memo_state;   /* the state expanded, while it is */
 static Value *state_memo_call(Def *d, Expr *e, Ctx c);
 static Value *call_own(Def *d, Expr **args, int n, Ctx c, Expr *call);
+/* One that reaches a TLCEval is of its caller's context: no kept value of it
+   serves: 1 with its value in *v, 0 for a call it is not. Out of ev_call,
+   which it would make save registers on every call. */
+static __attribute__((noinline, cold)) int tlceval_call(Def *d, Ctx c, Value **v) {
+    if (strict || d->kind != D_OP || d->native || d->replacement || d->value || d->local == 2 || d->scoped || !def_tlceval(d) || constant_def(d)) return 0;
+    *v = eval_body(d->body, (Ctx){tlc_binds(c.env) ? (Env *)&tlc_bound : NULL, c.inst});
+    return 1;
+}
+
 static __attribute__((noinline)) Value *ev_call(Expr *e, Ctx c) {
     Def *d = e->def;
     if (d->kind == D_VAR && !d->replacement) return decl_value(d, c, e);
     if (__builtin_expect(d->value != NULL, 0) && d->native && !d->replacement) return call_own(d, e->args, e->n, c, e);   /* the configuration's, D = v */
     if (d->intop && e->n == 2 && !d->replacement) return int_call(d, e, c);
-    /* One that reaches a TLCEval is of its caller's context: no kept value of it serves. */
-    if (__builtin_expect(d->tlceval != 1, 0) && !e->n && !strict && d->kind == D_OP && !d->native && !d->replacement &&
-        !d->value && d->local != 2 && !d->scoped && def_tlceval(d) && !constant_def(d))
-        return eval_body(d->body, (Ctx){tlc_binds(c.env) ? (Env *)&tlc_bound : NULL, c.inst});
+    Value *v;
+    if (__builtin_expect(d->tlceval != 1, 0) && !e->n && tlceval_call(d, c, &v)) return v;
     Value *vals[4];
     if (!d->replacement && plain_args(d, e, c, vals)) return call_native(d, e, vals, c);
     if (c.inst && d->cache && d->mod == root && !d->replacement) return d->cache;   /* the root module's, the same inside an instance */
