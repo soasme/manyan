@@ -177,6 +177,12 @@ def proofLine (s : String) : String :=
           else "not proved: not of the fragment"
         | .error (.undef _) => undef e
         | .error _ => open_
+      -- functions kept unevaluated, applied (`Spec.Model.lazyE?`)
+      else if hl : Spec.Model.lazyE? (Spec.Model.letKinds e) [] [] [] [] 0 e then
+        match hv : evalE e with
+        | .ok _ => Spec.Model.claim (Spec.Model.model_value_lazy.{0} (θ := Spec.Model.letKinds e) (Spec.Model.letKinds_depth e) hl hv) "proved"
+        | .error (.undef _) => undef e
+        | .error _ => open_
       else domLazy e
     | .error why => s!"error: {why}"
 

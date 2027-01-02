@@ -1979,6 +1979,92 @@ theorem model_invariant_lazy {m : Module} {cfg : Config}
   exact fun V M hM ι hι => invariant_holds_lazy (modOk?_sound hok) hc hwd hv hu hst hen (modOk?_sound hok).depth hd''.symm hv''.symm rfl hen₁ hk hak hi hb h hxe
     hinv hx V M hM ι hι ((modOk?_sound hok).wf hM hι)
 
+universe u in
+/-- The value ref gives an expression `lazyE?` reads, on standard input with no module, of a value written out, is
+its meaning in every model of TLAPS's axioms, at every moment not primed (`model_value`, of functions kept unevaluated). -/
+theorem model_value_lazy {θ : Kinds} (hk : fuel + 1000 ≤ θ.depth) {e : Expr}
+    (hl : lazyE? θ [] [] [] [] 0 e = true) {v : Val} (ev : (world .exec {}).ev .empty [] e = .ok v) :
+    ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
+      ∀ m : Moment V, m.primed = false → M.Wf ι v ∧ M.sem [] [] e m = M.ofVal ι v := by
+  intro V M hM ι hι m hm
+  have mo : ModOk θ [] [] [] [] [] := modOk?_sound (by simp [modOk?, spanOk?, hk])
+  have hs : StRep M ι .empty m := by
+    unfold St.empty StRep
+    exact ⟨fun h => absurd (hm.symm.trans h) Bool.false_ne_true, fun _ _ h => (by simp at h), fun _ _ h => (by cases h)⟩
+  have hr := mo.envNil (N := fuel) (M := M) (ι := ι) (w := {}) (fun _ h => by cases h) (fun _ => rfl)
+  have hv' : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING", "$any"], x ∉ ({} : World).vars := fun _ _ h => by cases h
+  have r := lazyE_rep (w := {}) rfl hv' (enabledOk_blind rfl rfl ⟨rfl, rfl⟩) hM hι e 0 fuel fuel fuel hs hr
+    (fun _ h => by cases h) (.inl rfl) (Nat.le_refl _) (Nat.le_refl _) hl ev
+  have r := r.rep
+  exact ⟨r.2.1, r.2.2⟩
+
+/-- The states `Model.check` counts are those of the graph of the levels it searched. -/
+theorem _root_.Manyanlib.Ref.Model.check_states {md : Ref.Model} {v} (h : md.check = .ok v) :
+    ∃ levels init, md.explore = .ok (levels, init) ∧ v.states = (graph levels).states.size := by
+  have peel : ∀ {α β} {x : Ref.M α} {f : α → Ref.M β} {r}, x >>= f = .ok r → ∃ a, x = .ok a ∧ f a = .ok r := by
+    intro α β x f r h
+    cases hx : x with
+    | error => rw [hx] at h; cases h
+    | ok a => rw [hx] at h; exact ⟨a, rfl, h⟩
+  unfold Ref.Model.check Ref.Model.verdict at h
+  obtain ⟨⟨levels, init⟩, hx, h⟩ := peel (soft_ok h)
+  obtain ⟨⟨invs, dl⟩, he, h⟩ := peel h
+  simp only [pure, Except.pure, Except.ok.injEq] at h
+  subst h
+  exact ⟨levels, init, hx, rfl⟩
+
+universe u in
+/-- Where `ref model` finds no state, no model of TLAPS's axioms, where the constants are as ref has them, has an
+initial state: so there is no state to deadlock, whether the specification has a next-state action or not. -/
+theorem no_initial_state {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
+    {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
+    (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
+    (hwv : w.vars = vars) (hu : md.univ = none)
+    (hst : w.states = none) {w₀ : World} {k₀ : _root_.Nat} (hen : w.enabled = some (enabledAt (tie Oracle.exec w₀ k₀)) ∧ w.cdot = some (cdotBy (tie Oracle.exec w₀ k₀))) (hk₀ : k₀ + 1000 ≤ θ.depth)
+    (hd₀ : w₀.defs = w.defs) (hv₀ : w₀.vars = w.vars) (hst₀ : w₀.states = none) (hen₀ : w₀.enabled = none ∧ w₀.cdot = none)
+    (hk : ∀ e ∈ md.constraints, InvE θ (opsOf defs S) Rs defs e) (hak : ∀ e ∈ md.actionConstraints, InvE θ (opsOf defs S) Rs defs e)
+    (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
+    (hb : BoxOk θ (opsOf defs S) Rs md w)
+    {r} (h : md.check = .ok r) (hs : r.states = 0) :
+    ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
+      (∀ q ∈ Γ, M.Wf ι q.2) →
+      ∀ b : _root_.Nat → _root_.String → V, ¬ modelInit M ι Γ defs vars md (b 0) := by
+  obtain ⟨levels, outside, hex, hsz⟩ := Manyanlib.Ref.Model.check_states h
+  obtain ⟨init, hin, -, hreach⟩ := Manyanlib.Ref.Model.states_exact hex
+  intro V M hM ι hι hΓw b hb0
+  have hE₀ : EnabledOk M ι θ w₀.defs w₀ := enabledOk_blind rfl hst₀ hen₀
+  have hE : EnabledOk M ι θ w.defs w := enabledOk_oracle hM hι ⟨hd₀, hv₀, hst₀, hen₀.1, hen₀.2⟩ (by rw [hwv]; exact mo.hv) hst hen hk₀
+  have hE := hb.enabledOk hM hι (by rw [hwv]; exact mo.hv)
+  obtain ⟨hkM, hakM⟩ := constraints_den mo hc hwd hwv hst hen hk₀ hd₀ hv₀ hst₀ hen₀ hk hak hM hι hE hΓw
+  obtain ⟨hI0, -⟩ := reached mo hc hwd hwv hu hi hb hin hM hι hE hΓw hkM hakM
+  obtain ⟨u, hu', -⟩ := hI0 _ hb0
+  have h0 : (graph levels).states.size = 0 := hsz ▸ hs
+  have := (hreach u).2 ⟨0, .init hu'⟩
+  rw [Array.eq_empty_of_size_eq_zero h0] at this
+  simp at this
+
+universe u in
+/-- Where `ref model` finds no state, of such a configuration, and the checkers find the module, what `ref model`
+checks of it, no model of TLAPS's axioms, where the constants are as ref has them, has an initial state: there is no
+state to deadlock, whatever its next-state action, or that it has none. -/
+theorem model_no_initial_state {m : Module} {cfg : Config}
+    (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
+    {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
+    {order S Rs : List _root_.String}
+    (hord : (substDefs cfg.allSubsts m.defs ++ m.defs).all
+      (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.allConsts.map (·.1))) = true)
+    (hok : modOk? θ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars S Rs = true)
+    (hspec : specOk? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md = true)
+    {r} (h : md.check = .ok r) (hs : r.states = 0) :
+    ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
+      ∀ b : _root_.Nat → _root_.String → V, ¬ modelInit M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b 0) := by
+  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world hsub hw hmd hord
+  obtain ⟨w₁, w'', hw₁, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
+  obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
+  obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, (modOk?_sound hok).depth, hd''.symm, hv''.symm, rfl, hen₁⟩
+  exact fun V M hM ι hι => no_initial_state (modOk?_sound hok) hc hwd hv hu hst hen (modOk?_sound hok).depth hd''.symm hv''.symm rfl hen₁ hk hak hi hb h hs V M hM ι hι ((modOk?_sound hok).wf hM hι)
+
 
 universe u in
 /-- Where `ref model` reports an invariant violated, of invariants `invL?` accepts, a run of the specification ends at a state
@@ -2053,6 +2139,5 @@ theorem model_invariant_violated_lazy {m : Module} {cfg : Config}
   have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, (modOk?_sound hok).depth, hd''.symm, hv''.symm, rfl, hen₁⟩
   obtain ⟨e, hxe, k, p, hp⟩ := invariant_violated_lazy (modOk?_sound hok) hc hwd hv hu hst hen (modOk?_sound hok).depth hd''.symm hv''.symm rfl hen₁ hi hb h hinv
   exact ⟨e, hxe, k, p, fun V M hM ι hι => hp V M hM ι hι ((modOk?_sound hok).wf hM hι)⟩
-
 
 end Manyanlib.Ref.Spec.Model

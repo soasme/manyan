@@ -303,3 +303,6 @@ FALSE
 unknown: a quantifier or CHOOSE over all values
 unknown: a quantifier or CHOOSE over all values
 unknown: a quantifier or CHOOSE over all values
+3
+TRUE
+undefined: a function applied outside its domain
