@@ -30692,8 +30692,8 @@ static Ln *ly_rhs(Expr *e, Ctx c, LyEnv *env, int var) {
                     v->a[1 + k] = ly_val(ly_lower(y->args[1]->args[k], c, env));
                     if (v->a[1 + k]->t == LT_P) ly_fail();
                 }
-            } else if (y->kind == K_CALL && !y->def->replacement && ly_at->l->kind == LY_SEQ && y->args[0]->kind == X_AT
-                       && ((y->def->native == n_append && y->n == 2) || (y->def->native == n_tail && y->n == 1))) {
+            } else if (y->kind == K_CALL && !y->def->replacement && ly_at->l->kind == LY_SEQ
+                       && ((y->def->native == n_append && y->n == 2) || (y->def->native == n_tail && y->n == 1)) && y->args[0]->kind == X_AT) {
                 v = ln_new(y->n == 2 ? LN_APPEND : LN_TAIL, LT_P, y->n);   /* Append(@, e), Tail(@): in place */
                 v->l = ly_at->l;
                 if (y->n == 2 && (v->a[1] = ly_val(ly_lower(y->args[1], c, env)))->t == LT_P) ly_fail();
