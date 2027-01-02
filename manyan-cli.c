@@ -4728,13 +4728,19 @@ static char *bk_jars(const char *dir) {
     return path.s;
 }
 
-/* The project's tlasm_modules, which TLC is to search as Manyan does, or
-   NULL: none, or the user gives TLC a TLA-Library. */
-static char *bk_library(const char *dir) {
-    char *root = cli_tlasm_root(dir), *modules = root ? tl_cat("%stlasm_modules", root) : NULL;
+/* Whether the user gives a Java checker a TLA-Library, which stands. */
+static int bk_user_library(void) {
     const char *given = getenv("JAVA_TOOL_OPTIONS");
+    return given && strstr(given, "-DTLA-Library=");
+}
+
+/* The library TLC is to search: own, if the spec names a module Manyan has
+   built in (bk_builtin_library), else the project's tlasm_modules, which it
+   searches as Manyan does; NULL: neither, or the user gives TLC a TLA-Library. */
+static char *bk_library(const char *dir, char *own) {
+    char *root = cli_tlasm_root(dir), *modules = root ? tl_cat("%stlasm_modules", root) : NULL;
     struct stat st;
-    return modules && !stat(modules, &st) && S_ISDIR(st.st_mode) && !(given && strstr(given, "-DTLA-Library=")) ? modules : NULL;
+    return bk_user_library() ? NULL : own ? own : modules && !stat(modules, &st) && S_ISDIR(st.st_mode) ? modules : NULL;
 }
 
 /* How each checker but TLC takes a directory of modules, from its README,
@@ -4788,6 +4794,39 @@ static char *bk_links(const char *links, const char *dir, const char *spec) {
     return tl_cat("%s/%s", links, slash ? slash + 1 : spec);
 }
 
+/* Apalache and Variants are built into Manyan, which a checker's library is
+   not: a spec that EXTENDS one is not found by it. */
+static const char *const bk_builtin[] = {"Apalache", "Variants", NULL};
+
+/* For a spec that names one of them, of which neither its directory nor the
+   project's tlasm_modules has a file: a library in tmp, with a link to each
+   module of tlasm_modules and the text of each one built in that is missing.
+   NULL when the spec names none such. */
+static char *bk_builtin_library(const char *dir, const char *spec, const char *tmp) {
+    char *text = cli_read_file(spec), *root = cli_tlasm_root(dir), *library = NULL;
+    if (!text) text = cli_read_file(tl_cat("%s.tla", spec));
+    char *from = root ? tl_cat("%stlasm_modules/", bk_abs(root)) : NULL;
+    struct stat st;
+    for (int i = 0; text && bk_builtin[i]; i++) {
+        if (!strstr(text, bk_builtin[i]) || !stat(tl_cat("%s%s.tla", dir, bk_builtin[i]), &st)) continue;
+        if (!library) {
+            library = tl_cat("%s/library", tmp);
+            if (mkdir(library, 0777)) bk_die("cannot make %s", library);
+            DIR *d = from ? opendir(from) : NULL;
+            for (struct dirent *e; d && (e = readdir(d));)
+                if (tl_ends(e->d_name, ".tla") && symlink(tl_cat("%s%s", from, e->d_name), tl_cat("%s/%s", library, e->d_name)))
+                    bk_die("cannot link %s%s in %s", from, e->d_name, library);
+            if (d) closedir(d);
+        }
+        char *path = tl_cat("%s/%s.tla", library, bk_builtin[i]);
+        if (!lstat(path, &st)) continue;   /* the project's own */
+        FILE *f = fopen(path, "wb");
+        if (manyan_std_init()) bk_die("out of memory");
+        if (!f || fputs(manyan_std_source(bk_builtin[i]), f) == EOF || fclose(f)) bk_die("cannot write %s", path);
+    }
+    return library;
+}
+
 /* The options of v, n of them, whose value is a path of the user's: from the
    working directory, in the one the checker will have. What follows -- is the
    checker's, as written. */
@@ -4804,19 +4843,20 @@ static void bk_absolute(char **v, int n) {
     }
 }
 
-/* Gives a checker but TLC the project's tlasm_modules, in a or in its
-   environment, or says that it cannot see them; prefix is how many of a are
-   the run's own leading words. */
-static void bk_give_library(const char *name, const char *dir, BkArgs *a, int prefix) {
-    if (!strcmp(name, "manyan") || !bk_has_modules(dir)) return;   /* Manyan reads them itself */
+/* Gives a checker but TLC the project's tlasm_modules, or own, the library of
+   bk_builtin_library, in a or in its environment, or says that it cannot see
+   them; prefix is how many of a are the run's own leading words. */
+static void bk_give_library(const char *name, const char *dir, char *own, BkArgs *a, int prefix) {
+    if (!strcmp(name, "manyan") || (!own && !bk_has_modules(dir))) return;   /* Manyan reads them itself */
     int i = 0, n = (int)(sizeof bk_libraries / sizeof *bk_libraries);
     while (i < n && strcmp(bk_libraries[i].checker, name)) i++;
     if (i == n) {
-        if (!bk_in(bk_linked, name)) fprintf(stderr, "manyan: %s has no library path: the modules of tlasm_modules are not visible to it\n", name);
+        if (!bk_in(bk_linked, name))
+            fprintf(stderr, "manyan: %s has no library path: %s not visible to it\n", name, own ? "Apalache, Variants and the modules of tlasm_modules are" : "the modules of tlasm_modules are");
         return;
     }
     const char *flag = bk_libraries[i].flag, *variable = bk_libraries[i].variable;
-    char *library = tl_cat("%stlasm_modules", cli_tlasm_root(dir));
+    char *library = own ? own : tl_cat("%stlasm_modules", cli_tlasm_root(dir));
     if (variable) {
 #if FORKS
         if (!getenv(variable)) setenv(variable, library, 1);
@@ -4825,7 +4865,7 @@ static void bk_give_library(const char *name, const char *dir, BkArgs *a, int pr
     }
     int joined = flag[strlen(flag) - 1] == '=';
     if (joined) {
-        if (!bk_library(dir)) return;   /* the user's TLA-Library stands */
+        if (bk_user_library()) return;   /* the user's TLA-Library stands */
         if (strchr(library, ':')) bk_die("TLA-Library cannot name a directory with a ':': %s", library);
     }
     int at = bk_libraries[i].first ? 0 : prefix, added = joined ? 1 : 2, had = a->n;
@@ -4859,7 +4899,7 @@ static int bk_run(int argc, char **argv) {
     }
     CliJson *run = cli_json_get(meta, "run");
     int family = !strcmp(name, "tlc") || !strcmp(name, "tlc-rs") || !strcmp(name, "bbcvc-tla-rs") ? 1 : !strcmp(name, "apalache") ? 2 : 0;
-    char *tmp = bk_tmp();
+    char *tmp = bk_tmp(), *own = bk_builtin_library(dir, spec, tmp);
     int scan = 0;
     const char *format = cli_json_str(meta, "format");
     int single = format && !strcmp(format, "file");
@@ -4867,7 +4907,7 @@ static int bk_run(int argc, char **argv) {
     /* TLC's own script gives it its jar alone and no property: with a
        project's jars or tlasm_modules, run its Java as the script does */
     int tlc = !strcmp(name, "tlc");
-    const char *jars = tlc ? bk_jars(dir) : "", *library = tlc ? bk_library(dir) : NULL;
+    const char *jars = tlc ? bk_jars(dir) : "", *library = tlc ? bk_library(dir, own) : NULL;
     /* a "file" entry's run is the whole command, its program first; for a
        checker whose options are translated, what it says of the module, the
        config and tmp is left to the translation */
@@ -4886,7 +4926,7 @@ static int bk_run(int argc, char **argv) {
     BkArgs a = bk_translate(name, family, words, argc - 3, av + 3, tmp, &scan);
     int prefix = 0;   /* the run's leading words, as bk_translate puts them first */
     for (int i = 0; !family && words && i < words->n && words->v[i]->kind == 's' && words->v[i]->s[0] != '-' && !strchr(words->v[i]->s, '{'); i++) prefix++;
-    if (strcmp(name, "tlc")) bk_give_library(name, dir, &a, prefix);
+    if (strcmp(name, "tlc")) bk_give_library(name, dir, own, &a, prefix);
     char *args[a.n + command->n + 7];
     int n = 0;
     if (single) {

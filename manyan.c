@@ -6421,6 +6421,14 @@ static const struct { const char *name, *text; } apalache_modules[] = {
      "============================================================\n"},
     {NULL, NULL}};
 
+/* The text of the module NAME that is built in, a module file as it stands, or
+   NULL: for -backend to give a checker that has neither Apalache nor Variants. */
+const char *manyan_std_source(const char *name) {
+    for (int i = 0; i < nlibrary; i++) if (!strcmp(library[i].name, name)) return library[i].text;
+    for (int i = 0; apalache_modules[i].name; i++) if (!strcmp(apalache_modules[i].name, name)) return apalache_modules[i].text;
+    return NULL;
+}
+
 /* The standard modules of tla2tools, without their comments (§8). Their
    operators are evaluated natively; their identifiers are interned as
    TLC interns them. */
