@@ -1,5 +1,5 @@
 ---- MODULE monolith_apalache ----
-\* As TLC, a module of the spec's own file named Apalache is read before the built-in one.
+\* As TLC, a module of the spec's own file named Apalache is read before the library's, which is no standard module of SANY's.
 EXTENDS Naturals, Apalache
 VARIABLE x
 Init == x = Skolem(4)

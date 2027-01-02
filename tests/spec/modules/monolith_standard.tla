@@ -1,5 +1,5 @@
 ---- MODULE monolith_standard ----
-\* A module of the spec's own file does not replace a standard operator TLC implements natively (Len), as TLC.
+\* SANY reads a standard module (Sequences) from its own path, before a module of the spec's file of that name.
 EXTENDS Naturals, Sequences
 VARIABLE x
 Init == x = Len(<<1>>)
