@@ -160,11 +160,15 @@ in TLA⁺ (a first step may stutter). A quantifier over all values that TLC refu
 is (`\E x \in {e} : P`, `TRUE`, `e`, `\E x \in S : P`; `Expr.onePoint`, with `e` not mentioning
 `x`, `P` reading `x` as a constant: `x'` is `x`), so the proofs of the bounded forms apply;
 `den_onePoint` says it means the same in every model (Specifying Systems §16.1).
-`e = e` and `e # e`, where `e` has a quantifier over all values, are read as `TRUE` and `FALSE`
-(`Expr.selfNode`, in `Expr.onePoint`): `CHOOSE` is a function of its predicate, so
-`(CHOOSE x : TRUE) = (CHOOSE x : TRUE)` is `TRUE` in every model (`tests/ref/ChooseSelf`);
+`e = e` and `e # e`, where `e` has a quantifier over all values or names a definition that has one
+(`C == CHOOSE x : TRUE`, a `LET`), are read as `TRUE` and `FALSE`, and so are `e \/ TRUE`, `e /\ FALSE`,
+`e => TRUE` and `FALSE => e` (`Expr.openNode`, in `Expr.onePoint`; a `LET` of such a definition that the
+rest does not use is dropped, `Expr.unusedLet`): `CHOOSE` is a function of its predicate, so
+`(CHOOSE x : TRUE) = (CHOOSE x : TRUE)` is `TRUE` in every model (`tests/ref/ChooseSelf`, `ChooseLet`);
 sides that differ, as `(CHOOSE x : TRUE) = 1` or `= (CHOOSE y : TRUE)`, stay `unknown`
-(`tests/ref/ChooseOpen`).
+(`tests/ref/ChooseOpen`). Not read yet, though `ref` answers: an unbounded `CHOOSE` that is an operator's
+argument it does not use, a branch not taken, an empty quantifier, or the side of a `\/` that the state decides
+(`tests/ref/ChooseOutside`).
 `CHOOSE x : x \in S /\ P`, which has several values, and any other quantifier over all
 values stay `unknown`. A module's definitions and assumptions are read so (`Module.rewriteForms`,
 in `checked`), and its lines are `proved`, not `proved as written`: nothing yet says the module

@@ -155,7 +155,7 @@ reads it (`Spec.Model.overrides`), and each operator the configuration gives
 by rows as a definition (`Spec.Model.rowsAsDefs`), and each substitution of a
 constant or of an operator of the language as such (`substsAsDefs`), and each definition of
 one a different name (`userOps`), and each form `\E x : x = e /\ P` that TLC refuses as the
-bounded form or value it is, and each `e = e` of an unbounded `CHOOSE` as `TRUE` (`Module.rewriteForms`). Every command checks these, so what
+bounded form or value it is, and each `e = e` of an unbounded `CHOOSE` as `TRUE`, as `Expr.openNode` has it (`Module.rewriteForms`). Every command checks these, so what
 `manyan-sem model` checks is what `manyan-sem proof`'s theorems are of. -/
 def checked (mods : List Module) (m : Module) (cfg : Config) : M (Module × Config) := do
   let fm ← flatten mods m (cfg.modSubsts.map (fun (n, x, _) => (n, x)) ++

@@ -354,4 +354,7 @@ FragSetOpArg
 ChooseSelf
 ChooseSelfBad
 ChooseSelfAssumeBad
+ChooseLet
+ChooseLetBad
+ChooseOutside
 ChooseOpen
