@@ -584,6 +584,33 @@ RedefStd
 undefined: Len, which RedefStd has from Sequences and defines or declares again
 BindVar
 undefined: x, which F binds where BindVar has it already
+ShadowInvA
+undefined: x, which I binds where ShadowInvA has it already
+ShadowAssumeA
+undefined: x, which an ASSUME binds where ShadowAssumeA has it already
+ShadowActA
+undefined: x, which Next binds where ShadowActA has it already
+ShadowInvB
+undefined: x, which I binds where ShadowInvB has it already
+ShadowAssumeB
+undefined: x, which an ASSUME binds where ShadowAssumeB has it already
+ShadowActB
+undefined: x, which Next binds where ShadowActB has it already
+ShadowInvC
+undefined: x, which I binds where ShadowInvC has it already
+ShadowAssumeC
+undefined: x, which an ASSUME binds where ShadowAssumeC has it already
+ShadowActC
+undefined: x, which Next binds where ShadowActC has it already
+ShadowAssumeDef
+undefined: x, which an ASSUME binds where ShadowAssumeDef has it already
+ShadowAssumeVar
+undefined: x, which an ASSUME binds where ShadowAssumeVar has it already
+ShadowAssumeLate
+assumption 1 proved as written
+deadlock proved as written
+ShadowAssumeOk
+assumption 1 proved as written
 FwdSelf
 error: F used before it is defined
 TupleBinders

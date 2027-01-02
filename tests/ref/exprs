@@ -244,6 +244,14 @@ LET Ap(Op(_), a) == Op(a) IN Ap(SUBSET, Nat)
 CHOOSE x : x = 5
 CHOOSE x : x = {1, 2}
 LET y == 2 IN CHOOSE x : x = y
+LET x == 2 IN \E x : x = 3
+LET x == 2 IN \E x : x = 2
+LET x == 1 IN (CHOOSE x : x = 2) = 2
+LET x == 2 IN \E y \in {2} : y = x
+LET At(f, k) == f[k] IN \A n \in {1, 2} : LET n(a) == a IN At([i \in Nat |-> i], n) = n
+\A n \in {1, 2} : LET At(f, k) == f[k] IN LET n(a) == a IN At([i \in Nat |-> i], n) = n
+TRUE	LET x == 2 IN \E x : x = 2
+LET x == 2 IN \E x : x = 2	TRUE
 LET f(a) == a + 1 IN f(CHOOSE x : x = 7)
 \E x : 1 = x /\ x > 1
 \E x : x = 3
