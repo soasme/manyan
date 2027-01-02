@@ -175,16 +175,15 @@ branch that is taken, a non-empty set and the like stay `unknown` (`tests/ref/Ch
 `CHOOSE` that is an argument of an operator the module defines that does not read it (`Const(a) == 1`,
 `Same(a) == a = a`): the argument is `TRUE` (`Expr.callNode`, with the operators `Module.ignoring` gives of a module
 that is `Module.flat?`; `ignScope_scopeRec` says the module's scope binds each to one that reads none of those
-arguments). An invariant `(CHOOSE x : P) \in S \/ b`, or its name, is proved where `b` is an atom that is `TRUE` of each
-state: `ref` has no value for the side with the `CHOOSE` (`OpenE`, `ev_open`), so `TRUE` of `b` decides it (`InvE.orOpen`,
-`orOpen_den`); where `b` is not `TRUE`, the answer is `unknown` (`tests/ref/ChooseOutside`, `ChooseNear`).
-So is `a \/ e`, `a /\ e` and `a => e` of an atom `a` and an `e` that is such a `CHOOSE` read by `\in`, `\notin`, `=` or `#` (of
-a `v` written another way, on either side of `=`), where `a` is `TRUE` of each state for `\/`, `FALSE` for `/\` and `=>` (`InvE.connOpen`,
-`OpenR`, `connOpen_den`; `~` of one is one); so is `IF p THEN a ELSE e` and `IF p THEN e ELSE b` of an atom `p`, where `p` is the branch
-without `e` (`InvE.ifOpen`, `ifOpen_den`). TLC does not evaluate `e` either (`tests/ref/ChooseRight`; the branch `p` takes
-is `ChooseRightNear`). With the `CHOOSE` on the left
-(`(CHOOSE x : TRUE) = 1 \/ n = 1`) TLC stops on it, as it does of `\in BOOLEAN \/ n = 0` above; `=` and `#` are not
-read there, so the proof does not claim what TLC does not answer (`tests/ref/ChooseLeft`)
+arguments). So is an invariant that a side decides where the other has no value: a side `e`, that is `(CHOOSE x : P) \in S`,
+`\notin`, `=` or `#` of a `CHOOSE` over all values that `unbind?` does not read as bounded (of a `v` written another way, on
+either side of `=`), or `~` of one, is a formula that ref has no value for (`OpenR`, `ev_openR`), and `a \/ e`, `e \/ a`,
+`a /\ e`, `e /\ a`, `a => e`, `e => a`, and `IF p THEN a ELSE b` of such formulas, at any depth (`SideE`, `sideE_den`;
+`InvE.side`), are proved where ref finds them TRUE or FALSE: `a` is `TRUE` of each state for `\/`, `FALSE` for `/\` and `=>`
+(`tests/ref/ChooseRight`, `ChooseNest`; the formulas no side decides are `ChooseRightNear`, `ChooseLeftNear`). With the
+`CHOOSE` on the left (`(CHOOSE x : TRUE) = 1 \/ n = 1`) TLC stops on it (`attempted to evaluate an unbounded CHOOSE`), a
+limit of TLC, not the meaning of the formula: manyan-sem answers as TLA+ means, so the proof claims the answer
+(`tests/ref/ChooseLeft`).
 `CHOOSE x : x \in S /\ P`, which has several values, and any other quantifier over all
 values stay `unknown`, but a `\E` or `\A` over all values of another form is a Boolean whatever
 it is, so a `\/` or `/\` that another side decides is proved (`Core.unread`: `\E y : y = y + 1 /\ P`

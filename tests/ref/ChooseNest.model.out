@@ -1,0 +1,5 @@
+states 1
+init 1
+depth 1
+invariant AndOr 1
+invariant Deep 1

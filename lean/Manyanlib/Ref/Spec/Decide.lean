@@ -1969,84 +1969,47 @@ theorem openR?_sound {e : Expr} (h : openR? e = true) : OpenR e := by
   · exact .not (openR0?_sound h)
   · exact openR0?_sound h
 
-/-- Whether `e` is `a /\ b`, `a \/ b` or `a => b`, `a` an atom and `b` a side ref cannot evaluate that TLC does not
-evaluate either. -/
-def connOpen? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
-  | .op o [a, b] => (o == "/\\" || o == "\\/" || o == "=>") && atomOk? θ O R a && openR? b
+/-- Whether `e` is of `SideE`: an atom, a side ref cannot evaluate that TLC does not evaluate either, or `a /\ b`,
+`a \/ b`, `a => b` or `IF p THEN a ELSE b` of such formulas. -/
+def sideOk? (θ : Kinds) (O R : List _root_.String) (e : Expr) : Bool :=
+  atomOk? θ O R e || openR? e || match e with
+  | .op "IF" [p, a, b] => sideOk? θ O R p && sideOk? θ O R a && sideOk? θ O R b
+  | .op o [a, b] => (o == "/\\" || o == "\\/" || o == "=>") && sideOk? θ O R a && sideOk? θ O R b
   | _ => false
 
-/-- Whether `e` is `IF p THEN a ELSE b`, `p` an atom, and of `a` and `b` an atom and a side ref cannot evaluate that TLC
-does not evaluate either. -/
-def ifOpen? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
-  | .op "IF" [p, a, b] => atomOk? θ O R p && (atomOk? θ O R a && openR? b || openR? a && atomOk? θ O R b)
-  | _ => false
-
-theorem ifOpen?_sound {O R : List _root_.String} {e : Expr} (h : ifOpen? θ O R e = true) :
-    ∃ p a b, e = .op "IF" [p, a, b] ∧ AtomE θ O R p ∧ (AtomE θ O R a ∧ OpenR b ∨ OpenR a ∧ AtomE θ O R b) := by
-  unfold ifOpen? at h
+theorem sideOk?_sound {O R : List _root_.String} {e : Expr} (h : sideOk? θ O R e = true) : SideE θ O R e := by
+  unfold sideOk? at h
+  rcases Bool.or_eq_true_iff.1 h with h | h
+  · rcases Bool.or_eq_true_iff.1 h with h | h
+    · exact .atom (atomOk?_sound h)
+    · exact .openR (openR?_sound h)
   split at h
-  · rename_i p a b
-    simp only [Bool.and_eq_true, Bool.or_eq_true] at h
-    refine ⟨p, a, b, rfl, atomOk?_sound h.1, ?_⟩
-    rcases h.2 with h | h
-    · exact .inl ⟨atomOk?_sound h.1, openR?_sound h.2⟩
-    · exact .inr ⟨openR?_sound h.1, atomOk?_sound h.2⟩
+  · simp only [Bool.and_eq_true] at h
+    exact .ite (sideOk?_sound h.1.1) (sideOk?_sound h.1.2) (sideOk?_sound h.2)
+  · simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at h
+    exact .conn (or_assoc.1 h.1.1) (sideOk?_sound h.1.2) (sideOk?_sound h.2)
   · cases h
-
-/-- Whether `e` is `a \/ b`, `a` a side ref cannot evaluate and `b` an atom. -/
-def orOpen? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
-  | .op "\\/" [a, b] => openE? a && atomOk? θ O R b
-  | _ => false
 
 /-- Whether an invariant is of `InvE`. -/
 def invOk? (θ : Kinds) (O R : List _root_.String)
     (defs : List (_root_.String × List _root_.String × Expr)) (e : Expr) : Bool :=
-  invAtom? θ O R defs e || orOpen? θ O R e || connOpen? θ O R e || ifOpen? θ O R e || match e with
+  invAtom? θ O R defs e || sideOk? θ O R e || match e with
   | .name y => match defs.lookup y with
-    | some ([], d) => orOpen? θ O R d || connOpen? θ O R d || ifOpen? θ O R d
+    | some ([], d) => sideOk? θ O R d
     | _ => false
   | _ => false
-
-theorem connOpen?_sound {O R : List _root_.String} {e : Expr} (h : connOpen? θ O R e = true) :
-    ∃ o a b, e = .op o [a, b] ∧ (o = "/\\" ∨ o = "\\/" ∨ o = "=>") ∧ AtomE θ O R a ∧ OpenR b := by
-  unfold connOpen? at h
-  split at h
-  · rename_i o a b
-    simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at h
-    exact ⟨o, a, b, rfl, or_assoc.1 h.1.1, atomOk?_sound h.1.2, openR?_sound h.2⟩
-  · cases h
 
 theorem invOk?_sound {O R : List _root_.String} {defs : List (_root_.String × List _root_.String × Expr)} {e : Expr}
     (h : invOk? θ O R defs e = true) : InvE θ O R defs e := by
   unfold invOk? at h
   rcases Bool.or_eq_true_iff.1 h with h | h
   · rcases Bool.or_eq_true_iff.1 h with h | h
-    · rcases Bool.or_eq_true_iff.1 h with h | h
-      · rcases Bool.or_eq_true_iff.1 h with h | h
-        · exact invAtom?_sound h
-        · unfold orOpen? at h
-          split at h
-          · simp only [Bool.and_eq_true] at h
-            exact .orOpen (openE?_sound h.1) (atomOk?_sound h.2)
-          · cases h
-      · obtain ⟨o, a, b, rfl, ho, ha, hb⟩ := connOpen?_sound h
-        exact .connOpen ho ha hb
-    · obtain ⟨p, a, b, rfl, hp, hab⟩ := ifOpen?_sound h
-      exact .ifOpen hp hab
+    · exact invAtom?_sound h
+    · exact .side (sideOk?_sound h)
   split at h
   · split at h
     · rename_i hl
-      rcases Bool.or_eq_true_iff.1 h with h | h
-      · rcases Bool.or_eq_true_iff.1 h with h | h
-        · unfold orOpen? at h
-          split at h
-          · simp only [Bool.and_eq_true] at h
-            exact .nameOrOpen (mem_of_lookup hl) (openE?_sound h.1) (atomOk?_sound h.2)
-          · cases h
-        · obtain ⟨o, a, b, rfl, ho, ha, hb⟩ := connOpen?_sound h
-          exact .nameConnOpen (mem_of_lookup hl) ho ha hb
-      · obtain ⟨p, a, b, rfl, hp, hab⟩ := ifOpen?_sound h
-        exact .nameIfOpen (mem_of_lookup hl) hp hab
+      exact .nameSide (mem_of_lookup hl) (sideOk?_sound h)
     · cases h
   · cases h
 
