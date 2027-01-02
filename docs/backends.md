@@ -60,6 +60,9 @@ The checkers are the ids of the index: `tlc`, `apalache`, `tlc-rs`,
 `bbcvc-tla-rs`, and about twenty more
 ([list](https://github.com/soasme/tlaplus-mc-standalone/blob/main/docs/checkers.md)).
 
+Quint's `verify` reaches these checkers through `manyan -quint-server -backend
+NAME` ([Quint through Manyan](quint-routing.md#use)).
+
 ## Which version runs
 
 The first that applies:
