@@ -1,0 +1,5 @@
+states 1
+init 1
+depth 1
+invariant Let 1
+invariant AndFalse 1

@@ -1330,3 +1330,44 @@ assumption 2 proved as written
 invariant Arg1 proved as written
 invariant Arg2 proved as written
 invariant Arg3 proved as written
+ChooseSelf
+assumption 1 proved
+invariant Self proved
+invariant Not proved
+invariant Conj proved
+invariant Imp proved
+invariant All proved
+invariant Cond proved
+invariant Tup proved
+invariant Rec proved
+invariant Nest proved
+ChooseSelfBad
+invariant Never proved
+ChooseSelfAssumeBad
+assumption 1 proved
+ChooseLet
+assumption 1 proved
+invariant Def proved
+invariant Let proved
+invariant LetOp proved
+invariant LetNest proved
+invariant OrTrue proved
+invariant TrueOr proved
+invariant AndFalse proved
+invariant FalseAnd proved
+invariant ImpTrue proved
+invariant FalseImp proved
+ChooseLetBad
+invariant Let proved
+invariant AndFalse proved
+ChooseOutside
+invariant Unused not proved: CHOOSE x : TRUE is not of the fragment
+invariant Param not proved: CHOOSE x : TRUE is not of the fragment
+invariant DeadIf not proved: CHOOSE x : TRUE is not of the fragment
+invariant EmptyAll not proved: CHOOSE x : TRUE is not of the fragment
+invariant StateOr not proved: CHOOSE x : TRUE is not of the fragment
+ChooseOpen
+assumption 1 not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+assumption 2 not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+assumption 3 not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+assumption 4 not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values

@@ -351,3 +351,10 @@ ExceptPart
 CfgRowsSubstWins
 FragSetCase
 FragSetOpArg
+ChooseSelf
+ChooseSelfBad
+ChooseSelfAssumeBad
+ChooseLet
+ChooseLetBad
+ChooseOutside
+ChooseOpen
