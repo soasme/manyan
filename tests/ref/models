@@ -354,6 +354,10 @@ ExceptSelf
 ExceptSelfKey
 ExceptSelfBad
 FcnLazyNameFree
+ExceptSelfKeyPlus
+ExceptSelfKeyOp
+ExceptSelfKeyRec
+FcnLazyNameOp
 InstAssumeUndef
 InstAssumeUndefEmpty
 InstAssumeDef

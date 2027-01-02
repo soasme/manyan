@@ -1,6 +1,5 @@
 ---- MODULE ExceptSelfKey ----
-\* ExceptSelf's near miss: a key that is a variable, which the rewrite leaves to be read (and, where it is
-\* undefined, to be an error), so the invariant is not proved.
+\* ExceptSelf with a key that is a variable, which is bound to a value: the EXCEPT is the function itself.
 EXTENDS Integers
 VARIABLE n
 Init == n = 1
