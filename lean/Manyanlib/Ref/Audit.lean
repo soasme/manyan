@@ -262,6 +262,11 @@ namespace Manyanlib.Ref
 -- An invariant `ref model` reports violated, of a module and specification of the fragment, the invariant of it
 -- or `ENABLED` of it (`InvE`), is false at a state a run of the specification reaches, in every model where the
 -- constants are as ref has them (`Manyanlib/Ref/Spec/Complete.lean`).
+-- `InvE` has also `a \/ b` of a side `a` ref has no value for, `(CHOOSE x : P) \in S` or `\notin` of a `CHOOSE` over all values
+-- that `unbind?` does not read as bounded (`OpenE`), and an atom `b`, and the name of a definition that is one: whatever `S` is,
+-- ref has no value for `a` (`ev_open`), so where it finds the disjunction TRUE it is `b` that it finds TRUE
+-- (`connective_or_open`), and every model has the disjunction TRUE (`orOpen_den`, used by `invE_den`).
+#assert_axioms Spec.Model.ev_open Spec.Model.connective_or_open Spec.Model.orOpen_den
 #assert_axioms Spec.Model.ModOk.lookup_def Spec.Model.invariant_den
 #assert_axioms Spec.Model.invariant_violated
 -- An invariant `ref model` reports not violated holds at every state of every behavior of the specification, in
@@ -309,16 +314,25 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.model_property_violated_model
 -- Where an instance's marked `ENABLED` is in an atom, under `~`, `/\`, `\/`, `=>` and `<=>`, under a bounded `\A` or
 -- `\E` over an enumerated set, or by the name of a definition that is one or names one, or is such a quantifier
--- (`atomM`, `atomN`, `PropAtomM`, `InvM`), a property ref reports, and an invariant, are as `atomM` and `atomN` read
--- them, in every model (`Manyanlib/Ref/Spec/Complete.lean`, `Decide.lean`).
-#assert_axioms Spec.Model.markedBelow_congr Spec.Model.atomM_congr Spec.Model.quantM_rep Spec.Model.PropAtomM.congr
-#assert_axioms Spec.Model.quantBody_core Spec.Model.quantBody_spec Spec.Model.InvM.cases' Spec.Model.atomN_of_none
-#assert_axioms Spec.Model.atomN_of_some
-#assert_axioms Spec.Model.markedBelow_core Spec.Model.markedBelow_atomE Spec.Model.nameMark_core Spec.Model.nameMark_atomE
-#assert_axioms Spec.Model.atomM_of_clean Spec.Model.atomM_op Spec.Model.propAtomM_den Spec.Model.propAtomM_holds
+-- (`atomK` follows names as deep as the module has definitions, `atomM`; `PropAtomM`, `InvM`), a property ref reports,
+-- and an invariant, are as `atomM` reads them, in every model (`Manyanlib/Ref/Spec/Complete.lean`, `Decide.lean`).
+#assert_axioms Spec.Model.markedBelow_congr Spec.Model.atomK_congr Spec.Model.quantM_rep Spec.Model.PropAtomK.congr
+#assert_axioms Spec.Model.core_def_body Spec.Model.markedBelow_core Spec.Model.markedBelow_atomE Spec.Model.markedBelow_name_atomE
+#assert_axioms Spec.Model.atomK_of_clean Spec.Model.atomK_op Spec.Model.propAtomK_den Spec.Model.propAtomM_holds
 #assert_axioms Spec.Model.propertyM_holds_model Spec.Model.propertyM_violated_model Spec.Model.invariantM_den
 #assert_axioms Spec.Model.invariantM_holds Spec.Model.invariantM_violated
-#assert_axioms Spec.Model.propAtomMOk?_sound Spec.Model.invMOk?_sound
+#assert_axioms Spec.Model.propAtomKOk?_sound Spec.Model.propAtomMOk?_sound Spec.Model.invMOk?_sound
+-- A call of an operator whose body is an instance's marked `ENABLED`, with arguments of the fragment, is read as
+-- `callAtom` has it (§17.8: `I!G(a, b)` is `G` with the instance's substitution, its parameters bound to `a` and `b`,
+-- not substituted again): `markedCall_core` says the fragment has no such call, `enabledAt_marked_env` and
+-- `enabled_iff_env` that ref's `ENABLED` of the twin, with the parameters bound, is what `den` says of it, and
+-- `propCallOk?_sound` that the checker's answer is `PropAtomK.call`; `propAtomK_den` proves the atom. An argument may
+-- be a `LAMBDA` of the fragment (`I!P(LAMBDA y : y' = TRUE)`): `arg_argDef` says ref passes it as the operator it is,
+-- `markedArgOk?_sound` that the checker's answer is `ArgOk`, and `EnvRep.zipCall` binds it with the twin read where
+-- the operator parameters are in scope.
+#assert_axioms Spec.Model.markedCall_core Spec.Model.bindParams_denArgs Spec.Model.fragment_holds_env
+#assert_axioms Spec.Model.enabled_iff_env Spec.Model.enabledAt_marked_env Spec.Model.propCallOk?_sound
+#assert_axioms Spec.Model.arg_argDef Spec.Model.markedArgOk?_sound
 #assert_axioms Spec.Model.model_property_holds_modelM Spec.Model.model_property_violated_modelM
 #assert_axioms Spec.Model.model_invariant_holdsM Spec.Model.model_invariant_violatedM
 -- The same of a property, as `tsem` (`Manyanlib/Ref/Spec/Temporal.lean`) reads it, where `tsemOk?` covers it: the
@@ -357,6 +371,8 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.defsAll Spec.Model.defsLRep_of_checkF Spec.Model.setFcn_shape Spec.Model.equal_lazySet_lazyFcn
 -- The violated half of an invariant it reads: a run ends at a state the invariant is false of.
 #assert_axioms Spec.Model.model_invariant_violated_lazyF Spec.Model.invariant_violated_lazyF
+-- The same of an invariant `lazyE?` reads (functions kept unevaluated), the violated half of `model_invariant_lazy`.
+#assert_axioms Spec.Model.model_invariant_violated_lazy Spec.Model.invariant_violated_lazy
 -- What `ref trace` says of a trace of states as it checks them, of such a module: a behavior, the first state
 -- that is not, the first an invariant is false of, a lasso's loop, fairness and properties, so in every model
 -- (`Manyanlib/Ref/Spec/Decide.lean`).
@@ -646,11 +662,25 @@ namespace Manyanlib.Ref
 
 -- A quantifier over all values that TLC refuses, `\E x : x = e /\ P`, `\A x : x = e => P`, `\E x : x = e`,
 -- `CHOOSE x : x = e`, `\E x : x \in S /\ P` and `\A x : x \in S => P`, written as the bounded form or the
--- value it is (`Expr.onePoint`) means the same in every model of TLAPS's axioms, under any scope that binds none of
--- `=`, `/\`, `=>`, `\in` and `{}` (`Manyanlib/Ref/Spec/OnePoint.lean`).
-#assert_axioms Spec.Model.den_onePoint Spec.Model.den_rewriteForms
+-- value it is, and `e = e`, `e # e`, `e \/ TRUE`, `e /\ FALSE` and `e => TRUE` of an `e` with a quantifier over all
+-- values, or that names a definition with one, as `TRUE`, `FALSE`, `TRUE`, `FALSE` and `TRUE`, and a `LET` of such a
+-- definition that is not used as its body, `IF FALSE THEN e ELSE b` and `IF TRUE THEN a ELSE e` of such an `e` as `b` and `a`,
+-- and `\A x \in {} : e` and `\E x \in {} : e` of such an `e` as `TRUE` and `FALSE`, and such an `e` as an argument of a
+-- call of an operator that reads none of its arguments there as `TRUE` (`Expr.onePoint`), means the same in every model of
+-- TLAPS's axioms, under any scope that binds none of `=`, `#`, `/\`, `\/`, `=>`, `\in`, `{}` and `IF`, and binds each
+-- operator the call names, `Ig`, to one that reads none of its arguments at the positions given (`IgnScope`), where no
+-- name the expression binds is one of those (`Manyanlib/Ref/Spec/OnePoint.lean`). The scope of a flat module's definitions
+-- is such a scope for the operators `Module.ignoring` gives (`ignScope_scopeRec`).
+#assert_axioms Spec.Model.den_onePoint Spec.Model.den_rewriteForms Spec.Model.ignScope_scopeRec
 -- an expression on standard input with those forms, which `manyan-sem` evaluates written as their bounded form or value, is
 -- the value it finds in every model (`model_value`, `model_same`)
 #assert_axioms Spec.Model.model_value_forms Spec.Model.model_same_forms
+
+-- Where ref finds no state, no model has an initial state, so there is no state to deadlock, of a specification with no
+-- next-state action too (`Manyanlib/Ref/Spec/LazyWalk.lean`; `Model.check_states`, of ref's count, is in the same file).
+#assert_axioms Model.check_states Spec.Model.no_initial_state Spec.Model.model_no_initial_state
+-- The value ref gives an expression on standard input of functions kept unevaluated, applied, is its meaning in every model,
+-- as `model_value` has it of the fragment (`Manyanlib/Ref/Spec/LazyWalk.lean`).
+#assert_axioms Spec.Model.model_value_lazy
 
 end Manyanlib.Ref

@@ -91,7 +91,7 @@ theorem fragment_set_rep (h : M.Axioms) {ι : _root_.String → U} (hι : M.Fres
     (ev : (tie Oracle.exec w n).ev σ [] e = .ok v) :
     SetRep M ι w n v (M.sem (M.constScope ι Γ) defs e m) := by
   subst hwv
-  exact ev_set_sound h hι (w := w) rfl mo.hv hE (N := n) hs (EnvRep.nil ((mo.defsRep hw).congr fun x => (hwd x).symm))
+  exact ev_set_sound h hι (w := w) rfl mo.hv hE (N := n) hs ((mo.envNil hw hwd))
     (Nat.le_refl _) ce ev
 
 /-- What ref gives a tuple, record or function of set expressions of the fragment in the module stands for
@@ -104,7 +104,7 @@ theorem fragment_part_rep (h : M.Axioms) {ι : _root_.String → U} (hι : M.Fre
     (ev : (tie Oracle.exec w n).ev σ [] e = .ok v) :
     PartValRep M ι w n v (M.sem (M.constScope ι Γ) defs e m) := by
   subst hwv
-  exact ev_part_sound h hι (w := w) rfl mo.hv hE (N := n) hs (EnvRep.nil ((mo.defsRep hw).congr fun x => (hwd x).symm))
+  exact ev_part_sound h hι (w := w) rfl mo.hv hE (N := n) hs ((mo.envNil hw hwd))
     (Nat.le_refl _) ce ev
 
 end
@@ -153,12 +153,12 @@ universe u in
 /-- Where ref gives a set expression read on standard input, of the fragment with no module, a value
 written out (nothing kept unevaluated in it), that value is its meaning in every model of TLAPS's axioms,
 at every moment not primed. -/
-theorem model_setvalue {θ : Kinds} {e : Expr} (hc : setE? θ [] [] e = true) {v : Val}
+theorem model_setvalue {θ : Kinds} (hk : fuel + 1000 ≤ θ.depth) {e : Expr} (hc : setE? θ [] [] e = true) {v : Val}
     (ev : (world .exec {}).ev .empty [] e = .ok v) (gv : groundCanon? v = true) :
     ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
       ∀ m : Moment V, m.primed = false → M.Wf ι v ∧ M.sem [] [] e m = M.ofVal ι v := by
   intro V M hM ι hι m hm
-  have mo : ModOk θ [] [] [] [] [] := modOk?_sound (by simp [modOk?, spanOk?])
+  have mo : ModOk θ [] [] [] [] [] := modOk?_sound (by simp [modOk?, spanOk?, hk])
   have hs : StRep M ι .empty m := by
     unfold St.empty StRep
     exact ⟨fun h => absurd (hm.symm.trans h) Bool.false_ne_true, fun _ _ h => (by simp at h), fun _ _ h => (by cases h)⟩
@@ -171,12 +171,12 @@ universe u in
 /-- Where ref gives a tuple, record or function of set expressions read on standard input, of the fragment
 with no module, a value written out (nothing kept unevaluated in it), that value is its meaning in every
 model of TLAPS's axioms, at every moment not primed. -/
-theorem model_partvalue {θ : Kinds} {e : Expr} (hc : partE? θ [] [] e = true) {v : Val}
+theorem model_partvalue {θ : Kinds} (hk : fuel + 1000 ≤ θ.depth) {e : Expr} (hc : partE? θ [] [] e = true) {v : Val}
     (ev : (world .exec {}).ev .empty [] e = .ok v) (gv : groundCanon? v = true) :
     ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
       ∀ m : Moment V, m.primed = false → M.Wf ι v ∧ M.sem [] [] e m = M.ofVal ι v := by
   intro V M hM ι hι m hm
-  have mo : ModOk θ [] [] [] [] [] := modOk?_sound (by simp [modOk?, spanOk?])
+  have mo : ModOk θ [] [] [] [] [] := modOk?_sound (by simp [modOk?, spanOk?, hk])
   have hs : StRep M ι .empty m := by
     unfold St.empty StRep
     exact ⟨fun h => absurd (hm.symm.trans h) Bool.false_ne_true, fun _ _ h => (by simp at h), fun _ _ h => (by cases h)⟩
@@ -202,13 +202,13 @@ universe u in
 /-- Where ref gives `{S1, ..., Sn}` of set expressions read on standard input, a set of sets written out
 (nothing kept unevaluated in it), that value is its meaning in every model of TLAPS's axioms, at every
 moment not primed. -/
-theorem model_setsvalue {θ : Kinds} {e : Expr} (hc : setsE? θ [] [] e = true) {v : Val}
+theorem model_setsvalue {θ : Kinds} (hk : fuel + 1000 ≤ θ.depth) {e : Expr} (hc : setsE? θ [] [] e = true) {v : Val}
     (ev : (world .exec {}).ev .empty [] e = .ok v) (gv : groundCanon? v = true) :
     ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
       ∀ m : Moment V, m.primed = false → M.Wf ι v ∧ M.sem [] [] e m = M.ofVal ι v := by
   intro V M hM ι hι m hm
   obtain ⟨bs, rfl, cbs⟩ := setsE?_sound hc
-  have mo : ModOk θ [] [] [] [] [] := modOk?_sound (by simp [modOk?, spanOk?])
+  have mo : ModOk θ [] [] [] [] [] := modOk?_sound (by simp [modOk?, spanOk?, hk])
   have hs : StRep M ι .empty m := by
     unfold St.empty StRep
     exact ⟨fun h => absurd (hm.symm.trans h) Bool.false_ne_true, fun _ _ h => (by simp at h), fun _ _ h => (by cases h)⟩
@@ -221,11 +221,11 @@ universe u in
 /-- `DOMAIN [x \in S |-> e]` means what `S` does, whatever `e` is, in every model of TLAPS's axioms, at every
 moment not primed: where ref keeps `S` unevaluated (`Nat`, `Int`, `STRING`), so is `DOMAIN` of the function, and
 no value written out says so. -/
-theorem model_domain_same {θ : Kinds} {x : _root_.String} {s b : Expr} (hx : x ∉ reserved) :
+theorem model_domain_same {θ : Kinds} (hk : fuel + 1000 ≤ θ.depth) {x : _root_.String} {s b : Expr} (hx : x ∉ reserved) :
     ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
       ∀ m : Moment V, M.sem [] [] (.op "DOMAIN" [.bind .fcn x s b]) m = M.sem [] [] s m := by
   intro V M hM ι hι m
-  have mo : ModOk θ [] [] [] [] [] := modOk?_sound (by simp [modOk?, spanOk?])
+  have mo : ModOk θ [] [] [] [] [] := modOk?_sound (by simp [modOk?, spanOk?, hk])
   have hr : EnvRep M ι θ ([] : Env) ({} : World) 0 (opsOf [] []) [] []
       (M.scopeRec (M.constScope ι [] ++ M.preludeScope) []) :=
     .nil ((mo.defsRep (fun _ h => by cases h)).congr fun x => rfl)

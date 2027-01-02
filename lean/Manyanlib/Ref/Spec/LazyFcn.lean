@@ -96,7 +96,7 @@ theorem defsLRep_of_checkF {Γ : List (_root_.String × Val)}
   subst hqn hqp
   have hmem : (p.1, [], q3) ∈ defs := hq
   obtain ⟨hl0, Δ₀, hl', ag⟩ := mo.lookup_def (M := M) hmem (M.constScope ι Γ ++ M.preludeScope)
-  have hD := (mo.defsRep hw (N := K)).congr fun x => (hwd x).symm
+  have hD := (mo.defsRep hw (N := K + θ.shift w)).congr fun x => (hwd x).symm
   have hr := EnvRep.nil (w := w) hD
   have hv' : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING", "$any"], x ∉ w.vars := by rw [hwv]; exact mo.hv
   obtain ⟨j, v₀, rfl, e5, rfl⟩ := ev_eval ev
@@ -410,7 +410,7 @@ theorem setFcn_shape {Γ : List (_root_.String × Val)}
     · omega
   have hmem : (p.1, [], q3) ∈ defs := hq
   obtain ⟨hl0, -⟩ := mo.lookup_def (M := M) hmem (M.constScope ι Γ ++ M.preludeScope)
-  have hD := (mo.defsRep hw (N := n)).congr fun x => (hwd x).symm
+  have hD := (mo.defsRep hw (N := n + θ.shift w)).congr fun x => (hwd x).symm
   have hr := EnvRep.nil (w := w) hD
   have hv' : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING", "$any"], x ∉ w.vars := by rw [hwv]; exact mo.hv
   obtain ⟨j, v₀, rfl, e5, rfl⟩ := ev_eval ev
@@ -482,7 +482,7 @@ theorem model_assume_lazyF {m : Module} {cfg : Config}
   cases asBool_ok eb
   have mo := modOk?_sound hok
   obtain ⟨hD, hF⟩ := defsAll (w := w) hM hι mo hΓw hwd hv (enabledOk_blind rfl (mkWorld_blind hw).1 (mkWorld_blind hw).2)
-  have hr := EnvRep.nil (N := n) (w := w) ((mo.defsRep hΓw).congr fun x => (hwd x).symm)
+  have hr := (mo.envNil (N := n) (w := w) hΓw hwd)
   have hv' : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING", "$any"], x ∉ w.vars := by rw [hv]; exact mo.hv
   exact holds_of_rep (topF_rep (w := w) rfl hv' (enabledOk_blind rfl (mkWorld_blind hw).1 (mkWorld_blind hw).2) hM hι (stRep_state (vars := m.vars) fun _ h => by cases h) hr hD hF
     (Nat.le_refl _) ha ev)
@@ -513,7 +513,7 @@ theorem invariant_den_lazyF {M : Model U} {Γ : List (_root_.String × Val)} {de
   obtain ⟨va, ea, eb⟩ := bind_ok ev
   cases asBool_ok eb
   obtain ⟨hD, hF⟩ := defsAll (w := w) hM hι mo hΓw hwd hwv hE
-  have hr := EnvRep.nil (N := n) (w := w) ((mo.defsRep hΓw).congr fun x => (hwd x).symm)
+  have hr := (mo.envNil (N := n) (w := w) hΓw hwd)
   have hv' : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING", "$any"], x ∉ w.vars := by rw [hwv]; exact mo.hv
   have key : ∀ d k, k ≤ n → topF? θ (opsOf defs S) Rs (lazyDefsAll θ (opsOf defs S) Rs defs) d = true →
       (tie Oracle.exec w k).ev (.mk s none false) [] d = .ok (.bool b) →
@@ -560,7 +560,7 @@ theorem invariant_holds_lazyF {Γ : List (_root_.String × Val)} {defs : List (_
     {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
     (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
     (hwv : w.vars = vars) (hu : md.univ = none)
-    (hst : w.states = none) {w₀ : World} {k₀ : _root_.Nat} (hen : w.enabled = some (enabledAt (tie Oracle.exec w₀ k₀)) ∧ w.cdot = some (cdotBy (tie Oracle.exec w₀ k₀)))
+    (hst : w.states = none) {w₀ : World} {k₀ : _root_.Nat} (hen : w.enabled = some (enabledAt (tie Oracle.exec w₀ k₀)) ∧ w.cdot = some (cdotBy (tie Oracle.exec w₀ k₀))) (hk₀ : k₀ + 1000 ≤ θ.depth)
     (hd₀ : w₀.defs = w.defs) (hv₀ : w₀.vars = w.vars) (hst₀ : w₀.states = none) (hen₀ : w₀.enabled = none ∧ w₀.cdot = none)
     (hk : ∀ e ∈ md.constraints, InvE θ (opsOf defs S) Rs defs e) (hak : ∀ e ∈ md.actionConstraints, InvE θ (opsOf defs S) Rs defs e)
     (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
@@ -574,7 +574,7 @@ theorem invariant_holds_lazyF {Γ : List (_root_.String × Val)} {defs : List (_
   obtain ⟨init, outside, hin, hall⟩ := Model.check_invariant_holds h hxe hx
   intro V M hM ι hι hΓw b hb0 hbs k
   have hE := hb.enabledOk hM hι (by rw [hwv]; exact mo.hv)
-  obtain ⟨hkM, hakM⟩ := constraints_den mo hc hwd hwv hst hen hd₀ hv₀ hst₀ hen₀ hk hak hM hι hE hΓw
+  obtain ⟨hkM, hakM⟩ := constraints_den mo hc hwd hwv hst hen hk₀ hd₀ hv₀ hst₀ hen₀ hk hak hM hι hE hΓw
   obtain ⟨s, hrs, hok, hbk⟩ := behavior_reached mo hc hwd hwv hu hi hb hin (fun s hs => (hall s hs).2) hM hι hE hΓw hkM hakM hb0 hbs k
   rw [hbk]
   exact (invariant_den_lazyF mo hc hwd hwv hM hι hE hΓw hok hinv (hall s hrs).1).2 rfl
@@ -609,8 +609,8 @@ theorem model_invariant_lazyF {m : Module} {cfg : Config}
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
-  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm, rfl, hen₁⟩
-  exact fun V M hM ι hι => invariant_holds_lazyF (modOk?_sound hok) hc hwd hv hu hst hen hd''.symm hv''.symm rfl hen₁ hk hak hi hb h hxe
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, (modOk?_sound hok).depth, hd''.symm, hv''.symm, rfl, hen₁⟩
+  exact fun V M hM ι hι => invariant_holds_lazyF (modOk?_sound hok) hc hwd hv hu hst hen (modOk?_sound hok).depth hd''.symm hv''.symm rfl hen₁ hk hak hi hb h hxe
     hinv hx V M hM ι hι ((modOk?_sound hok).wf hM hι)
 
 
@@ -622,7 +622,7 @@ theorem invariant_violated_lazyF {Γ : List (_root_.String × Val)} {defs : List
     {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
     (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x) (hwv : w.vars = vars)
     (hu : md.univ = none)
-    (hst : w.states = none) {w₀ : World} {k₀ : _root_.Nat} (hen : w.enabled = some (enabledAt (tie Oracle.exec w₀ k₀)) ∧ w.cdot = some (cdotBy (tie Oracle.exec w₀ k₀)))
+    (hst : w.states = none) {w₀ : World} {k₀ : _root_.Nat} (hen : w.enabled = some (enabledAt (tie Oracle.exec w₀ k₀)) ∧ w.cdot = some (cdotBy (tie Oracle.exec w₀ k₀))) (hk₀ : k₀ + 1000 ≤ θ.depth)
     (hd₀ : w₀.defs = w.defs) (hv₀ : w₀.vars = w.vars) (hst₀ : w₀.states = none) (hen₀ : w₀.enabled = none ∧ w₀.cdot = none)
     (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
     (hb : BoxOk θ (opsOf defs S) Rs md w)
@@ -683,8 +683,8 @@ theorem model_invariant_violated_lazyF {m : Module} {cfg : Config}
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen, hen₁⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hbA, hhA, hk, hak⟩ := specOk?_sound hspec
-  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, hd''.symm, hv''.symm, rfl, hen₁⟩
-  obtain ⟨e, hxe, k, p, hp⟩ := invariant_violated_lazyF (modOk?_sound hok) hc hwd hv hu hst hen hd''.symm hv''.symm rfl hen₁ hi hb h hinv
+  have hb := BoxOk.mk hbA hhA hst ⟨_, _, hen, (modOk?_sound hok).depth, hd''.symm, hv''.symm, rfl, hen₁⟩
+  obtain ⟨e, hxe, k, p, hp⟩ := invariant_violated_lazyF (modOk?_sound hok) hc hwd hv hu hst hen (modOk?_sound hok).depth hd''.symm hv''.symm rfl hen₁ hi hb h hinv
   exact ⟨e, hxe, k, p, fun V M hM ι hι => hp V M hM ι hι ((modOk?_sound hok).wf hM hι)⟩
 
 end Manyanlib.Ref.Spec.Model

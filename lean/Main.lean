@@ -82,12 +82,14 @@ def line (s : String) : String :=
   | [e, v] =>
     match parse e, parse v with
     | .ok e, .ok v => answer do
+      checkValue e
+      checkValue v
       let a ← evalE e.rewriteForms
       let b ← evalE v.rewriteForms
       pure (if ← (world .exec {}).eq a b then "same" else s!"differs: {a.show}")
     | .error why, _ | _, .error why => s!"error: {why}"
   | _ => match parse s with
-    | .ok e => answer (Val.show <$> evalE e.rewriteForms)
+    | .ok e => answer (checkValue e *> Val.show <$> evalE e.rewriteForms)
     | .error why => s!"error: {why}"
 
 partial def loop (stdin stdout : IO.FS.Stream) : IO Unit := do
@@ -108,7 +110,7 @@ def domLazy (e : Expr) : String :=
       | .ok v, .ok v' =>
         if v.code == v'.code then
           Spec.Model.claim (Spec.Model.model_domain_same.{0} (θ := Spec.Model.letKinds e) (s := .name n) (b := b)
-            (by simpa using hx.1)) "proved"
+            (Spec.Model.letKinds_depth e) (by simpa using hx.1)) "proved"
         else "not proved: not of the fragment"
       | .error (.undef _), _ => "not proved: manyan-sem leaves it open"
       | _, _ => open_
@@ -130,12 +132,13 @@ def proofLine (s : String) : String :=
   | [e, v] =>
     match parse e, parse v with
     | .ok e₁, .ok e₂ =>
+      if let .error _ := checkValue e₁ *> checkValue e₂ then open_ else
       let θ := Spec.Model.letKinds (.op "=" [e₁.rewriteForms, e₂.rewriteForms])
       if h₁ : core θ e₁.rewriteForms then if h₂ : core θ e₂.rewriteForms then
         match ha : evalE e₁.rewriteForms, hb : evalE e₂.rewriteForms with
         | .ok a, .ok b =>
           match hr : (world .exec {}).eq a b with
-          | .ok _ => Spec.Model.claim (Spec.Model.model_same_forms.{0} h₁ h₂ ha hb hr) "proved"
+          | .ok _ => Spec.Model.claim (Spec.Model.model_same_forms.{0} (θ := θ) (Spec.Model.letKinds_depth _) h₁ h₂ ha hb hr) "proved"
           | .error _ => open_
         | _, _ => open_
       else "not proved: not of the fragment" else "not proved: not of the fragment"
@@ -143,9 +146,10 @@ def proofLine (s : String) : String :=
   | _ =>
     match parse s with
     | .ok e =>
+      if let .error _ := checkValue e then open_ else
       if hc : core (Spec.Model.letKinds e.rewriteForms) e.rewriteForms then
         match hv : evalE e.rewriteForms with
-        | .ok _ => Spec.Model.claim (Spec.Model.model_value_forms.{0} hc hv) "proved"
+        | .ok _ => Spec.Model.claim (Spec.Model.model_value_forms.{0} (θ := Spec.Model.letKinds e.rewriteForms) (Spec.Model.letKinds_depth _) hc hv) "proved"
         | .error (.undef _) => undef e
         | .error _ => open_
       -- a set expression, or a tuple, record or function of set expressions, whose value ref writes out
@@ -153,7 +157,7 @@ def proofLine (s : String) : String :=
         match hv : evalE e with
         | .ok v =>
           if hg : Spec.Model.groundCanon? v then
-            Spec.Model.claim (Spec.Model.model_setvalue.{0} hs hv hg) "proved"
+            Spec.Model.claim (Spec.Model.model_setvalue.{0} (θ := Spec.Model.letKinds e) (Spec.Model.letKinds_depth e) hs hv hg) "proved"
           else domLazy e
         | .error (.undef _) => undef e
         | .error _ => open_
@@ -161,7 +165,7 @@ def proofLine (s : String) : String :=
         match hv : evalE e with
         | .ok v =>
           if hg : Spec.Model.groundCanon? v then
-            Spec.Model.claim (Spec.Model.model_partvalue.{0} hp hv hg) "proved"
+            Spec.Model.claim (Spec.Model.model_partvalue.{0} (θ := Spec.Model.letKinds e) (Spec.Model.letKinds_depth e) hp hv hg) "proved"
           else "not proved: not of the fragment"
         | .error (.undef _) => undef e
         | .error _ => open_
@@ -169,8 +173,14 @@ def proofLine (s : String) : String :=
         match hv : evalE e with
         | .ok v =>
           if hg : Spec.Model.groundCanon? v then
-            Spec.Model.claim (Spec.Model.model_setsvalue.{0} hq hv hg) "proved"
+            Spec.Model.claim (Spec.Model.model_setsvalue.{0} (θ := Spec.Model.letKinds e) (Spec.Model.letKinds_depth e) hq hv hg) "proved"
           else "not proved: not of the fragment"
+        | .error (.undef _) => undef e
+        | .error _ => open_
+      -- functions kept unevaluated, applied (`Spec.Model.lazyE?`)
+      else if hl : Spec.Model.lazyE? (Spec.Model.letKinds e) [] [] [] [] 0 e then
+        match hv : evalE e with
+        | .ok _ => Spec.Model.claim (Spec.Model.model_value_lazy.{0} (θ := Spec.Model.letKinds e) (Spec.Model.letKinds_depth e) hl hv) "proved"
         | .error (.undef _) => undef e
         | .error _ => open_
       else domLazy e

@@ -853,6 +853,8 @@ none applies, are not read); its constants, of values with nothing kept unevalua
 are named apart from them. -/
 structure ModOk (θ : Kinds) (Γ : List (_root_.String × Val)) (defs : List (_root_.String × List _root_.String × Expr))
     (vars S Rs : List _root_.String) : Prop where
+  /-- The depth `ENABLED` is searched at is within that of the environments (`Kinds.depth`). -/
+  depth : fuel + 1000 ≤ θ.depth
   hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING", "$any"], x ∉ vars
   hΓ : ∀ p ∈ Γ, p.1 ∉ reserved ∧ p.1 ∉ defs.map (·.1) ∧ Ground p.2
   /-- Each constant's functions have arguments `=` finds apart: every model has it (`ModOk.wf`). -/
@@ -903,6 +905,14 @@ theorem ModOk.defsRep {ι : _root_.String → U} {Γ : List (_root_.String × Va
   defsRep_built h (fun p hp => ⟨(mo.hΓ p hp).1, (mo.hΓ p hp).2.1, (mo.hΓ p hp).2.2, hw p hp⟩) mo.hn mo.hr mo.hRs mo.hc
     N (built_scopeRec h _ (mo.good ι) defs (fun g hg hi => (mo.hm g hg hi).elim (fun h => .inl fun q hq => ⟨(h q hq).1, (h q hq).2⟩) (fun fr => .inr ⟨fr.data, fr⟩))
       mo.hpa fun q hq => (mo.hr q hq).1)
+
+/-- The environment with nothing bound: the module's definitions, in a world whose definitions look up as the module's. -/
+theorem ModOk.envNil {ι : _root_.String → U} {Γ : List (_root_.String × Val)}
+    {defs : List (_root_.String × List _root_.String × Expr)} {vars S Rs : List _root_.String} {Δ : Env} {w : World} {N : _root_.Nat}
+    (mo : ModOk θ Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2)
+    (hwd : ∀ x, Δ.lookup x = (modWorld Γ defs vars).defs.lookup x) (h : M.Axioms := by assumption) :
+    EnvRep M ι θ Δ w N (opsOf defs S) Rs [] (M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs) :=
+  .nil ((mo.defsRep hw).congr fun x => (hwd x).symm)
 
 /-- A definition without parameters: ref reads its name as its body, and
 the module's scope gives the name the body's meaning in a scope that

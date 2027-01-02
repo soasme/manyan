@@ -244,6 +244,14 @@ LET Ap(Op(_), a) == Op(a) IN Ap(SUBSET, Nat)
 CHOOSE x : x = 5
 CHOOSE x : x = {1, 2}
 LET y == 2 IN CHOOSE x : x = y
+LET x == 2 IN \E x : x = 3
+LET x == 2 IN \E x : x = 2
+LET x == 1 IN (CHOOSE x : x = 2) = 2
+LET x == 2 IN \E y \in {2} : y = x
+LET At(f, k) == f[k] IN \A n \in {1, 2} : LET n(a) == a IN At([i \in Nat |-> i], n) = n
+\A n \in {1, 2} : LET At(f, k) == f[k] IN LET n(a) == a IN At([i \in Nat |-> i], n) = n
+TRUE	LET x == 2 IN \E x : x = 2
+LET x == 2 IN \E x : x = 2	TRUE
 LET f(a) == a + 1 IN f(CHOOSE x : x = 7)
 \E x : 1 = x /\ x > 1
 \E x : x = 3
@@ -264,3 +272,43 @@ CHOOSE x : x \in {1, 2} /\ x > 1
 \E x : x \in {1, 2} /\ x > 0 /\ x < 2
 CHOOSE x : x \in {1, 2}
 \E x : x \in {1, 2}
+LET Same(f) == f = f IN Same([i \in Nat |-> i])
+LET At(f, k) == f[k] IN At([i \in Nat |-> i], 5)
+LET Differ(f, g) == f[3] # g[4] IN Differ([i \in Nat |-> i], [j \in Int |-> j + 1])
+LET At(f, k) == f[k] IN At([i \in Nat |-> i], 5) = 5
+LET F(f) == f[3] IN F([i \in Nat |-> i]) + F([i \in Nat |-> i + 1]) = 7
+{{x} \X {1} : x \in {3, 2}} # {}
+{{x} \X {1} : x \in {1, 2}} = {{<<1, 1>>}, {<<2, 1>>}}
+{{x} \X {1, 2} : x \in {1}} = {{<<1, 1>>, <<1, 2>>}}
+LET Same(f) == f = f IN \A n \in {1, 2} : Same([i \in Nat |-> i])
+LET Same(f) == f = f IN \E n \in {1, 2} : Same([i \in Nat |-> i])
+LET Same(f) == f = f IN (CHOOSE n \in {1} : Same([i \in Nat |-> i])) = 1
+LET F(f) == f[3] IN {n \in {1, 2} : F([i \in Nat |-> i]) = 3} = {1, 2}
+LET F(f) == f[3] IN {F([i \in Nat |-> i]) + n : n \in {1, 2}} = {4, 5}
+LET F(f) == f[3] IN [a |-> F([i \in Nat |-> i]), b |-> 1].a = 3
+LET F(f) == f[3] IN [[a |-> 1] EXCEPT !.a = @ + F([i \in Nat |-> i])].a = 4
+LET F(f) == f[3] IN CASE F([i \in Nat |-> i]) = 3 -> TRUE [] OTHER -> FALSE
+LET F(f) == f[3] IN CASE 1 = 2 -> FALSE [] OTHER -> F([i \in Nat |-> i]) = 3
+LET F(f) == f[3] IN LET g == 1 IN F([i \in Nat |-> i]) = 3 /\ g = 1
+[<<[i \in Nat |-> i]>> EXCEPT ![1] = @ + 1][1][3] = 3
+LET At(f, k) == f[k] IN \A n \in {1, 2} : At([i \in Nat |-> i], n) = n
+LET At(f, k) == f[k] IN \E n \in {1, 2} : \A m \in {1, 2} : At([i \in Nat |-> i], m) = n
+LET At(f, k) == f[k] IN \A n \in {1, 2} : At([i \in Nat |-> i], n) = n + 1
+LET At(f, k) == f[k] IN \A n \in {1, 2} : LET n(a) == a IN At([i \in Nat |-> i], n) = n
+LET At(f, k) == f[k] IN \A n \in {1, 2} : LET m(a) == a IN At([i \in Nat |-> i], m) = n
+\A n \in {1, 2} : LET At(f, k) == f[k] IN At([i \in Nat |-> i], n) = n
+\A n \in {1, 2} : LET At(f, k) == f[k] IN LET n(a) == a IN At([i \in Nat |-> i], n) = n
+(CHOOSE x : TRUE) = (CHOOSE x : TRUE)
+(CHOOSE x : TRUE) # (CHOOSE x : TRUE)
+(CHOOSE x : TRUE) = 1
+(CHOOSE x : TRUE) = (CHOOSE y : TRUE)
+(CHOOSE x : TRUE) = (CHOOSE x : x = x)
+[i \in Nat |-> [j \in Nat |-> i + j]][1][2]
+[i \in Nat |-> [j \in Nat |-> i + j]][1][2] = 3
+[i \in Nat |-> [j \in Nat |-> i + j]][-1][2]
+LET h[k \in {1}] == (LET h[k \in {1}] == k IN h)[k] IN h[1]
+LET h[k \in {1}] == (\E k \in {2} : TRUE) IN h[1]
+\E k \in {1} : \E k \in {2} : TRUE
+LET h[k \in {1}] == Len((LET h[k \in DOMAIN <<>>] == <<>>[k] IN h)) IN h[1]
+LET h1[k1 \in {1}] == Len((LET h0[k0 \in DOMAIN <<>>] == <<>>[k0] IN h0)) IN h1[1]
+LET h[k \in {k \in {1, 2} : k > 1}] == k IN h[2]

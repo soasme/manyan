@@ -973,7 +973,7 @@ theorem fragment_fcn_rep {θ : Kinds} {Γ : List (_root_.String × Val)}
       (ev_both h hι (w := w) rfl mo.hv hE j).2 K K' _ _ σ m hs ρ ρ' e v hr hK hKN sb cs ev)
     hnK hnK (Nat.le_refl _)
     (fun j hj N' hj' {_ _} σ m hs ρ ρ' e v hr ce ev => (ev_both h hι (w := w) rfl mo.hv hE j).1 N' _ _ σ m hs ρ ρ' e v hr hj' ce ev)
-    hs (EnvRep.nil ((mo.defsRep hw).congr fun x => (hwd x).symm)) cf ev
+    hs ((mo.envNil hw hwd)) cf ev
 
 /-- The definitions `defsL?` accepts are `LRep`s, in every model. -/
 theorem defsLRep_of_check {θ : Kinds} {Γ : List (_root_.String × Val)}
@@ -1000,7 +1000,7 @@ theorem defsLRep_of_check {θ : Kinds} {Γ : List (_root_.String × Val)}
     obtain ⟨hO, hR, y, γ, a, b, rfl, nr, hyk⟩ := natRecL?_sound hnr
     have hlk : w.defs.lookup p.1 = some (.expr (natRec p.1 y γ a b) []) := by
       rw [hwd]; exact (mo.lookup_def (M := M) hq (M.constScope ι Γ ++ M.preludeScope)).1
-    have hD := (mo.defsRep hw (N := K)).congr fun x => (hwd x).symm
+    have hD := (mo.defsRep hw (N := K + θ.shift w)).congr fun x => (hwd x).symm
     have hr := EnvRep.nil (w := w) hD
     rw [DefsRep.eq_1] at hD
     have hxr : p.1 ∉ reserved := fun hx => (hD.2.1 _ hO) hx

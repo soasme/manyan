@@ -159,12 +159,46 @@ in TLA⁺ (a first step may stutter). A quantifier over all values that TLC refu
 `\E x : x \in S /\ P` and `\A x : x \in S => P`, is read as the bounded form or the value it
 is (`\E x \in {e} : P`, `TRUE`, `e`, `\E x \in S : P`; `Expr.onePoint`, with `e` not mentioning
 `x`, `P` reading `x` as a constant: `x'` is `x`), so the proofs of the bounded forms apply;
-`den_onePoint` says it means the same in every model (Specifying Systems §16.1).
+`den_onePoint` says it means the same in every model (Specifying Systems §16.1). So is
+`[f EXCEPT ![k] = @]`, of a function written as `[x \in S |-> e]`, a record or a tuple and a key `k` that is a number,
+a string or a name bound to a value (a variable or a binder's; `Expr.isBound`, `scopeOf_notOp`): `f` (`Expr.exceptSelf`,
+`except_at_self`), whether or not `k` is in `f`'s domain, as `@` is read only where it is. A key that is an operator of
+the module is left as it is (`tests/ref/ExceptSelfKeyOp`).
+`e = e` and `e # e`, where `e` has a quantifier over all values or names a definition that has one
+(`C == CHOOSE x : TRUE`, a `LET`), are read as `TRUE` and `FALSE`, and so are `e \/ TRUE`, `e /\ FALSE`,
+`e => TRUE` and `FALSE => e` (`Expr.openNode`, in `Expr.onePoint`; a `LET` of such a definition that the
+rest does not use is dropped, `Expr.unusedLet`): `CHOOSE` is a function of its predicate, so
+`(CHOOSE x : TRUE) = (CHOOSE x : TRUE)` is `TRUE` in every model (`tests/ref/ChooseSelf`, `ChooseLet`);
+sides that differ, as `(CHOOSE x : TRUE) = 1` or `= (CHOOSE y : TRUE)`, stay `unknown`
+(`tests/ref/ChooseOpen`). So are `IF FALSE THEN e ELSE b` and `IF TRUE THEN a ELSE e`, which are the branch taken,
+and `\A x \in {} : e` and `\E x \in {} : e`, which are `TRUE` and `FALSE` (`Expr.openNode`, `Expr.emptyBound`); the
+branch that is taken, a non-empty set and the like stay `unknown` (`tests/ref/ChooseNear`). So is an unbounded
+`CHOOSE` that is an argument of an operator the module defines that does not read it (`Const(a) == 1`,
+`Same(a) == a = a`): the argument is `TRUE` (`Expr.callNode`, with the operators `Module.ignoring` gives of a module
+that is `Module.flat?`; `ignScope_scopeRec` says the module's scope binds each to one that reads none of those
+arguments). An invariant `(CHOOSE x : P) \in S \/ b`, or its name, is proved where `b` is an atom that is `TRUE` of each
+state: `ref` has no value for the side with the `CHOOSE` (`OpenE`, `ev_open`), so `TRUE` of `b` decides it (`InvE.orOpen`,
+`orOpen_den`); where `b` is not `TRUE`, the answer is `unknown` (`tests/ref/ChooseOutside`, `ChooseNear`).
+So is `a \/ e`, `a /\ e` and `a => e` of an atom `a` and an `e` that is such a `CHOOSE` read by `\in`, `\notin`, `=` or `#` (of
+a `v` written another way, on either side of `=`), where `a` is `TRUE` of each state for `\/`, `FALSE` for `/\` and `=>` (`InvE.connOpen`,
+`OpenR`, `connOpen_den`; `~` of one is one); so is `IF p THEN a ELSE e` and `IF p THEN e ELSE b` of an atom `p`, where `p` is the branch
+without `e` (`InvE.ifOpen`, `ifOpen_den`). TLC does not evaluate `e` either (`tests/ref/ChooseRight`; the branch `p` takes
+is `ChooseRightNear`). With the `CHOOSE` on the left
+(`(CHOOSE x : TRUE) = 1 \/ n = 1`) TLC stops on it, as it does of `\in BOOLEAN \/ n = 0` above; `=` and `#` are not
+read there, so the proof does not claim what TLC does not answer (`tests/ref/ChooseLeft`)
 `CHOOSE x : x \in S /\ P`, which has several values, and any other quantifier over all
-values stay `unknown`. A module's definitions and assumptions are read so (`Module.rewriteForms`,
-in `checked`), and its lines are `proved`, not `proved as written`: nothing yet says the module
-read so means what the module as written does, so they are of the module with the forms
-written as their bounded forms, as `Module.uniq`'s are (`tests/ref/OnePointForms`). An
+values stay `unknown`, but a `\E` or `\A` over all values of another form is a Boolean whatever
+it is, so a `\/` or `/\` that another side decides is proved (`Core.unread`: `\E y : y = y + 1 /\ P`
+never has a value). A `LET F(p, ...) == b IN e` whose every application of `F` in `e`, reached through the arguments of
+operators and under a binder, in a record, an `EXCEPT`, a `CASE` or a nested `LET` (where no name it binds is
+`F` or one `b` has), has an argument that is a function over all of `Nat`, `Int` or `STRING` is read as `e` with each
+application `F(a, ...)` written as `LET p == a IN ... b` (`Expr.pushCall`, `den_pushCall`; an argument may be a name that a
+binder around the `LET` or on the way to the call has bound, which no operator is), which the walk of functions kept
+unevaluated reads. A module's definitions and assumptions are read so (`Module.rewriteForms`,
+in `checked`), and a line of such a module is `proved as written`: the
+definitions as written mean what they do read so (`scopeOf_forms`), where no definition or
+parameter is named as an operator the forms are read by. An assumption written so is `proved`,
+not `as written`, as `Module.uniq`'s are (`tests/ref/OnePointForms`). An
 expression on standard input is `proved` of the expression as written
 (`model_value_forms`, `model_same_forms`). It has no `-timeout` or `-memory`, as
 Manyan has: a run is bounded from outside. With `TRACE`, a
@@ -1100,7 +1134,7 @@ whose body is one, applied where a set may be: `SetE.call`; `UNION` of
 `LimitedSeq(S) == UNION {[1..n -> S] : n \in 0..3}`: `SetE.unionMap`,
 `SetE.unionEnum`; a set expression primed: `SetE.prime`; `LET` of a set
 expression: `SetE.letIn`, `SetE.letSet`, `SetE.letOp`; `=` and `#` of set
-expressions, as `CC(G) = {}`: `Core.eqSet`; a subscript `[A]_v` and
+expressions, as `CC(G) = {}`: `Core.eqSet`; `=` and `#` of sets of them written out, `{S1, ..., Sn}` or `{S : x \in s}` (`{{x} \X {1} : x \in {n, 2}} # {}`): `Core.eqSets`, `SetsE.lit`, `SetsE.map` (`MapProduct`); a subscript `[A]_v` and
 `<<A>>_v`, `WF_v` and `SF_v` too may be `Nat`, `Int` or `STRING`, which
 no step changes), and the invariant is of
 it, or `ENABLED` of an action of it, or `~`, `<=>`, `/\`, `\/` and `=>` of such,
@@ -1217,24 +1251,29 @@ allows, in every model.
 
 `Core.enabled`: `ENABLED A` of an action of the fragment, as a conjunct of the next-state action or
 anywhere an expression of the fragment is, `(ENABLED A)'` too (`PrimedEnabled`, `Primed`), where the
-module has no recursive operator (`Kinds.enab`, `enabOf`; recursive functions may be there, and in their bodies). `ref` answers it from a search in
+module has no recursive operator (`Kinds.enab`, `enabOf`; recursive functions may be there, and in their bodies), or no recursive
+function a claim reads (`Kinds.flat`, `flatOf`; recursive operators may be there). `ref` answers it from a search in
 another world, `w₀`, with no answer of its own, at a depth of its own (`enabledAt`), which `eval_rep`'s
 induction on depth does not reach: `eval_rep` asks the world for it (`EnabledOk`, the answer is what `den`
 has `ENABLED A` mean), and `enabledOk_blind` (a world with no universe and no answer: vacuous) and
 `enabledOk_oracle` (`w.enabled = enabledAt (tie Oracle.exec w₀ k)`, `w₀.Blind w`: `enabled_rep` of `w₀`,
 whose `EnvRep` is raised to the search's depth, `EnvRep.raiseFcn`: a recursive function in it is raised by `FcnRep.raise`,
-from the data `EnvRep.fcn` keeps, with `ev_sound` in `w₀`) give it. Each theorem about a world
-the search runs in has it (`BoxOk.enabledOk`, `mkModel_enabledOk`).
+from the data `EnvRep.fcn` keeps, with `ev_sound` in `w₀`; beside a recursive operator no `EnvRep.raise` exists, so where the
+module is `flat` and not `enab` and a world answers `ENABLED`, `EnvRep` stands for names at the evaluation's depth `N` plus
+`Kinds.depth` (`Kinds.shift`, at least the search's `k + 1000`; `ModOk.depth`), and `EnvRep.blind` gives `w₀` an environment
+deep enough for the search) give it. Each theorem about a world the search runs in has it (`BoxOk.enabledOk`,
+`mkModel_enabledOk`).
 
-`Core.cdot`: `A \cdot B` of actions of the fragment, where the module has no recursive function or operator (`Kinds.flat`,
-`flatOf`): a step from `s` to `u` through some state `t` that `A` allows from `s` and `B` allows to `u`
+`Core.cdot`: `A \cdot B` of actions of the fragment, where the module has no recursive function (`Kinds.flat`) or no recursive operator (`Kinds.enab`): a step from `s` to `u` through some state `t` that `A` allows from `s` and `B` allows to `u`
 (*Specifying Systems* §16.2.3, `law_cdot`). `ref` answers it from the world's search (`cdotBy`): it enumerates the states
 `A` allows from `s` (`Gen.cdotStates`, `genStates`, every variable given a value, else `unknown`) and keeps
 those `B` allows to `u`. `cdot_rep` says that is what `den` has it mean, in every model, `cdotOk_oracle` carries
-it to the world's depth as `enabledOk_oracle` does `ENABLED`'s, and `cdotOk_world` and `allows_cdot` give
+it to the world's depth as `enabledOk_oracle` does `ENABLED`'s (beside a recursive operator the names already stand for the search's depth, `Kinds.shift`, so an operand may read it, a `LET` or a definition that reads another), and `cdotOk_world` and `allows_cdot` give
 `states_complete` the states `A` allows from `s` and `B` from each of them (`CdotOk`), so enumeration lists each
-state `A \cdot B` allows. `tests/ref/ActCdot`, `ActCdotOrder` pin it, `ActCdotBad` (a recursive operator makes the module not
-flat) what stays `not proved`.
+state `A \cdot B` allows. `tests/ref/ActCdot`, `ActCdotOrder`, `ActCdotBadFact` (an operand reads the recursive operator), `ActCdotBadLet` (a `LET`), `ActCdotChain` (a definition that reads another) pin it.
+
+`tests/ref/ActCdotBadFun` (a recursive function read beside a recursive operator and `\cdot`: the function is not carried to the search's depth, so `Core.cdot`
+asks `Kinds.enab` or `Kinds.flat` and the module is not of the fragment) stays `not proved`, as `BookLambdaRecFun` does; `ActCdotBad`, `ActCdotBadInline` are proved by `Core.cdot`.
 
 `enabledAt_marked`: `ENABLED A` where an instance `I == INSTANCE N WITH
 x <- e` marks `A`, its twin `T` of the fragment, is *Specifying Systems*'
@@ -1265,14 +1304,23 @@ the specification satisfies that formula, its atoms meaning what
 
 Where an instance's marked `ENABLED` is inside an atom, under `~`, `<=>`, `/\`, `\/` or `=>`, under a bounded `\A` or `\E`
 over an enumerated set, or named by a definition
-(`I!E`, `E == I!E`: `nameMark` follows a chain of names to it), `atomM` reads each part as `atomIn` does and
-the marked one through the twin of its action (`markedAtom`): `PropAtomM`, `propAtomM_den` and `model_property_holds_modelM`,
+(`I!E`, `E == I!E`, `F == ~I!E`: `atomM` follows a definition's name, as many as the module has, to the body that has
+one, `markedBelow`), `atomM` reads each part as `atomIn` does and
+the marked one through the twin of its action (`markedAtom`): `PropAtomM` (`PropAtomK`, through `k` names), `propAtomK_den` and `model_property_holds_modelM`,
 `model_property_violated_modelM` say that of a property, and `InvM`, `invariantM_den` and `model_invariant_holdsM`,
 `model_invariant_violatedM` of an invariant (`InstEnabled`, `InstEnabledAtom`, `InstEnabledAtomBad`, `InstEnabledQuant`).
 Under a quantifier `atomM` has each member of the set read as the value `ofVal` names it, bound in the body
-(`quantM_rep`); an invariant that is the name of a definition whose body is such a quantifier is read as that body
-(`atomN`, `quantBody`). Where the set is not enumerated, the instance has a parameter or the atom is under an
-operator's argument it is not proved (`InstEnabledQuantOpen`, `InstEnabledQuantParam`). `tsemOk?` and
+(`quantM_rep`); an invariant that is the name of a definition whose body is such a quantifier is read as that body, as
+any definition's name is. Where the set is not enumerated, the instance has a parameter or the atom is under an
+operator's argument it is not proved (`InstEnabledQuantOpen`, `InstEnabledQuantParam`). So too a call of an instance's
+operator whose body is the marked `ENABLED` (`I!K(x)`, `I!G(x, FALSE)`: `markedCall`), its arguments of the fragment, or a
+`LAMBDA` of it where the operator takes an operator:
+`callAtom` reads the twin with the operator's parameters bound to the arguments as `den` binds them, not substituted again
+(Specifying Systems §17.8: `I!G(a, b)` is `G` with the instance's substitution, its parameters bound to `a` and `b`), so a
+prime in an argument is the argument's, and `PropAtomK.call` (`propCallOk?`, `enabled_iff_env`, `enabledAt_marked_env`)
+proves it (`BookInstance`'s `BookG`, `Arg`, `BookCall`). A `LAMBDA` argument whose body primes (`BookInstance`'s
+`OwnPrime`: `I!P(LAMBDA y : y' = TRUE)`, `BookLambda`) is bound as an operator (`EnvRep.zipCall`, `argDef`) and the twin is
+read where that operator is in scope, so the prime is the argument's and not the twin's. `tsemOk?` and
 the proof as written do not cover it, so such a line is "proved", not "(tsem)" or "as written".
 
 `model_property_violated_model`: where `manyan-sem model` reports a property
@@ -1290,10 +1338,11 @@ Not proved there yet:
   value it may have; nor is a counterexample of a specification with a
   constraint (a lasso through a state outside it), nor `ENABLED` over a
   universe, nor an instance's `ENABLED` under a quantifier or in an operator's argument.
-- `ENABLED` in the next-state action of a module with a recursive operator (`recprimed/RecActionArg`): `Core.enabled`
-  needs `Kinds.enab`, which `enabOf` sets only of a module with no recursive operator. A recursive operator's meaning
-  (`OpMeans`'s recursive branch) is fixed at the depth of evaluation, which `EnvRep.raiseFcn` cannot move to the search's
-  depth (`EnvRep.raise_unread` would, for one the action does not read).
+- `ENABLED` in the next-state action of a module with both a recursive operator and a recursive function a claim reads
+  (no test pins it): `Core.enabled` needs `Kinds.enab` (no recursive operator) or `Kinds.flat` (no recursive function
+  reached). A recursive function's body is proved at the depth it is evaluated at (`FcnRep`, by induction on it), below the
+  one `ENABLED`'s search runs at, which `Kinds.shift` does not move it to and `EnvRep.raiseFcn` cannot where an operator is
+  recursive. (A recursive operator alone is not in the way: `recprimed/RecActionArgDeadlock`, `recprimed/RecActionArgPlain`.)
 - `[x \in S |-> e]` over a set kept unevaluated, which keeps its
   environment, but applied where it is written or under `DOMAIN`
   (`Core.appMap`, `SetE.domMap`, `e` mentioning no `$self`) (over `S1 \X ... \X Sn` of the fragment it is: `Core.fcnX`,
@@ -1368,8 +1417,8 @@ or set ref keeps unevaluated (`tests/ref`):
   element and `{}` apart (`eq_set_empty`) as every model does. That proves `FragUnion` Outside, `UNION {{[i \in Nat |-> i]}} # {}`, and
   `{} # UNION {{[i \in Nat |-> i]}}`, `(UNION {{[i \in Nat |-> i]}} = {}) = FALSE`, `UNION {{Nat, {n}}} # {}` and `UNION {{}, {[i \in Nat |-> i]}} # {}`. No `LRep` stands for
   such a set, so `=` of it and a set other than `{}` is not read (ref leaves `{F, G}` of two functions kept unevaluated `unknown` as it is).
-  Open: a record that holds a record. The violated half
-  of an invariant `invL?` (not `topF?`) reads has no twin: such a violation still prints `not proved: its violation ... is not covered`.
+  Open: a record that holds a record. The violated half of an invariant `invL?` reads is `model_invariant_violated_lazy`
+  (`tests/ref/ExceptSelfBad`).
 - An operator passed to an operator that takes one, `LET F(Op(_)) == Op({{1},{2}}) IN F(SUBSET)`
   (E:59): `Kinds` is by name, so `Op` is a set for `F` and not for another caller.
 - One guess of kinds `θ` for the module (`kindsAt`): `kindsOf` of the definitions its claims (assumptions,

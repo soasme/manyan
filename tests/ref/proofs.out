@@ -100,7 +100,11 @@ undefined: argument 1 of the recursive operator R is primed, which SANY rejects
 recprimed/RecInst
 undefined: argument 1 of the recursive operator R is primed, which SANY rejects
 recprimed/RecActionArg
-not proved: ENABLED A in the next-state action is not of the fragment
+
+recprimed/RecActionArgDeadlock
+deadlock proved as written
+recprimed/RecActionArgPlain
+deadlock proved as written
 recprimed/RecCaptured
 
 Assign
@@ -337,33 +341,73 @@ invariant ES proved
 deadlock proved
 property Fair proved (tsem, spec)
 BookInstance
-invariant BookG not proved: I!G(x, FALSE) is not of the fragment
+invariant BookG proved
 invariant BookC proved
 invariant BookBA proved
 invariant Weird proved
-invariant Arg not proved: I!K(x) is not of the fragment
-invariant OwnPrime not proved: I!P(LAMBDA y : y' = TRUE) is not of the fragment
+invariant Arg proved
+invariant OwnPrime proved
 invariant Unprimed proved
 invariant Both proved
-invariant FromModule not proved: I!H9 is not of the fragment
-invariant Lambda not proved: I!H3 is not of the fragment
+invariant FromModule proved
+invariant Lambda proved
 invariant Named proved
-invariant Let not proved: I!L is not of the fragment
-invariant LetIn not proved: I!L2 is not of the fragment
+invariant Let proved
+invariant LetIn proved
 deadlock proved
-property AlwaysBookG not proved: I!G(x, FALSE) is not of the fragment
+property AlwaysBookG proved
 property AlwaysBookC proved
 property AlwaysBookBA proved (tsem)
 property AlwaysWeird proved (tsem)
-property AlwaysArg not proved: I!K(x) is not of the fragment
-property AlwaysOwnPrime not proved: I!P(LAMBDA y : y' = TRUE) is not of the fragment
+property AlwaysArg proved
+property AlwaysOwnPrime proved
 property AlwaysUnprimed proved (tsem)
 property AlwaysBoth proved (tsem)
-property AlwaysFromModule not proved: I!H9 is not of the fragment
-property AlwaysLambda not proved: I!H3 is not of the fragment
+property AlwaysFromModule proved
+property AlwaysLambda proved
 property AlwaysNamed proved
-property AlwaysLet not proved: I!L is not of the fragment
-property AlwaysLetIn not proved: I!L2 is not of the fragment
+property AlwaysLet proved
+property AlwaysLetIn proved
+BookCall
+invariant Var proved
+invariant Const proved
+invariant ConstTrue proved
+invariant GTrue proved
+invariant GFalse proved
+invariant HAction proved
+invariant HNever proved
+invariant Conn proved
+invariant Name proved
+deadlock proved
+property AlwaysVar proved
+property AlwaysConst proved
+property AlwaysConstTrue proved
+property AlwaysGTrue proved
+property AlwaysGFalse proved
+property AlwaysHAction proved (tsem)
+property AlwaysHNever proved (tsem)
+property AlwaysConn proved
+property AlwaysName proved
+BookLambda
+invariant Own proved
+invariant Clash proved
+invariant Second proved
+invariant Differs proved
+invariant Conn proved
+invariant Name proved
+deadlock proved
+property AlwaysOwn proved
+property AlwaysClash proved
+property AlwaysSecond proved
+property AlwaysDiffers proved
+property AlwaysConn proved
+property AlwaysName proved
+BookLambdaRec
+invariant Own proved
+invariant Clash proved
+deadlock proved
+BookLambdaRecFun
+not proved: Stay \cdot Stay in the next-state action is not of the fragment
 SubsetSet
 invariant Inv proved as written
 invariant Small proved as written
@@ -546,6 +590,33 @@ RedefStd
 undefined: Len, which RedefStd has from Sequences and defines or declares again
 BindVar
 undefined: x, which F binds where BindVar has it already
+ShadowInvA
+undefined: x, which I binds where ShadowInvA has it already
+ShadowAssumeA
+undefined: x, which an ASSUME binds where ShadowAssumeA has it already
+ShadowActA
+undefined: x, which Next binds where ShadowActA has it already
+ShadowInvB
+undefined: x, which I binds where ShadowInvB has it already
+ShadowAssumeB
+undefined: x, which an ASSUME binds where ShadowAssumeB has it already
+ShadowActB
+undefined: x, which Next binds where ShadowActB has it already
+ShadowInvC
+undefined: x, which I binds where ShadowInvC has it already
+ShadowAssumeC
+undefined: x, which an ASSUME binds where ShadowAssumeC has it already
+ShadowActC
+undefined: x, which Next binds where ShadowActC has it already
+ShadowAssumeDef
+undefined: x, which an ASSUME binds where ShadowAssumeDef has it already
+ShadowAssumeVar
+undefined: x, which an ASSUME binds where ShadowAssumeVar has it already
+ShadowAssumeLate
+assumption 1 proved as written
+deadlock proved as written
+ShadowAssumeOk
+assumption 1 proved as written
 FwdSelf
 error: F used before it is defined
 TupleBinders
@@ -655,7 +726,11 @@ deadlock proved
 OpBare
 invariant Inv proved as written
 NoNext
+deadlock proved
+NoNextInit
 deadlock not proved: there is no next-state action
+NoNextCons
+deadlock proved
 ExtLocal
 assumption 1 proved as written
 invariant Inv proved as written
@@ -832,9 +907,29 @@ deadlock proved as written
 ActCdotOrder
 deadlock proved as written
 ActCdotBad
-not proved: Inc \cdot Inc in the next-state action is not of the fragment
+deadlock proved as written
+ActCdotBadInline
+deadlock proved as written
+ActCdotBadFact
+deadlock proved as written
+ActCdotBadLet
+deadlock proved as written
+ActCdotChain
+deadlock proved as written
+ActCdotBadFun
+not proved: (x' = x + Fact(1)) \cdot Inc in the next-state action is not of the fragment
+ActCdotRec
+deadlock proved as written
+ActCdotRecIn
+deadlock proved as written
 ActCdotOpen
 deadlock not proved: manyan-sem model says unknown: a state that leaves y with no value
+ActCdotPair
+deadlock proved as written
+ActCdotSelf
+deadlock proved as written
+ActCdotPrimed
+deadlock proved as written
 InstEnabledAtom
 deadlock proved
 property Both proved
@@ -1236,6 +1331,49 @@ assumption 5 proved
 assumption 6 proved
 FcnLazyRcdBad
 assumption 1 proved
+FcnLazyLet
+assumption 1 proved
+assumption 2 proved
+assumption 3 proved
+assumption 4 proved
+assumption 5 proved
+assumption 6 proved
+assumption 7 proved
+FcnLazyLetBad
+assumption 1 proved
+FcnLazyUnder
+assumption 1 proved
+assumption 2 proved
+assumption 3 proved
+assumption 4 proved
+assumption 5 proved
+assumption 6 proved
+assumption 7 proved
+assumption 8 proved
+assumption 9 proved
+assumption 10 proved
+assumption 11 proved
+FcnLazyUnderBad
+assumption 1 proved
+ExceptSelf
+invariant InvTuple proved
+invariant InvRecord proved
+invariant InvOutside proved
+invariant InvFcn proved as written
+ExceptSelfKey
+invariant Inv proved
+ExceptSelfBad
+invariant Inv proved
+FcnLazyNameFree
+invariant Inv proved
+ExceptSelfKeyPlus
+invariant Inv not proved: manyan-sem model says unknown: a value with a part TLA⁺ leaves open (an integer operand that is not an integer)
+ExceptSelfKeyOp
+invariant Inv not proved: [i \in Nat |-> i] is not of the fragment
+ExceptSelfKeyRec
+invariant Inv proved
+FcnLazyNameOp
+invariant Inv not proved: [i \in Nat |-> i] is not of the fragment
 InstAssumeUndef
 undefined: K!Nope, which InstAssumeUndefK does not define
 InstAssumeUndefEmpty
@@ -1277,11 +1415,11 @@ assumption 2 proved as written
 RecursiveUnfixedDomain
 unknown: RECURSIVE R, whose fixed point is not shown to exist
 OnePointForms
-invariant Inv proved
-deadlock proved
+invariant Inv proved as written
+deadlock proved as written
 OnePointFormsBad
-invariant Inv proved
-deadlock proved
+invariant Inv proved as written
+deadlock proved as written
 OnePointNear
 invariant Inv not proved: manyan-sem model says unknown: CHOOSE among several values: that is the choice function's
 deadlock not proved: manyan-sem model says unknown: CHOOSE among several values: that is the choice function's
@@ -1292,17 +1430,17 @@ OnePointAssumeBad
 assumption 1 proved
 deadlock not proved: an assumption is FALSE, so manyan-sem model answers no more
 QuantPoint
-invariant InSet proved
-invariant AllIn proved
-invariant Point proved
-invariant Every proved
-invariant Exists proved
-invariant Pick proved
-invariant Sole proved
-deadlock proved
+invariant InSet proved as written
+invariant AllIn proved as written
+invariant Point proved as written
+invariant Every proved as written
+invariant Exists proved as written
+invariant Pick proved as written
+invariant Sole proved as written
+deadlock proved as written
 QuantNear
-invariant Inv not proved: \E y : y = y + 1 /\ x >= 0 is not of the fragment
-deadlock proved
+invariant Inv proved as written
+deadlock proved as written
 CfgRowsSubst
 invariant Inv proved as written
 deadlock proved as written
@@ -1330,3 +1468,81 @@ assumption 2 proved as written
 invariant Arg1 proved as written
 invariant Arg2 proved as written
 invariant Arg3 proved as written
+MapProduct
+invariant NotEmpty proved as written
+invariant Written proved as written
+invariant Other proved as written
+invariant Single proved as written
+invariant Pair proved as written
+invariant Sides proved as written
+invariant Empty proved as written
+MapProductOpen
+invariant Infinite not proved: manyan-sem model says unknown: the equality of a set not enumerated
+ChooseSelf
+assumption 1 proved
+invariant Self proved as written
+invariant Not proved as written
+invariant Conj proved as written
+invariant Imp proved as written
+invariant All proved as written
+invariant Cond proved as written
+invariant Tup proved as written
+invariant Rec proved as written
+invariant Nest proved as written
+ChooseSelfBad
+invariant Never proved as written
+ChooseSelfAssumeBad
+assumption 1 proved
+ChooseLet
+assumption 1 proved
+invariant Def proved
+invariant Let proved
+invariant LetOp proved
+invariant LetNest proved
+invariant OrTrue proved
+invariant TrueOr proved
+invariant AndFalse proved
+invariant FalseAnd proved
+invariant ImpTrue proved
+invariant FalseImp proved
+ChooseLetBad
+invariant Let proved as written
+invariant AndFalse proved as written
+ChooseOutside
+invariant Unused proved
+invariant Param proved
+invariant DeadIf proved
+invariant EmptyAll proved
+invariant StateOr proved
+ChooseNear
+invariant TakenIf not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+invariant NonEmptyAll not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+invariant NonEmptyEx not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+invariant Reads not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+invariant Second not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+invariant ReadsOne not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+invariant FalseOr not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+ChooseOpen
+assumption 1 not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+assumption 2 not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+assumption 3 not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+assumption 4 not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+ChooseRight
+invariant OrEq proved as written
+invariant OrNe proved as written
+invariant OrIn proved as written
+invariant Imp proved as written
+invariant And proved as written
+invariant OrNot proved as written
+invariant OrSwap proved as written
+invariant Else proved as written
+invariant Then proved as written
+ChooseRightNear
+invariant Alone not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+invariant Undecided not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+invariant AndTrue not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+invariant Taken not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+invariant TakenElse not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+ChooseLeft
+invariant LeftOr not proved: CHOOSE x : TRUE is not of the fragment
+invariant LeftImp not proved: CHOOSE x : TRUE is not of the fragment

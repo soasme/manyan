@@ -244,6 +244,14 @@ FALSE
 5
 {1, 2}
 2
+undefined: x, which the expression binds where it has it already
+undefined: x, which the expression binds where it has it already
+undefined: x, which the expression binds where it has it already
+TRUE
+undefined: n, which the expression binds where it has it already
+undefined: n, which the expression binds where it has it already
+undefined: x, which the expression binds where it has it already
+undefined: x, which the expression binds where it has it already
 8
 FALSE
 TRUE
@@ -264,3 +272,43 @@ unknown: a quantifier or CHOOSE over all values
 TRUE
 unknown: a quantifier or CHOOSE over all values
 unknown: a quantifier or CHOOSE over all values
+TRUE
+5
+TRUE
+TRUE
+TRUE
+TRUE
+TRUE
+TRUE
+TRUE
+TRUE
+TRUE
+TRUE
+TRUE
+TRUE
+TRUE
+TRUE
+TRUE
+TRUE
+unknown: a value with a part TLA⁺ leaves open (an integer operand that is not an integer)
+TRUE
+FALSE
+FALSE
+undefined: n, which the expression binds where it has it already
+undefined: the operator k without its arguments
+TRUE
+undefined: n, which the expression binds where it has it already
+TRUE
+FALSE
+unknown: a quantifier or CHOOSE over all values
+unknown: a quantifier or CHOOSE over all values
+unknown: a quantifier or CHOOSE over all values
+3
+TRUE
+undefined: a function applied outside its domain
+undefined: k, which the expression binds where it has it already
+undefined: k, which the expression binds where it has it already
+undefined: k, which the expression binds where it has it already
+undefined: k, which the expression binds where it has it already
+0
+2
