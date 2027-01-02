@@ -1460,8 +1460,10 @@ static int typed_models;
 #define ID_ATOM(k) ((k) < V_MODEL || ((k) == V_MODEL && !typed_models))
 static int mv_type(Value *v) { return typed_models && v->kind == V_MODEL && S((int)v->u.i)[1] == '_' && S((int)v->u.i)[2] ? S((int)v->u.i)[0] : 0; }
 static Value *mk_model(int id) {
+    Value **at = str_atom(id, 1);
+    if (*at) return *at;   /* typed_models was set as it was made */
     if (!strict && S(id)[1] == '_' && S(id)[2]) typed_models = 1;
-    return atom_of(str_atom(id, 1), V_MODEL, id);
+    return atom_of(at, V_MODEL, id);
 }
 
 /* One array of fields for each list of field names, in the permanent
@@ -3823,6 +3825,13 @@ static Value *mk_fcn_kept(List *keys, List *vals) {
 static inline uint64_t pair_hash(Value *f, int i, Value *val);
 
 static int fg_plain(Value *v);
+
+/* Whether hashing val is done or cannot fail: a part made of it costs a hashed
+   value no more, and raises no error the fingerprint would not. */
+static inline int hash_known(Value *val) {
+    return val->kind <= V_MODEL || (val->kind == V_SET ? val->u.set.hash != 0
+         : (val->kind == V_TUPLE || val->kind == V_FCN) && val->u.fcn.hash != 0) || fg_plain(val);
+}
 /* f with the value val at key, which is its i-th argument unless f is a lambda. */
 static Value *fcn_update(Value *f, int i, Value *key, Value *val) {
     Value *g = alloc_raw(sizeof(Value));
@@ -3843,9 +3852,7 @@ static Value *fcn_update(Value *f, int i, Value *key, Value *val) {
     /* Kept up to date only with a hash known, or of a plain value, which
        hashing cannot fail: TLC hashes a set when it fingerprints the
        state, where an error is its own. */
-    int known = val->kind <= V_MODEL || (val->kind == V_SET ? val->u.set.hash != 0
-              : (val->kind == V_TUPLE || val->kind == V_FCN) && val->u.fcn.hash != 0) || (f->u.fcn.hash && fg_plain(val));
-    if (f->u.fcn.hash && known) g->u.fcn.hash = f->u.fcn.hash - pair_hash(f, i, f->u.fcn.vals[i]) + pair_hash(f, i, val);
+    if (f->u.fcn.hash && hash_known(val)) g->u.fcn.hash = f->u.fcn.hash - pair_hash(f, i, f->u.fcn.vals[i]) + pair_hash(f, i, val);
     else g->u.fcn.hash = 0;
     return g;
 }
@@ -6217,120 +6224,24 @@ int manyan_module(const char *name, const char *text) {
     return 0;
 }
 
-/* The modules Apalache 0.63.0 has in its library, beside its own
-   (manyan-std.c gives Apalache, as TLC finds it on its class path): with
-   -symbolic and -typecheck, a module not found as a file is looked for
-   among them too. */
-static int apalache_library;
+/* The modules Apalache has in its library, beside its own (manyan-std.c gives
+   Apalache, as TLC finds it on its class path): a module not found as a file
+   is looked for among them. Variants is what Quint's TLA+ extends. Its
+   operators are the untyped ones: a variant is a record of one field, named
+   by its tag; the types are Apalache's, for -symbolic and -typecheck. */
 static const struct { const char *name, *text; } apalache_modules[] = {
     {"Variants",
-     "------------------------------- MODULE Variants -------------------------------\n"
-     "(**\n"
-     " * Operators on variants. Variants are a common programming pattern that allows\n"
-     " * one to mix records of various shapes into a single set, sequence,\n"
-     " * or a function.\n"
-     " *\n"
-     " * This module provides the default untyped implementation of the operators.\n"
-     " * Apalache treats these operators as typed, so it enforces type safety of\n"
-     " * variants.\n"
-     " *\n"
-     " * Igor Konnov, Informal Systems, 2021-2022\n"
-     " * Igor Konnov, konnov.phd, 2026\n"
-     " *)\n"
-     "\n"
-     "(**\n"
-     " * A representation of the unit type.\n"
-     " *\n"
-     " * Useful for defining variants that don't need to wrap any values. E.g., to\n"
-     " * define a type of primary colors `Red(UNIT) | Blue(UNIT) | Green(UNIT)`\n"
-     " *\n"
-     " * @type: UNIT;\n"
-     " *)\n"
+     "---- MODULE Variants ----\n"
+     "(** @type: UNIT; *)\n"
      "UNIT == \"U_OF_UNIT\"\n"
-     "\n"
-     "(**\n"
-     " * Wrap a value with a variant.\n"
-     " *\n"
-     " * @param rec a value\n"
-     " * @return the record wrapped in the variant type\n"
-     " *\n"
-     " * The type looks like follows, when __tagName == \"Tag\":\n"
-     " *\n"
-     " *   (Str, a) => Tag(a) | b\n"
-     " *)\n"
-     "Variant(__tagName, __value) ==\n"
-     "    \\* Default untyped implementation.\n"
-     "    \\* See the discussion in https://github.com/tlaplus/tlaplus/pull/1284\n"
-     "    [ t \\in { __tagName } |-> __value ]\n"
-     "\n"
-     "(**\n"
-     " * Filter a set of variants with the provided tag value.\n"
-     " *\n"
-     " * @param `S` a set of variants that are constructed with `Variant(...)`\n"
-     " * @param `tagValue` a constant string that is used to filter the set elements\n"
-     " * @return the set of elements of S that are tagged with `tagValue`.\n"
-     " *\n"
-     " * The type looks like follows, when __tagName == \"Tag\":\n"
-     " *\n"
-     " *   (Str, Set(Tag(a) | b)) => Set(a)\n"
-     " *)\n"
-     "VariantFilter(__tagName, __S) ==\n"
-     "    \\* default untyped implementation\n"
-     "    { __f[__tagName]: __f \\in { __e \\in __S: __tagName \\in DOMAIN __e } }\n"
-     "\n"
-     "(**\n"
-     " * Get the tag name that is associated with a variant.\n"
-     " *\n"
-     " * @param `variant` a variant that is constructed with `Variant(...)`\n"
-     " * @return the tag name associated with a variant\n"
-     " *\n"
-     " * Its type is as follows:\n"
-     " *\n"
-     " *   Variant(a) => Str\n"
-     " *)\n"
-     "VariantTag(__variant) ==\n"
-     "    \\* default untyped implementation\n"
-     "    CHOOSE __tag \\in DOMAIN __variant: TRUE\n"
-     "\n"
-     "(**\n"
-     " * Return the value associated with the tag, when the tag equals to __tagName.\n"
-     " * Otherwise, return __elseValue.\n"
-     " *\n"
-     " * @param `__tagName` the tag attached to the variant\n"
-     " * @param `__variant` a variant that is constructed with `Variant(...)`\n"
-     " * @param `__defaultValue` the default value to return, if not tagged with __tagName\n"
-     " * @return the value extracted from the variant, or the __defaultValue\n"
-     " *\n"
-     " * Its type could look like follows:\n"
-     " *\n"
-     " *   (Str, Tag(a) | b, a) => a\n"
-     " *)\n"
-     "VariantGetOrElse(__tagName, __variant, __defaultValue) ==\n"
-     "    \\* default untyped implementation\n"
-     "    IF __tagName \\in DOMAIN __variant\n"
-     "    THEN __variant[__tagName]\n"
-     "    ELSE __defaultValue\n"
-     "\n"
-     "\n"
-     "(**\n"
-     " * Unsafely return a value of the type associated with __tagName.\n"
-     " * If the variant is tagged with __tagName, then return the associated value.\n"
-     " * Otherwise, return some value of the type associated with __tagName.\n"
-     " *\n"
-     " * @param `tagValue` the tag attached to the variant\n"
-     " * @param `variant` a variant that is constructed with `Variant(...)`\n"
-     " * @return the value extracted from the variant, when tagged __tagName;\n"
-     " *         otherwise, return some value\n"
-     " *\n"
-     " * Its type could look like follows:\n"
-     " *\n"
-     " *   (Str, Tag(a) | b) => a\n"
-     " *)\n"
-     "VariantGetUnsafe(__tagName, __variant) ==\n"
-     "    \\* the default untyped implementation\n"
-     "    __variant[__tagName]\n"
-     "\n"
-     "===============================================================================\n"},
+     "Variant(__tag, __value) == [ __t \\in { __tag } |-> __value ]\n"
+     "VariantTag(__variant) == CHOOSE __tag \\in DOMAIN __variant: TRUE\n"
+     "VariantGetUnsafe(__tag, __variant) == __variant[__tag]\n"
+     "VariantGetOrElse(__tag, __variant, __default) ==\n"
+     "    IF __tag \\in DOMAIN __variant THEN __variant[__tag] ELSE __default\n"
+     "VariantFilter(__tag, __S) ==\n"
+     "    { __v[__tag]: __v \\in { __e \\in __S: __tag \\in DOMAIN __e } }\n"
+     "====\n"},
     {"Option",
      "------------------- MODULE Option -----------------------\n"
      "(**\n"
@@ -7609,10 +7520,10 @@ static Module *read_module(int name, Module *from) {
         for (int i = 0; standard_modules[i].name; i++)
             if (strcmp(standard_modules[i].name, S(name)) == 0) { text = standard_modules[i].text; standard = 1; }
         for (int i = 0; !text && i < nlibrary; i++) if (strcmp(library[i].name, S(name)) == 0) text = library[i].text;
-        for (int i = 0; !text && apalache_library && apalache_modules[i].name; i++)
-            if (strcmp(apalache_modules[i].name, S(name)) == 0) text = apalache_modules[i].text;
         sprintf(path, "%s.tla", S(name));
         if (!text) text = file = monolith_module(S(name));
+        for (int i = 0; !text && apalache_modules[i].name; i++)
+            if (strcmp(apalache_modules[i].name, S(name)) == 0) text = apalache_modules[i].text;
     }
     if (!text) {
         printf("Cannot find source file for module %s imported in module %s.\n\n", S(name), S(from->name));
@@ -15098,15 +15009,22 @@ static inline __attribute__((always_inline)) Value *int_call(Def *d, Expr *e, Ct
 static Value **memo_state;   /* the state expanded, while it is */
 static Value *state_memo_call(Def *d, Expr *e, Ctx c);
 static Value *call_own(Def *d, Expr **args, int n, Ctx c, Expr *call);
+/* One that reaches a TLCEval is of its caller's context: no kept value of it
+   serves: 1 with its value in *v, 0 for a call it is not. Out of ev_call,
+   which it would make save registers on every call. */
+static __attribute__((noinline, cold)) int tlceval_call(Def *d, Ctx c, Value **v) {
+    if (strict || d->kind != D_OP || d->native || d->replacement || d->value || d->local == 2 || d->scoped || !def_tlceval(d) || constant_def(d)) return 0;
+    *v = eval_body(d->body, (Ctx){tlc_binds(c.env) ? (Env *)&tlc_bound : NULL, c.inst});
+    return 1;
+}
+
 static __attribute__((noinline)) Value *ev_call(Expr *e, Ctx c) {
     Def *d = e->def;
     if (d->kind == D_VAR && !d->replacement) return decl_value(d, c, e);
     if (__builtin_expect(d->value != NULL, 0) && d->native && !d->replacement) return call_own(d, e->args, e->n, c, e);   /* the configuration's, D = v */
     if (d->intop && e->n == 2 && !d->replacement) return int_call(d, e, c);
-    /* One that reaches a TLCEval is of its caller's context: no kept value of it serves. */
-    if (__builtin_expect(d->tlceval != 1, 0) && !e->n && !strict && d->kind == D_OP && !d->native && !d->replacement &&
-        !d->value && d->local != 2 && !d->scoped && def_tlceval(d) && !constant_def(d))
-        return eval_body(d->body, (Ctx){tlc_binds(c.env) ? (Env *)&tlc_bound : NULL, c.inst});
+    Value *v;
+    if (__builtin_expect(d->tlceval != 1, 0) && !e->n && tlceval_call(d, c, &v)) return v;
     Value *vals[4];
     if (!d->replacement && plain_args(d, e, c, vals)) return call_native(d, e, vals, c);
     if (c.inst && d->cache && d->mod == root && !d->replacement) return d->cache;   /* the root module's, the same inside an instance */
@@ -17055,7 +16973,7 @@ NATIVE(n_append) {
     Value *t = mk_tuple(x->n + 1);
     for (int i = 0; i < x->n; i++) t->u.fcn.vals[i] = x->u.fcn.vals[i];
     t->u.fcn.vals[x->n] = a[1];
-    if (x->u.fcn.hash && a[1]->kind <= V_MODEL) t->u.fcn.hash = x->u.fcn.hash + pair_hash(t, x->n, a[1]);
+    if (x->u.fcn.hash && hash_known(a[1])) t->u.fcn.hash = x->u.fcn.hash + pair_hash(t, x->n, a[1]);
     return t;
 }
 
@@ -20920,40 +20838,63 @@ static int unlisted(Value *v) {
     }
 }
 
+/* A boolean's, integer's, string's or model value's bytes: the leaves of nearly
+   every state, put where encode would be a call. */
+static inline int put_leaf(Buf *b, Value *v) {
+    if (v->kind == V_INT) put_tagged(b, 'i', v->u.i);
+    else if (v->kind == V_BOOL) buf_add(b, v->u.i ? "b\1" : "b\0", 2);
+    else if (v->kind == V_STR) put_tagged(b, 's', v->u.i);
+    else if (v->kind == V_MODEL) put_tagged(b, 'm', v->u.i);
+    else return 0;
+    return 1;
+}
+
+static void encode_other(Buf *b, Value *v);
+
 static void encode(Buf *b, Value *v) {
+    switch (v->kind) {
+    case V_INT: case V_BOOL: case V_STR: case V_MODEL: put_leaf(b, v); return;
+    case V_SET:   /* already enumerated */
+        put_tagged(b, 'S', v->n);
+        for (int i = 0; i < v->n; i++) if (!put_leaf(b, v->u.set.elems[i])) encode(b, v->u.set.elems[i]);
+        return;
+    case V_TUPLE: case V_FCN:
+        /* an empty function stays one, which TLC's EXCEPT only warns of,
+           but over an interval, a tuple to TLC; both fingerprint alike */
+        if (v->kind == V_FCN && v->n == 0) { put_tagged(b, v->range ? 'T' : 'F', 0); return; }
+        put_tagged(b, v->kind == V_TUPLE ? 'T' : v->made == MADE_RECORD ? 'R' : v->range ? 'N' : 'F', v->n);
+        for (int i = 0; i < v->n; i++) {
+            if (v->kind == V_FCN && !put_leaf(b, v->u.fcn.keys[i])) encode(b, v->u.fcn.keys[i]);
+            if (!put_leaf(b, v->u.fcn.vals[i])) encode(b, v->u.fcn.vals[i]);
+        }
+        return;
+    default: encode_other(b, v);
+    }
+}
+
+/* What is no leaf, set, tuple or function, and a set not enumerated. */
+static void encode_other(Buf *b, Value *v) {
     if (encoding_register && unlisted(v)) { encode_lazy(b, v); return; }
-    if (v->kind == V_LAMBDA) v = realize(v);
+    if (v->kind == V_LAMBDA) {
+        v = realize(v);
+        if (v->kind != V_LAMBDA) { encode(b, v); return; }
+    }
     if (encoding_register && v->kind == V_LAZY && v->lazy == L_ENUM) {
         put_tagged(b, 'E', v->n);
         for (int i = 0; i < v->n; i++) encode(b, v->u.l.a->u.set.elems[i]);
         return;
     }
     switch (v->kind) {
-    case V_BOOL: buf_add(b, v->u.i ? "b\1" : "b\0", 2); return;
-    case V_INT: put_tagged(b, 'i', v->u.i); return;
     case V_BIG:
         put_tagged(b, 'B', v->u.big.neg ? -v->n : v->n);
         for (int i = 0; i < v->n; i++) put_int(b, v->u.big.w[i]);
         return;
-    case V_STR: put_tagged(b, 's', v->u.i); return;
-    case V_MODEL: put_tagged(b, 'm', v->u.i); return;
     case V_INTERVAL: put_tagged(b, 'I', v->u.range.lo); put_int(b, v->u.range.hi); return;
-    case V_SET: case V_LAZY: {
+    case V_LAZY: {
         if (view_expr && !nsymmetry && set_is_infinite(v)) { encode_lazy(b, v); return; }
         Value *set = enumerate(v);
         put_tagged(b, 'S', set->n);
         for (int i = 0; i < set->n; i++) encode(b, set->u.set.elems[i]);
-        return;
-    }
-    case V_TUPLE: case V_FCN: {
-        /* an empty function stays one, which TLC's EXCEPT only warns of,
-           but over an interval, a tuple to TLC; both fingerprint alike */
-        if (v->kind == V_FCN && v->n == 0) { put_tagged(b, v->range ? 'T' : 'F', 0); return; }
-        put_tagged(b, v->kind == V_TUPLE ? 'T' : v->made == MADE_RECORD ? 'R' : v->range ? 'N' : 'F', v->n);
-        for (int i = 0; i < v->n; i++) {
-            if (v->kind == V_FCN) encode(b, v->u.fcn.keys[i]);
-            encode(b, v->u.fcn.vals[i]);
-        }
         return;
     }
     default:
@@ -20961,14 +20902,18 @@ static void encode(Buf *b, Value *v) {
     }
 }
 
-static int64_t get_int(const char **p) {
-    uint64_t z = (unsigned char)**p;
-    if (z < 0x80) { (*p)++; return (int64_t)(z >> 1 ^ -(z & 1)); }
-    z = 0;
+static int64_t get_int_long(const char **p) {
+    uint64_t z = 0;
     unsigned char c;
     int shift = 0;
     do { c = (unsigned char)*(*p)++; z |= (uint64_t)(c & 0x7f) << shift; shift += 7; } while (c & 0x80);
     return (int64_t)(z >> 1 ^ -(z & 1));
+}
+
+static inline int64_t get_int(const char **p) {
+    uint64_t z = (unsigned char)**p;
+    if (z < 0x80) { (*p)++; return (int64_t)(z >> 1 ^ -(z & 1)); }   /* most words: one byte */
+    return get_int_long(p);
 }
 
 static const char *interned_at(const char **p, uint32_t *id);
@@ -20996,6 +20941,16 @@ static int ids_on;
    interned whole, plus 1: a successor that keeps one is stored with it. */
 static Value **exp_vals;
 static uint32_t *exp_ids;
+
+/* The leaf decode would make of an integer, string or model value, where it
+   is not a call; NULL for any other. */
+static inline Value *decode_leaf(const char **p) {
+    char tag = **p;
+    if (tag != 'i' && tag != 's' && tag != 'm') return NULL;
+    (*p)++;
+    int64_t n = get_int(p);
+    return tag == 'i' ? mk_int(n) : tag == 's' ? mk_str((int)n) : mk_model((int)n);
+}
 
 /* A value of a state, with its hash: the successors that keep or update it
    need not hash it again. */
@@ -21079,7 +21034,8 @@ static Value *decode(const char **p) {
         Value *s = mk_set(n);
         unsigned before = decoded_as_written;
         for (int i = 0; i < n; i++) {
-            s->u.set.elems[i] = decode(p);
+            Value *x = decode_leaf(p);
+            s->u.set.elems[i] = x ? x : decode(p);
             if (decoded_as_written == before) sum += elem_hash(s->u.set.elems[i]);
         }
         s->u.set.hash = decoded_as_written == before ? sum : 0;
@@ -21090,7 +21046,8 @@ static Value *decode(const char **p) {
         Value *t = mk_tuple(n);
         unsigned before = decoded_as_written;
         for (int i = 0; i < n; i++) {
-            t->u.fcn.vals[i] = decode(p);
+            Value *x = decode_leaf(p);
+            t->u.fcn.vals[i] = x ? x : decode(p);
             if (decoded_as_written == before) sum += pair_hash(t, i, t->u.fcn.vals[i]);
         }
         t->u.fcn.hash = decoded_as_written == before ? sum : 0;
@@ -21101,8 +21058,10 @@ static Value *decode(const char **p) {
         Value *f = mk_fcn(n);
         unsigned before = decoded_as_written;
         for (int i = 0; i < n; i++) {
-            f->u.fcn.keys[i] = decode(p);
-            f->u.fcn.vals[i] = decode(p);
+            Value *k = decode_leaf(p), *x;
+            f->u.fcn.keys[i] = k ? k : decode(p);
+            x = decode_leaf(p);
+            f->u.fcn.vals[i] = x ? x : decode(p);
             if (decoded_as_written == before) sum += pair_hash(f, i, f->u.fcn.vals[i]);
         }
         f->u.fcn.hash = decoded_as_written == before ? sum : 0;
@@ -35745,7 +35704,8 @@ static void worker_expand(StateId idx) {
         w_clean = 0;
     } else {
         cur_level = control->level;
-        cur_state = decode_state(idx);
+        ids_drop();
+        cur_state = expanded_state(idx);   /* as the search: a value interned whole is decoded once, and stored as its id */
         fast_stamp++;   /* what the fast forms keep is of the state before */
         draw_restart(cur_state);
         succ_count = 0;
@@ -35762,6 +35722,7 @@ static void worker_expand(StateId idx) {
         if (succ_count == 0 && check_deadlock) w_clean = 0;
     }
     eval_restore(saved);
+    exp_vals = NULL;
     as_worker = cov_noting = 0;
     if (w_n + printed_room(w_printed.n) > results_room()) w_clean = 0;
     /* The search expands again a state with a successor whose invariant was
@@ -51355,11 +51316,16 @@ static int sat_search(const int *assume, int nassume) {
     }
 }
 
+static int sym_wide;   /* -symbolic: the literal that lets an integer leave 64 bits, 0 if none; a solve assumes it false */
+
 /* Whether the clauses and the assumptions hold together; if they do, sat.model is a witness. */
 static int sat_solve(const int *assume, int nassume) {
     if (!sat.ok) return 0;
     sat.max_learnts = sat.clauses.n / 3.0 + 10000;
-    int status;
+    int lits[nassume + 1], status;
+    if (nassume) memcpy(lits, assume, sizeof(int) * (size_t)nassume);
+    if (sym_wide) lits[nassume++] = sym_wide ^ 1;
+    assume = lits;
     while ((status = sat_search(assume, nassume)) < 0) sat.max_learnts *= 1.1;
     sat_cancel(0);
     return status;
@@ -51510,6 +51476,17 @@ static int *bv_fresh(void) {
     return b;
 }
 
+/* An integer the model does not bound, chosen from Int or Nat, or by Gen, or
+   undefined: a word of 64 bits, where its set has more. Whether an operation
+   may leave 64 bits is asked of words of 32 bits, as TLC's. */
+static int **sym_free;
+static int nsym_free, capsym_free;
+
+static int *bv_free(void) {
+    if (nsym_free == capsym_free) sym_free = xrealloc(sym_free, sizeof(int *) * (size_t)(capsym_free = capsym_free ? 2 * capsym_free : 64));
+    return sym_free[nsym_free++] = bv_fresh();
+}
+
 static int *bv_ite(int c, const int *a, const int *b) {
     if (c == L_TRUE) return (int *)a;
     if (c == L_FALSE) return (int *)b;
@@ -51535,14 +51512,23 @@ static int bv_le(const int *a, const int *b) { return bv_lt(b, a) ^ 1; }
 
 static int sym_ovf_guard = L_TRUE;
 
-static void no_overflow(int ovf) {
-    if (ovf == L_FALSE) return;
-    if (sym_ovf_guard == L_TRUE) {
-        if (ovf == L_TRUE) fail("Symbolic checking cannot represent an integer of more than %d bits.", BW);
-        sat_unit(ovf ^ 1);
-    } else if (sym_ovf_guard != L_FALSE) {
-        sat_add2(sym_ovf_guard ^ 1, ovf ^ 1);
-    }
+/* An operation whose result may leave 64 bits, where one does: its literal,
+   the operator ('+', '-', '*', or 'd' for \div) and its operands. The clause
+   that the result fits holds unless sym_wide is true, which only
+   sym_wide_check assumes, and every other solve assumes false: what a
+   solve says is of the behaviors that stay in 64 bits. */
+typedef struct { int lit, op; const int *a, *b; } Overflow;
+
+static Overflow *sym_ovfs;
+static int nsym_ovfs, capsym_ovfs;
+static struct { int seen, op; int64_t x, y; } sym_left;   /* the first operation found to leave 64 bits: x op y */
+
+static void no_overflow(int ovf, int op, const int *a, const int *b) {
+    int lit = g_and(sym_ovf_guard, ovf);
+    if (lit == L_FALSE) return;
+    if (nsym_ovfs == capsym_ovfs) sym_ovfs = xrealloc(sym_ovfs, sizeof(Overflow) * (size_t)(capsym_ovfs = capsym_ovfs ? 2 * capsym_ovfs : 64));
+    sym_ovfs[nsym_ovfs++] = (Overflow){lit, op, a, b};
+    sat_add2(sym_wide, lit ^ 1);
 }
 
 static int *bv_add_carry(const int *a, const int *b, int carry, int *ovf) {
@@ -51711,8 +51697,8 @@ static int *bv_lin(const int *a, const int *b, int sign, int *s) {
     return w;
 }
 
-static int *bv_add(const int *a, const int *b) { int o, *s = bv_add_carry(a, b, L_FALSE, &o); no_overflow(o); return bv_lin(a, b, 1, s); }
-static int *bv_sub(const int *a, const int *b) { int o, *s = bv_add_carry(a, bv_not(b), L_TRUE, &o); no_overflow(o); return bv_lin(a, b, -1, s); }
+static int *bv_add(const int *a, const int *b) { int o, *s = bv_add_carry(a, b, L_FALSE, &o); no_overflow(o, '+', a, b); return bv_lin(a, b, 1, s); }
+static int *bv_sub(const int *a, const int *b) { int o, *s = bv_add_carry(a, bv_not(b), L_TRUE, &o); no_overflow(o, '-', a, b); return bv_lin(a, b, -1, s); }
 static int *bv_neg(const int *a) { return bv_sub(bv_const(0), a); }
 
 /* The product, in twice the width: it overflows unless the high half
@@ -51734,7 +51720,9 @@ static int *bv_mul(const int *a, const int *b) {
             carry = out;
         }
     }
-    for (int i = BW; i < w; i++) no_overflow(g_xor(acc[i], acc[BW - 1]));
+    int ovf = L_FALSE;
+    for (int i = BW; i < w; i++) ovf = g_or(ovf, g_xor(acc[i], acc[BW - 1]));
+    no_overflow(ovf, '*', a, b);
     return acc;
 }
 
@@ -51901,7 +51889,7 @@ static SVal *sv_int_const(int64_t i) { return sv_const(mk_int(i)); }
 static int64_t atom_code(Value *v) { return 2 * v->u.i + (v->kind == V_MODEL); }
 static Value *atom_value(int64_t code) { return code & 1 ? mk_model((int)(code >> 1)) : mk_str((int)(code >> 1)); }
 
-static _Noreturn void sv_no_big(void) { fail("Symbolic checking cannot take an integer past 64 bits."); }
+static _Noreturn void sv_no_big(Value *v) { fail("Symbolic checking cannot represent an integer of more than 64 bits: %s.", pretty(v)); }
 
 static int sv_class(SVal *s) {
     switch (s->kind) {
@@ -51909,7 +51897,7 @@ static int sv_class(SVal *s) {
         switch (s->value->kind) {
         case V_BOOL: return C_BOOL;
         case V_INT: return C_INT;
-        case V_BIG: sv_no_big();
+        case V_BIG: sv_no_big(s->value);
         case V_STR: case V_MODEL: return C_ATOM;
         case V_TUPLE: case V_FCN: case V_LAMBDA: return C_FCN;
         case V_OPER: return C_NONE;
@@ -51937,7 +51925,7 @@ static SVal *sv_open(SVal *s) {
     switch (v->kind) {
     case V_BOOL: return sv_bool(v->u.i ? L_TRUE : L_FALSE);
     case V_INT: return sv_bits(SV_INT, bv_const(v->u.i));
-    case V_BIG: sv_no_big();
+    case V_BIG: sv_no_big(v);
     case V_STR: case V_MODEL: return sv_bits(SV_ATOM, bv_const(atom_code(v)));
     case V_TUPLE: case V_FCN:
         o = sv_fcn(v->n, v->kind == V_FCN && v->made == MADE_RECORD);
@@ -52147,7 +52135,7 @@ static int sv_lit(SVal *s, Expr *where) {
 }
 
 static int *sv_word(SVal *s, Expr *where) {
-    if (s->kind == SV_UNDEF) { s->kind = SV_INT; s->u.bits = bv_fresh(); }
+    if (s->kind == SV_UNDEF) { s->kind = SV_INT; s->u.bits = bv_free(); }
     if (sv_class(s) != C_INT) fail_at(where, "Symbolic checking expected an integer, but has %s.", class_name(sv_class(s)));
     return sv_open(s)->u.bits;
 }
@@ -52462,8 +52450,8 @@ static SVal *sv_pick(SVal *s, int *g) {
     if (s->kind != SV_INF) fail("Symbolic checking expected a set, but has %s.", class_name(sv_class(s)));
     int *w;
     switch (s->inf) {
-    case INF_INT: *g = L_TRUE; return sv_bits(SV_INT, bv_fresh());
-    case INF_NAT: w = bv_fresh(); *g = w[BW - 1] ^ 1; return sv_bits(SV_INT, w);
+    case INF_INT: *g = L_TRUE; return sv_bits(SV_INT, bv_free());
+    case INF_NAT: w = bv_free(); *g = w[BW - 1] ^ 1; return sv_bits(SV_INT, w);
     case INF_RANGE:
         w = bv_fresh();
         *g = g_and(bv_le(sv_open(s->u.inf.parts[0])->u.bits, w), bv_le(w, sv_open(s->u.inf.parts[1])->u.bits));
@@ -53404,7 +53392,7 @@ static SVal *sym_parts(Expr *e, SCtx sc, int pol) {
         }
         if (any != L_TRUE && r) {
             int c = sv_class(r);
-            SVal *u = c == C_BOOL ? sv_bool(2 * sat_var()) : c == C_INT ? sv_bits(SV_INT, bv_fresh()) : NULL;
+            SVal *u = c == C_BOOL ? sv_bool(2 * sat_var()) : c == C_INT ? sv_bits(SV_INT, bv_free()) : NULL;
             if (u) r = sv_ite(any, r, u);
         }
         return r;
@@ -53566,7 +53554,7 @@ static SVal *sym_native(Def *d, Expr **args, int n, SCtx sc, SCtx at, Expr *call
     if (f == n_leq) return sv_bool(bv_le(x, y));
     if (f == n_geq) return sv_bool(bv_le(y, x));
     if (f == n_mod) return bv_divmod(x, y, &q, &r), sv_bits(SV_INT, r);
-    if (f == n_div) return no_overflow(bv_divmod(x, y, &q, &r)), sv_bits(SV_INT, q);
+    if (f == n_div) return no_overflow(bv_divmod(x, y, &q, &r), 'd', x, y), sv_bits(SV_INT, q);
     if (f == n_pow) {
         int64_t k;
         if (!bv_value(y, &k) || k < 0) fail_at(call, "Symbolic checking supports a ^ b only for a constant b >= 0.");
@@ -54222,6 +54210,52 @@ static int sym_solve(int *assume, int n) {
     return 0;
 }
 
+/* Whether an operation since the last check may leave 64 bits in a
+   behavior the model has, and if it does, the first one, in sym_left. */
+static void sym_wide_check(void) {
+    if (!nsym_ovfs) return;
+    if (!sym_left.seen) {
+        int any = 2 * sat_var(), wide = sym_wide, *lits = NEWN(int, nsym_ovfs + 1);
+        lits[0] = any ^ 1;
+        for (int i = 0; i < nsym_ovfs; i++) lits[i + 1] = sym_ovfs[i].lit;
+        sat_add(lits, nsym_ovfs + 1);
+        int fit = L_TRUE;   /* the words the model does not bound, in 32 bits */
+        for (int i = 0; i < nsym_free; i++)
+            for (int j = 32; j < BW; j++) fit = g_and(fit, g_iff(sym_free[i][j], sym_free[i][31]));
+        int assume[3] = {any, wide, fit};
+        sym_wide = 0;
+        int found = sat_solve(assume, 3);
+        sym_wide = wide;
+        if (found) {
+            int i = 0;
+            while (!lit_true(sym_ovfs[i].lit)) i++;   /* the first: the operations before it are exact */
+            sym_left.seen = 1;
+            sym_left.op = sym_ovfs[i].op;
+            for (int j = 0; j < BW; j++) {
+                sym_left.x |= (int64_t)((uint64_t)lit_true(sym_ovfs[i].a[j]) << j);
+                sym_left.y |= (int64_t)((uint64_t)lit_true(sym_ovfs[i].b[j]) << j);
+            }
+        }
+    }
+    nsym_ovfs = 0;
+}
+
+/* Refuses the model, naming the value, if a behavior of it leaves 64 bits. */
+static void sym_wide_refuse(void) {
+    sym_wide_check();
+    if (!sym_left.seen) return;
+    int64_t x = sym_left.x, y = sym_left.y;
+    const char *big = sym_left.op == 'd' ? "9223372036854775808" : pretty(big_op(mk_int(x), mk_int(y), (char)sym_left.op));   /* \div overflows only on -2^63 \div -1 */
+    fail("Symbolic checking cannot represent an integer of more than 64 bits: %lld %s %lld is %s.", (long long)x,
+         sym_left.op == 'd' ? "\\div" : (char[]){(char)sym_left.op, 0}, (long long)y, big);
+}
+
+/* Asserts l of the behaviors explored, once the operations it rests on are checked. */
+static void sym_assert(int l) {
+    sym_wide_check();
+    sat_unit(l);
+}
+
 /* ---------------------------------------------------------------- symbolic checking */
 
 static long sym_length = 10;
@@ -54629,6 +54663,9 @@ static int symbolic(void) {
         return MANYAN_ERROR;
     }
     sat_init();
+    sym_wide = 2 * sat_var();
+    nsym_ovfs = nsym_free = 0;
+    memset(&sym_left, 0, sizeof sym_left);
     sym_ovf_guard = L_TRUE;
     SVal ***st = NEWN(SVal **, sym_length + 1);
     int **picks = NEWN(int *, sym_length + 1), **enabled = NEWN(int *, sym_length + 1), *nenabled = NEWN(int, sym_length + 1);
@@ -54643,7 +54680,7 @@ static int symbolic(void) {
     if (next_expr) asg_check(next_expr, 0);
     sym_init = 1;
     Branch *init = sym_cinit_name ? sym_constants() : &(Branch){L_TRUE, NULL};
-    if (init) sat_unit(init->guard);
+    if (init) sym_assert(init->guard);
     sym_init = 0;
     for (int i = 0; init && i < nsym_assumes; i++) {   /* of the constants chosen, as Apalache assumes them */
         Unit *u = sym_assumes[i];
@@ -54651,14 +54688,14 @@ static int symbolic(void) {
         if (v->kind == SV_UNDEF) { printf("Error: Evaluating assumption %s failed.\n%s\n", loc_str(u->expr), v->u.err); handler = NULL; return MANYAN_VIOLATION_ASSUMPTION; }
         int l = sv_lit(v, u->expr);
         if (l == L_FALSE) { printf("Error: Assumption %s is false.\n", loc_str(u->expr)); handler = NULL; return MANYAN_VIOLATION_ASSUMPTION; }
-        sat_unit(l);
+        sym_assert(l);
     }
     sym_init = 1;
     if (init) init = act_step(init_expr, root_ctx, "The initial predicate");
     sym_init = 0;
     sym_gen_step = -1;
     if (init) {
-        sat_unit(init->guard);
+        sym_assert(init->guard);
         st[0] = init->next;
     }
     /* stuck: no behavior goes on, which is a deadlock if they are checked */
@@ -54717,7 +54754,7 @@ static int symbolic(void) {
         }
         if (bad >= 0 || dead >= 0 || (prop >= 0 && !(as_tlc && (ninvariants || check_deadlock))) || depth == sym_length || !nactions) break;
         if (kept != L_TRUE && !sym_solve(&kept, 1)) { stuck = outside = 1; break; }   /* no behavior goes on in the model */
-        sat_unit(kept);
+        sym_assert(kept);
         Branch **steps = NEWN(Branch *, nactions), *by = NEWN(Branch, nactions);
         enabled[depth] = NEWN(int, nactions);
         sym_gen_step = depth + 1;
@@ -54730,9 +54767,10 @@ static int symbolic(void) {
         picks[depth] = one_hot(nenabled[depth]);
         Branch step = nenabled[depth] ? merge_branches(by, nenabled[depth], picks[depth]) : (Branch){L_FALSE, NULL};
         if (!sym_solve(&step.guard, 1)) { stuck = 1; break; }
-        sat_unit(step.guard);
+        sym_assert(step.guard);
         st[depth + 1] = step.next;
     }
+    if (bad < 0 && !found) sym_wide_refuse();   /* a violation found is a behavior in 64 bits; that none is, or a deadlock, is of those that stay */
     if (bad >= 0 || dead >= 0) {
         int ok = sym_report(st, picks, nenabled, enabled, depth, bad, violated, from, found + 1);
         handler = NULL;
@@ -57429,7 +57467,7 @@ static SVal *gen_of(Type *t, int n, Expr *at) {
     SVal *r;
     switch (t->kind) {
     case TY_BOOL: return sv_bool(2 * sat_var());
-    case TY_INT: return sv_bits(SV_INT, bv_fresh());
+    case TY_INT: return sv_bits(SV_INT, bv_free());
     case TY_STR: return gen_atom(-1);
     case TY_CONST: return gen_atom(t->var);
     case TY_SET:
@@ -59215,7 +59253,7 @@ static void reset_check(void) {
     Z(capstrs); Z(str_table); Z(str_table_size); Z(shared_nstrs); Z(str_chars); Z(str_chars_used); Z(str_chars_size); Z(str_atoms); Z(typed_models); Z(in_worker); Z(exit_requested); Z(handler);
     Z(error_message); Z(error_expr); Z(error_status); Z(error_module); Z(error_java); Z(stackless); Z(silent_errors);
     Z(parse_probe); Z(java_frames); Z(java_fp); Z(java_applying); Z(java_depth); Z(level_nesting); Z(let_levels); Z(nlet_levels); Z(caplet_levels); Z(fp_trace); Z(fp_depth); Z(fp_stack); Z(fp_frames); Z(nframes); Z(tracking); Z(view_eval); Z(replay_too_many);
-    Z(frames); Z(frozen); Z(capframes); Z(small_ints); Z(root); Z(P); Z(stack_limit); Z(stack_floor); Z(breakpoint); Z(initial_count); Z(unassigned_read); Z(unchanged_enabled); Z(deciding); Z(decided); Z(replay_fps); Z(replay_fresh); Z(apalache_library);
+    Z(frames); Z(frozen); Z(capframes); Z(small_ints); Z(root); Z(P); Z(stack_limit); Z(stack_floor); Z(breakpoint); Z(initial_count); Z(unassigned_read); Z(unchanged_enabled); Z(deciding); Z(decided); Z(replay_fps); Z(replay_fresh);
     Z(tf_nonconstants); Z(pc_jmp); Z(pc_src); Z(pc_nsrc); Z(rd); Z(tz_lines); Z(tz_line); Z(tz_tok); Z(tz_n); Z(tz_next); Z(tz_col); Z(tz_ncol); Z(overrides); Z(noverrides);
     Z(tz_depth); Z(tz_quant); Z(tz_define); Z(tz_expr); Z(tz_end); Z(tz_prev); Z(tz_start); Z(tz_at_line); Z(tz_at_col); Z(pc_gen_error); Z(pc_why); Z(pa_called_at); tz_delim = ""; metadir_small = -1; live_error_at = -1; Z(pp_ind); Z(pp_depth); Z(pa); Z(pst);
     Z(eof_tok); Z(unit_section); Z(binary_nesting); Z(cfg_depth); Z(cfg_nul); Z(fmt_comments); Z(nfmt_comments); Z(fmt_mode); Z(fmt_group); Z(symbolic_mode); Z(wide_ints); Z(sym_cinit_name); Z(modules);
@@ -59285,7 +59323,8 @@ static void reset_check(void) {
     Z(comp_nodes); Z(comp_at); Z(npem_evals); Z(pem_filled); Z(group_pems); Z(group_first); Z(group_npems);
     Z(group_prune); Z(group_found); Z(sat); Z(analyze_stack); Z(analyze_clear); Z(analyze_cap); Z(gates);
     Z(ngates); Z(capgates); Z(lin_slots); Z(nlin_slots); Z(caplin_slots); Z(lin_atoms); Z(nlin_atoms);
-    Z(sum_slots); Z(nsum_slots); Z(capsum_slots); Z(sym_cur); Z(sym_next); Z(sym_shifted); Z(sym_init);
+    Z(sum_slots); Z(nsum_slots); Z(capsum_slots); Z(sym_wide); Z(sym_ovfs); Z(nsym_ovfs); Z(capsym_ovfs);
+    Z(sym_left); Z(sym_free); Z(nsym_free); Z(capsym_free); Z(sym_cur); Z(sym_next); Z(sym_shifted); Z(sym_init);
     Z(sym_gen_step); Z(sym_gens); Z(nsym_gens); Z(sym_at); Z(sym_consts); Z(sym_const_vals); Z(nsym_consts);
     Z(sym_cinit); Z(at_mark); Z(infos); Z(ninfos); Z(capinfos); Z(level_busy); Z(nlevel_busy);
     Z(sym_witnesses); Z(nsym_witnesses); Z(sym_failed); Z(nsym_failed); Z(asg_unknown); Z(asg_depth);
@@ -59445,7 +59484,6 @@ static int check_model(const ManyanOptions *o) {
                      o->fp, o->workers > 1 ? o->workers : 1, o->workers > 1 ? "s" : "", cores);
     stack_limit = o->stack > 0 ? o->stack : 0;
     symbolic_mode = o->symbolic;
-    apalache_library = o->symbolic || o->typecheck;
     sym_cinit_name = o->symbolic ? o->cinit : NULL;
     size_t len = strlen(o->spec);
     char *path = xmalloc(len + 5);
