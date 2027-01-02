@@ -810,11 +810,14 @@ fuzz-workers: manyan
 
 # BENCH_BASE=PATH, the binary of an earlier release BENCH_BASE_NAME, is timed
 # in turn with this one; a spec slower than it fails, but one that
-# BENCH_ALLOW_SLOWER=NAME,... names.
+# BENCH_ALLOW_SLOWER=NAME,... names. Its -jit is measured too, and a spec that
+# takes more instructions with -jit than the base's -jit fails, but one that
+# BENCH_JIT_ALLOW_SLOWER=NAME,... names.
 bench: manyan $(TLA_JAR) $(COMMUNITY)
 	python3 bench/compare.py ./manyan --tlc "$(TLC)" \
 		$(if $(BENCH_BASE),--base $(BENCH_BASE) --base-name $(BENCH_BASE_NAME)) \
 		$(if $(BENCH_ALLOW_SLOWER),--allow-slower $(BENCH_ALLOW_SLOWER)) \
+		$(if $(BENCH_JIT_ALLOW_SLOWER),--jit-allow-slower $(BENCH_JIT_ALLOW_SLOWER)) \
 		$(if $(BENCH_IR_BASE),--ir-engine $(BENCH_IR) --ir-base $(BENCH_IR_BASE))
 
 # tlaplus/Examples, pinned, with the TLAPS modules its CI puts on TLC's

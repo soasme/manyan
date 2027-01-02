@@ -23379,8 +23379,15 @@ static Value *alias_value(Value **st, Value **next, int level, Buf *why, Expr **
     return v;
 }
 
+/* Whether every variable of st has a value: a VIEW has none to read else. */
+static int complete(Value **st) {
+    for (int i = 0; i < nvars; i++) if (!st[i]) return 0;
+    return 1;
+}
+
 /* Whether st has a fingerprint, leaving no trace of having asked. */
 static int fingerprints(Value **st, int level) {
+    if (!complete(st)) return 0;
     EvalState es = eval_save();
     ErrorState er = error_save();
     sigjmp_buf *outer = handler, here;
@@ -27850,6 +27857,7 @@ static Value *constant_value(Expr *e), *evaluated_constant(Expr *e);
 static Value *kept_for_good(Value *v);
 
 enum { LY_ATOM, LY_FCN, LY_REC, LY_SUBSET, LY_SEQ };
+static struct Layout **ly_syml;   /* under SYMMETRY, each variable's layout once for each permutation (ly_permuted) */
 #define LY_ATOM_MAX 65536   /* elements of an atom's universe */
 #define LY_SLOTS_MAX 4096   /* keys of a function, elements of a subset's universe */
 #define LY_SEQ_CAP 16       /* cells of a sequence: a longer one is the engine's (specs/seq-layout) */
@@ -28283,6 +28291,7 @@ static int ly_pack(Layout *l, Value *v, uint64_t *w, int64_t *at) {
                     if (f == l->n) return 0;
                     l->perm[j] = f;
                 }
+                ly_syml = NULL;   /* the permuted layouts, made before its fields had an order, are made again */
             }
             if (l->kind == LY_FCN)
                 for (int j = 0; j < l->n; j++) if (!veq(v->u.fcn.keys[j], l->univ->u.set.elems[j])) return 0;   /* the domain's, in its order */
@@ -30767,8 +30776,8 @@ static Ln *ly_rhs(Expr *e, Ctx c, LyEnv *env, int var) {
                     v->a[1 + k] = ly_val(ly_lower(y->args[1]->args[k], c, env));
                     if (v->a[1 + k]->t == LT_P) ly_fail();
                 }
-            } else if (y->kind == K_CALL && !y->def->replacement && ly_at->l->kind == LY_SEQ && y->args[0]->kind == X_AT
-                       && ((y->def->native == n_append && y->n == 2) || (y->def->native == n_tail && y->n == 1))) {
+            } else if (y->kind == K_CALL && !y->def->replacement && ly_at->l->kind == LY_SEQ
+                       && ((y->def->native == n_append && y->n == 2) || (y->def->native == n_tail && y->n == 1)) && y->args[0]->kind == X_AT) {
                 v = ln_new(y->n == 2 ? LN_APPEND : LN_TAIL, LT_P, y->n);   /* Append(@, e), Tail(@): in place */
                 v->l = ly_at->l;
                 if (y->n == 2 && (v->a[1] = ly_val(ly_lower(y->args[1], c, env)))->t == LT_P) ly_fail();
@@ -31505,7 +31514,7 @@ static void ly_permuted(Layout *l, size_t n, Layout **out) {
     for (size_t p = 0; p < n; p++) {
         out[p] = xmalloc(sizeof *l);
         *out[p] = *l;
-        out[p]->ph = NULL, out[p]->poff = NULL, out[p]->noph = 0, out[p]->kh = NULL;
+        out[p]->ph = NULL, out[p]->poff = NULL, out[p]->noph = 0, out[p]->kh = NULL, out[p]->wh = NULL, out[p]->whas = NULL;   /* of its own: a hash kept by a value's bits is the value's, not its permuted */
     }
     switch (l->kind) {
     case LY_ATOM:
@@ -31521,7 +31530,7 @@ static void ly_permuted(Layout *l, size_t n, Layout **out) {
         break;
     case LY_FCN: case LY_REC:
         for (size_t p = 0; p < n; p++) out[p]->kh = xmalloc(sizeof(uint64_t) * (size_t)(l->n + 1));
-        for (int j = 0; j < l->n; j++) {
+        for (int j = 0; j < l->n && (l->kind == LY_FCN || l->perm); j++) {   /* a record not packed yet has no order of fields, and no value to hash */
             Value *k = l->kind == LY_FCN ? l->univ->u.set.elems[j] : l->names[l->perm[j]];
             int moves = permuted_hashes(k, h, 0, 0);
             uint64_t same = moves ? 0 : elem_hash(k);
@@ -31683,10 +31692,10 @@ static void ly_sym_hashes(int i, const uint64_t *v, uint64_t *h) {
 
 static uint64_t ly_fp_sym(const uint64_t *w) {
     size_t n = (size_t)nsymmetry;
+    if (!ly_sfps) ly_sfps = xmalloc(sizeof(uint64_t) * n), ly_csym = xmalloc(sizeof(uint64_t) * (size_t)nvars * n);
     if (!ly_syml) {
-        ly_syml = xmalloc(sizeof *ly_syml * (size_t)nvars * n), ly_sfps = xmalloc(sizeof(uint64_t) * n);
-        ly_csym = xmalloc(sizeof(uint64_t) * (size_t)nvars * n);
-        int depth = 0;
+        ly_syml = xmalloc(sizeof *ly_syml * (size_t)nvars * n);
+        int depth = 0;   /* made again with the layouts, whose depth a record's fields can change */
         for (int i = 0; i < nvars; i++) depth = depth > ly_depth(layouts[i]) ? depth : ly_depth(layouts[i]);
         ly_vh = xmalloc(2 * n * sizeof *ly_vh * (size_t)depth), ly_vq = xmalloc(n * sizeof *ly_vq * (size_t)(depth + 1));
         for (int i = 0; i < nvars; i++) ly_permuted(layouts[i], n, ly_syml + (size_t)i * n);
@@ -40131,7 +40140,7 @@ static void sim_print(States *trace) {
     sim_printing = 1;
     message(2121, M_ERROR, "The behavior up to this point is:\n");
     for (int i = 0; i < trace->n; i++) {
-        if (view_expr) fingerprint(trace->a[i], i + 1);   /* TLC evaluates the VIEW of each state it prints */
+        if (view_expr && complete(trace->a[i])) fingerprint(trace->a[i], i + 1);   /* TLC evaluates the VIEW of each state it prints, but one not completely specified */
         print_numbered(i + 1, trace->act[i], trace->a[i], i ? trace->a[i - 1] : NULL, trace->a[i + (i + 1 < trace->n)]);
     }
     sim_printing = 0;
