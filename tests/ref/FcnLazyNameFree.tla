@@ -1,7 +1,7 @@
 ---- MODULE FcnLazyNameFree ----
 \* A LET operator's call on a function over Nat with a name as an argument is read as the LETs of its parameters
-\* where a binder around the LET or between the LET and the call has bound the name (exprs): a variable is not one, as a
-\* definition of the module could be an operator of its name, so the invariant is not proved.
+\* where the name is bound to a value: by a binder around the LET or between the LET and the call (exprs), or a
+\* variable, which no definition of the module is named as.
 EXTENDS Integers
 VARIABLE n
 Init == n = 1

@@ -160,9 +160,10 @@ in TLA⁺ (a first step may stutter). A quantifier over all values that TLC refu
 is (`\E x \in {e} : P`, `TRUE`, `e`, `\E x \in S : P`; `Expr.onePoint`, with `e` not mentioning
 `x`, `P` reading `x` as a constant: `x'` is `x`), so the proofs of the bounded forms apply;
 `den_onePoint` says it means the same in every model (Specifying Systems §16.1). So is
-`[f EXCEPT ![k] = @]`, of a function written as `[x \in S |-> e]`, a record or a tuple and a key `k` that is a number
-or a string: `f` (`Expr.exceptSelf`, `except_at_self`), whether or not `k` is in `f`'s domain, as `@` is read only
-where it is.
+`[f EXCEPT ![k] = @]`, of a function written as `[x \in S |-> e]`, a record or a tuple and a key `k` that is a number,
+a string or a name bound to a value (a variable or a binder's; `Expr.isBound`, `scopeOf_notOp`): `f` (`Expr.exceptSelf`,
+`except_at_self`), whether or not `k` is in `f`'s domain, as `@` is read only where it is. A key that is an operator of
+the module is left as it is (`tests/ref/ExceptSelfKeyOp`).
 `e = e` and `e # e`, where `e` has a quantifier over all values or names a definition that has one
 (`C == CHOOSE x : TRUE`, a `LET`), are read as `TRUE` and `FALSE`, and so are `e \/ TRUE`, `e /\ FALSE`,
 `e => TRUE` and `FALSE => e` (`Expr.openNode`, in `Expr.onePoint`; a `LET` of such a definition that the
@@ -1262,23 +1263,16 @@ module is `flat` and not `enab` and a world answers `ENABLED`, `EnvRep` stands f
 deep enough for the search) give it. Each theorem about a world the search runs in has it (`BoxOk.enabledOk`,
 `mkModel_enabledOk`).
 
-`Core.cdot`: `A \cdot B` of actions of the fragment, where the module has no recursive function or operator (`Kinds.flat`, `Kinds.enab`): a step from `s` to `u` through some state `t` that `A` allows from `s` and `B` allows to `u`
+`Core.cdot`: `A \cdot B` of actions of the fragment, where the module has no recursive function (`Kinds.flat`) or no recursive operator (`Kinds.enab`): a step from `s` to `u` through some state `t` that `A` allows from `s` and `B` allows to `u`
 (*Specifying Systems* §16.2.3, `law_cdot`). `ref` answers it from the world's search (`cdotBy`): it enumerates the states
 `A` allows from `s` (`Gen.cdotStates`, `genStates`, every variable given a value, else `unknown`) and keeps
 those `B` allows to `u`. `cdot_rep` says that is what `den` has it mean, in every model, `cdotOk_oracle` carries
-it to the world's depth as `enabledOk_oracle` does `ENABLED`'s, and `cdotOk_world` and `allows_cdot` give
+it to the world's depth as `enabledOk_oracle` does `ENABLED`'s (beside a recursive operator the names already stand for the search's depth, `Kinds.shift`, so an operand may read it, a `LET` or a definition that reads another), and `cdotOk_world` and `allows_cdot` give
 `states_complete` the states `A` allows from `s` and `B` from each of them (`CdotOk`), so enumeration lists each
-state `A \cdot B` allows. `tests/ref/ActCdot`, `ActCdotOrder` pin it.
+state `A \cdot B` allows. `tests/ref/ActCdot`, `ActCdotOrder`, `ActCdotBadFact` (an operand reads the recursive operator), `ActCdotBadLet` (a `LET`), `ActCdotChain` (a definition that reads another) pin it.
 
-`Core.cdotU`: `A \cdot B` where the module has a recursive operator (`Kinds.cdotU`, `cdotOf`), whose meaning at the search's
-depth is not the claim's, so the environment is carried to that depth, `EnvRep.raise_unread`, with each name the operands
-mention meaning the same. Those are the names of `Kinds.ag`: reserved, a definition that reads no definition (`Kinds.clean`,
-`cleanOf`), or bound neither as a definition nor as a parameter (`Kinds.bound`). What the carry needs, `EnvRep` keeps: the
-module's definitions at each depth and the names they agree on (`ModClean`, from `ModOk.hcl`, asked by `cleanOk?`), an
-entry for a parameter or a `LET` name that is no `ag` name (`Kinds.Free`), and no operator, operator argument or recursive
-function (`θ.cdotU = false`). `tests/ref/ActCdotBad`, `ActCdotBadInline` pin it proved; `ActCdotBadFact` (an operand reads
-the recursive operator) and `ActCdotBadLet` (a `LET`) stay `not proved`, and so does an operand that reads a definition
-which reads another.
+`tests/ref/ActCdotBadFun` (a recursive function read beside a recursive operator and `\cdot`: the function is not carried to the search's depth, so `Core.cdot`
+asks `Kinds.enab` or `Kinds.flat` and the module is not of the fragment) stays `not proved`, as `BookLambdaRecFun` does; `ActCdotBad`, `ActCdotBadInline` are proved by `Core.cdot`.
 
 `enabledAt_marked`: `ENABLED A` where an instance `I == INSTANCE N WITH
 x <- e` marks `A`, its twin `T` of the fragment, is *Specifying Systems*'
@@ -1422,8 +1416,8 @@ or set ref keeps unevaluated (`tests/ref`):
   element and `{}` apart (`eq_set_empty`) as every model does. That proves `FragUnion` Outside, `UNION {{[i \in Nat |-> i]}} # {}`, and
   `{} # UNION {{[i \in Nat |-> i]}}`, `(UNION {{[i \in Nat |-> i]}} = {}) = FALSE`, `UNION {{Nat, {n}}} # {}` and `UNION {{}, {[i \in Nat |-> i]}} # {}`. No `LRep` stands for
   such a set, so `=` of it and a set other than `{}` is not read (ref leaves `{F, G}` of two functions kept unevaluated `unknown` as it is).
-  Open: a record that holds a record. The violated half
-  of an invariant `invL?` (not `topF?`) reads has no twin: such a violation still prints `not proved: its violation ... is not covered`.
+  Open: a record that holds a record. The violated half of an invariant `invL?` reads is `model_invariant_violated_lazy`
+  (`tests/ref/ExceptSelfBad`).
 - An operator passed to an operator that takes one, `LET F(Op(_)) == Op({{1},{2}}) IN F(SUBSET)`
   (E:59): `Kinds` is by name, so `Op` is a set for `F` and not for another caller.
 - One guess of kinds `θ` for the module (`kindsAt`): `kindsOf` of the definitions its claims (assumptions,

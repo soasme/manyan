@@ -104,6 +104,8 @@ InstEnabled
 BookInstance
 BookCall
 BookLambda
+BookLambdaRec
+BookLambdaRecFun
 SubsetSet
 EnabledInv
 FiniteSet
@@ -204,6 +206,8 @@ SsWfPrimed
 MutualRecursive
 OpBare
 NoNext
+NoNextInit
+NoNextCons
 ExtLocal
 RefineMap
 DefReplaced
@@ -261,6 +265,8 @@ ActCdotBad
 ActCdotBadInline
 ActCdotBadFact
 ActCdotBadLet
+ActCdotChain
+ActCdotBadFun
 ActCdotRec
 ActCdotRecIn
 ActCdotOpen
@@ -354,6 +360,10 @@ ExceptSelf
 ExceptSelfKey
 ExceptSelfBad
 FcnLazyNameFree
+ExceptSelfKeyPlus
+ExceptSelfKeyOp
+ExceptSelfKeyRec
+FcnLazyNameOp
 InstAssumeUndef
 InstAssumeUndefEmpty
 InstAssumeDef
