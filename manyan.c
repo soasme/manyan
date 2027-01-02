@@ -30205,15 +30205,17 @@ static LyPlace ly_place(Ln *x) {
    width keys and a value, empty where the value is LY_MEMO_NONE. Many
    states hold one history, so the same key is asked again (by half of
    the asks in MCSequential), and a node whose entries are not asked again
-   is not kept: its table is dropped once it has LY_MEMO_TRIAL entries, and
-   doubled trials after, if fewer than 1 in LY_MEMO_HITS of its asks found one. */
+   is not kept: its table is dropped when, with LY_MEMO_TRIAL entries and
+   again with twice as many, fewer than 1 in LY_MEMO_HITS of its asks have
+   found one (a model whose states hold few values asks them again late, but
+   its table is small). */
 #define LY_MEMO_NONE INT32_MIN
-#define LY_MEMO_TRIAL 4096
+#define LY_MEMO_TRIAL 65536
 #define LY_MEMO_HITS 8
 typedef struct LyMemo {
     size_t size, n, asked, found, trial;   /* slots, entries; asks and finds since its table was made; n at the next trial */
     int32_t *slots;
-    int width, off;
+    int width, off, missed;   /* missed: trials in a row that found too few */
     int64_t last_val;   /* the value of the last key asked, which is the width words after the node: the state asks it again */
     int has_last;
     int64_t last[];
@@ -30245,7 +30247,8 @@ static void ly_memo_put(LyMemo *m, int width, const int64_t *key, uint64_t h, in
     for (int i = 0; i < width; i++) if (!ly_memo_fits(key[i])) return;
     if (m->n >= m->trial) {   /* a table that is not asked again is dropped, and the node's asks go to the engine */
         m->trial *= 2;
-        if (m->found * LY_MEMO_HITS < m->asked) {
+        m->missed = m->found * LY_MEMO_HITS < m->asked ? m->missed + 1 : 0;
+        if (m->missed == 2) {
             xfree(m->slots), m->slots = NULL, m->size = m->n = 0, m->off = 1;
             return;
         }

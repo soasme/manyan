@@ -28,8 +28,8 @@ name, is the same and will go.
   each permutation, are held to 128 MiB all together: past that a layout
   walks its values each time. The results of evaluations it leaves to the
   engine are kept for each node by the ids of its inputs, and a node whose
-  results are not asked again (1 in 8 of the asks since found one, once it
-  has 4096) stops keeping them. A successor outside the model has its
+  results are not asked again (fewer than 1 in 8 of the asks found one, at
+  65536 entries and at twice as many) stops keeping them. A successor outside the model has its
   invariants checked each time it is found, as TLC does.
 - One worker only for the packed search; with `-workers`, `-simulate`,
   `-coordinator`, `-partitions` or a temporal property (whose check would
