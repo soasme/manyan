@@ -132,6 +132,7 @@ NO_ORACLE = {
     "stdlib/quint_modules_apalache.tla": "TLC has Apalache's module only on apalache.jar's class path; with it TLC prints the same (checked by hand)",
     "stdlib/quint_modules_variants.tla": "TLC has Apalache's Variants only on apalache.jar's class path; with it TLC prints the same (checked by hand)",
     "modules/monolith_apalache.tla": "TLC has Apalache's module only on apalache.jar's class path",
+    "stdlib/apalache_gen_warned.tla": "Manyan warns that Gen is {}, which TLC, given the module, does not",
     "stdlib/pick_successor_joined.tla": "TLC evaluates this Next again and again until its stack overflows, before it prompts",
 }
 

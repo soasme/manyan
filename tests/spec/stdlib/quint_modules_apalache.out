@@ -1,3 +1,4 @@
+Warning: Gen(n) is {} in explicit state, which has no types to make a value of: use -symbolic.
 Finished computing initial states: 1 distinct state generated.
 Error: Invariant Inv is violated.
 Error: The behavior up to this point is:

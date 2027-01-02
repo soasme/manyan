@@ -15877,7 +15877,7 @@ static int is_fold_set(Def *d) {
     return apalache_op(d, "ApaFoldSet") || (d->mod && d->mod->name == folds_name && !strcmp(S(d->name), "__ApalacheFoldSet"));
 }
 
-static int gen_name;
+static int gen_name, gen_warned;
 static int is_gen(Def *d) {
     if (!gen_name) gen_name = intern("Gen");
     return d->name == gen_name && apalache_op(d, "Gen");
@@ -16396,6 +16396,10 @@ static Value *call_own(Def *d, Expr **args, int n, Ctx c, Expr *call) {
         return table_apply(d->value, vals, n);
     }
     if (ngen_values && is_gen(d)) return gen_value(call);
+    if (!gen_warned && !symbolic_mode && is_gen(d)) {
+        gen_warned = 1;
+        message(1000, M_WARNING, "Gen(n) is {} in explicit state, which has no types to make a value of: use -symbolic.\n");
+    }
     if (d->kind == D_FCN) {
         if (d->local != 2 && d->level == 0 && d->cache) return d->cache;
         if (d->local != 2 && !d->scoped && !c.inst && def_level(d) == 1) return state_def(d);   /* of the state: once in it */
@@ -59198,7 +59202,7 @@ static void reset_check(void) {
     Z(capstrs); Z(str_table); Z(str_table_size); Z(shared_nstrs); Z(str_chars); Z(str_chars_used); Z(str_chars_size); Z(str_atoms); Z(typed_models); Z(in_worker); Z(exit_requested); Z(handler);
     Z(error_message); Z(error_expr); Z(error_status); Z(error_module); Z(error_java); Z(stackless); Z(silent_errors);
     Z(parse_probe); Z(java_frames); Z(java_fp); Z(java_applying); Z(java_depth); Z(level_nesting); Z(let_levels); Z(nlet_levels); Z(caplet_levels); Z(fp_trace); Z(fp_depth); Z(fp_stack); Z(fp_frames); Z(nframes); Z(tracking); Z(view_eval); Z(replay_too_many);
-    Z(frames); Z(frozen); Z(capframes); Z(small_ints); Z(root); Z(P); Z(stack_limit); Z(stack_floor); Z(breakpoint); Z(initial_count); Z(unassigned_read); Z(unchanged_enabled); Z(deciding); Z(decided); Z(replay_fps); Z(replay_fresh);
+    Z(frames); Z(frozen); Z(capframes); Z(small_ints); Z(root); Z(P); Z(stack_limit); Z(stack_floor); Z(breakpoint); Z(initial_count); Z(unassigned_read); Z(unchanged_enabled); Z(deciding); Z(decided); Z(replay_fps); Z(replay_fresh); Z(gen_warned);
     Z(tf_nonconstants); Z(pc_jmp); Z(pc_src); Z(pc_nsrc); Z(rd); Z(tz_lines); Z(tz_line); Z(tz_tok); Z(tz_n); Z(tz_next); Z(tz_col); Z(tz_ncol); Z(overrides); Z(noverrides);
     Z(tz_depth); Z(tz_quant); Z(tz_define); Z(tz_expr); Z(tz_end); Z(tz_prev); Z(tz_start); Z(tz_at_line); Z(tz_at_col); Z(pc_gen_error); Z(pc_why); Z(pa_called_at); tz_delim = ""; metadir_small = -1; live_error_at = -1; Z(pp_ind); Z(pp_depth); Z(pa); Z(pst);
     Z(eof_tok); Z(unit_section); Z(binary_nesting); Z(cfg_depth); Z(cfg_nul); Z(fmt_comments); Z(nfmt_comments); Z(fmt_mode); Z(fmt_group); Z(symbolic_mode); Z(wide_ints); Z(sym_cinit_name); Z(modules);

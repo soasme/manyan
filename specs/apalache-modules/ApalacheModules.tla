@@ -24,9 +24,8 @@ VariantFilter(t, S) ==
 
 MkSeq(n, F(_)) == [i \in 1..n |-> F(i)]
 FunAsSeq(f, len, cap) ==
-    LET m == IF len < cap THEN len ELSE cap
-    IN IF Bug = "cap" THEN MkSeq(cap, LAMBDA i : f[i])  \* past the function's domain
-       ELSE MkSeq(m, LAMBDA i : f[i])
+    IF Bug = "len" THEN MkSeq(cap, LAMBDA i : f[i])  \* ignores len
+    ELSE SubSeq(MkSeq(cap, LAMBDA i : f[i]), 1, len)
 SetAsFun(R) ==
     LET D == { x : <<x, y>> \in R }
         U == { y : <<x, y>> \in R }
@@ -77,13 +76,11 @@ OrElse == VariantGetOrElse(t, V, d) = IF p[1] = t THEN p[2] ELSE d
 \* Only the elements tagged t, without their tag.
 Filter == VariantFilter(t, Encoded(S)) = RefFilter(t, S)
 
-\* MkSeq n F is <<F(1), .., F(n)>>; FunAsSeq reads the first Min(len, cap) of a function.
+\* MkSeq n F is <<F(1), .., F(n)>>; FunAsSeq takes the first len of f[1..cap], f having them all.
 Sequences_ == /\ MkSeq(n, LAMBDA i : 2 * i) = [i \in 1..n |-> 2 * i]
               /\ Len(MkSeq(n, LAMBDA i : i)) = n
               /\ LET f == [i \in 1..3 |-> i * i] IN
-                   \A len \in 0..3, cap \in 0..3 :
-                     LET m == IF len < cap THEN len ELSE cap
-                     IN FunAsSeq(f, len, cap) = [i \in 1..m |-> i * i]
+                   \A len \in 0..3 : FunAsSeq(f, len, 3) = [i \in 1..len |-> i * i]
 
 \* A set of pairs becomes a function that agrees with it, over its first components.
 AsFun == LET F == SetAsFun(S) IN
