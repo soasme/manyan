@@ -26,11 +26,15 @@ name, is the same and will go.
   of the engine's trees, the check going on meanwhile, in the workers too.
 - The hashes of a value by its bits, which under SYMMETRY are a table for
   each permutation, are held to 128 MiB all together: past that a layout
-  walks its values each time. The results of evaluations it leaves to the
-  engine are kept for each node by the ids of its inputs, and a node whose
-  results are not asked again (fewer than 1 in 8 of the asks found one, at
-  65536 entries and at twice as many) stops keeping them. A successor outside the model has its
-  invariants checked each time it is found.
+  walks its values each time.
+- What the lowered code leaves to the engine is computed once for what it
+  reads: an expression that reads only the state, once for each state,
+  whatever loop it is in; one that reads a quantifier's name, once for each
+  value of the name in a row, and for a quantifier over a constant set, once
+  for each element. The engine computes the rest each time it is asked, so
+  a value that many states share is computed again for each. The values it
+  interns for the results share the parts they have in common. A successor
+  outside the model has its invariants checked each time it is found.
 - One worker only for the packed search; with `-workers`, `-simulate`,
   `-coordinator`, `-partitions` or a temporal property (whose check would
   unpack each state again) the packed search is off, and the JIT runs alone.

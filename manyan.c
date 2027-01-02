@@ -28879,7 +28879,6 @@ typedef struct LnCold {
     Expr *e;             /* LN_EVAL: the expression, in c, its inputs a[i] bound to defs[i] */
     Ctx c;
     Def **defs;
-    struct LyMemo *memo;
     /* SN_EXISTS, LN_EXISTS, LN_FORALL over a subset: the first conjuncts of
        its body that read only its bound name, and for each element, by
        rank, whether they are known to hold, or not to */
@@ -28889,7 +28888,9 @@ typedef struct LnCold {
     int **lists;         /* LN_ELEMS: each set's elements' ids, by its id, where tab holds their number + 1 */
     unsigned stamp;      /* LN_KEPT: the state its value k2 is of */
     struct Ln *folded;   /* what ly_fold_consts made of it */
-    int k2;
+    int k2;              /* LN_KEPT: its value; LN_EVAL: its value, where kept */
+    char kept;           /* LN_EVAL: k2 is the value of the state and slots it reads */
+    struct LyPin *pin;   /* LN_EVAL that reads only the bound name of a quantifier over a constant set: its value for each element */
     int64_t *ival;       /* LN_TOINT of an atom read: each rank's integer, where tab is 1 */
     /* LN_FILTER, LN_IMAGE: the bound slots it reads (ndeps -1: it reads the
        successor, so nothing is kept; 0, not yet known, deps NULL), and
@@ -29510,6 +29511,33 @@ static Ln *ly_unless(int op, Ln *slot, Ln *t, Ln *y) {
     return both;
 }
 
+/* An engine evaluation that reads no state and no bound name but the one of
+   a quantifier over a constant set is a function of the set's elements: its
+   value for each is computed when first asked, once for the model. */
+typedef struct LyPin { int n, slot; int *ids, *val; } LyPin;   /* ids ascending; val: the value + 1, 0 not yet */
+
+static int ly_reads_slot(Ln *x, int slot) {
+    if (!x) return 0;
+    if (x->op == LN_SLOT) return x->k == slot;
+    for (int i = 0; i < x->n; i++) if (ly_reads_slot(x->a[i], slot)) return 1;
+    return 0;
+}
+
+static int ly_only_slot(Ln *x, int slot);
+static int ly_cmp_int(const void *a, const void *b) { return (*(const int *)a > *(const int *)b) - (*(const int *)a < *(const int *)b); }
+
+static void ly_pin(Ln *q, Ln *y, int depth) {
+    if (!y || depth > 256) return;
+    for (int i = 0; i < y->n; i++) ly_pin(q, y->a[i], depth + 1);
+    if (y->op != LN_EVAL || y->z->pin || !ly_only_slot(y, q->slot) || !ly_reads_slot(y, q->slot)) return;
+    LyPin *p = xcalloc(1, sizeof *p);
+    p->n = q->a[0]->z->ndom, p->slot = q->slot;
+    p->ids = xmalloc(sizeof(int) * (size_t)p->n), p->val = xcalloc((size_t)p->n, sizeof(int));
+    memcpy(p->ids, q->a[0]->z->dom, sizeof(int) * (size_t)p->n);
+    qsort(p->ids, (size_t)p->n, sizeof(int), ly_cmp_int);
+    y->z->pin = p;
+}
+
 /* A quantifier op of e over its names to the i-th, around what body lowers
    its body to: nested, the first name innermost, as for_bindings varies it
    fastest. */
@@ -29527,6 +29555,7 @@ static Ln *ly_quant(int op, Expr *e, int i, Ctx c, LyEnv *env, Def **defs, Expr 
     *p = (LyEnv){.d = defs[i], .n = s, .next = env};
     x->a[1] = ly_quant(op, e, i - 1, c, p, defs, sets, body);
     if (gone) x->a[1] = ly_unless(op, s, gone, x->a[1]);
+    if (x->a[0]->op == LN_CONST && x->a[0]->z->ndom) ly_pin(x, x->a[1], 0);
     Ln *y = x->a[1];   /* \A stops at what fails a filter: only \E filters */
     if (op == LN_EXISTS || op == SN_EXISTS) {
         int and = op == LN_EXISTS ? LN_AND : SN_AND;
@@ -30115,8 +30144,8 @@ static int ly_reads(Ln *x, int *r, int *nr, int *b, int *nb, int cap, int depth)
     return 1;
 }
 
-/* Whether x's words, made before, are of the state and the slots it reads
-   now; else noted as being made. */
+/* Whether x's words or value, made before, are of the state and the slots
+   it reads now; else noted as being made. */
 static int ly_made(Ln *x) {
     if (!x->z->ndeps) {
         int r[64], b[64], nr = 0, nb = 0;
@@ -30132,7 +30161,7 @@ static int ly_made(Ln *x) {
         }
         x->z->made_gen = ly_cgen - 1;
     }
-    if (x->z->ndeps < 0 || !x->z->words) return 0;
+    if (x->z->ndeps < 0 || !(x->z->words || x->z->kept)) return 0;
     int same = x->z->made_gen == ly_cgen;
     for (int i = 0; same && i < x->z->ndeps - 1; i++) same = x->z->depv[i] == ly_frame[x->z->deps[i]];
     if (!same) x->z->made_gen = ly_cgen - 1;   /* not made, until made whole again */
@@ -30209,27 +30238,6 @@ static LyPlace ly_place(Ln *x) {
     ly_fail();
 }
 
-/* The evaluations the engine does for lowered code, kept by their inputs'
-   ids (or Booleans' or integers' values), as words of 32 bits, a slot
-   width keys and a value, empty where the value is LY_MEMO_NONE. Many
-   states hold one history, so the same key is asked again (by half of
-   the asks in MCSequential), and a node whose entries are not asked again
-   is not kept: its table is dropped when, with LY_MEMO_TRIAL entries and
-   again with twice as many, fewer than 1 in LY_MEMO_HITS of its asks have
-   found one (a model whose states hold few values asks them again late, but
-   its table is small). */
-#define LY_MEMO_NONE INT32_MIN
-#define LY_MEMO_TRIAL 65536
-#define LY_MEMO_HITS 8
-typedef struct LyMemo {
-    size_t size, n, asked, found, trial;   /* slots, entries; asks and finds since its table was made; n at the next trial */
-    int32_t *slots;
-    int width, off, missed;   /* missed: trials in a row that found too few */
-    int64_t last_val;   /* the value of the last key asked, which is the width words after the node: the state asks it again */
-    int has_last;
-    int64_t last[];
-} LyMemo;
-
 /* Whether v holds no lazy value, however deep. */
 static int ly_concrete(Value *v, int depth) {
     if (depth > 64 || v->kind >= V_LAZY) return 0;   /* a lazy set, a function or operator kept as its definition */
@@ -30242,85 +30250,30 @@ static int ly_concrete(Value *v, int depth) {
     return 1;
 }
 
-static int64_t ly_memo_last(LyMemo *m, const int64_t *key, int64_t v) {
-    memcpy(m->last, key, sizeof(int64_t) * (size_t)m->width);
-    m->last_val = v, m->has_last = 1;
-    return v;
-}
-
-static int ly_memo_fits(int64_t v) { return v == (int32_t)v && v != LY_MEMO_NONE; }
-
-/* key, asked with hash h and found to be r, kept unless the node is not. */
-static void ly_memo_put(LyMemo *m, int width, const int64_t *key, uint64_t h, int64_t r) {
-    if (m->off || !ly_memo_fits(r)) return;
-    for (int i = 0; i < width; i++) if (!ly_memo_fits(key[i])) return;
-    if (m->n >= m->trial) {   /* a table that is not asked again is dropped, and the node's asks go to the engine */
-        m->trial *= 2;
-        m->missed = m->found * LY_MEMO_HITS < m->asked ? m->missed + 1 : 0;
-        if (m->missed == 2) {
-            xfree(m->slots), m->slots = NULL, m->size = m->n = 0, m->off = 1;
-            return;
-        }
-    }
-    if (!m->size || (m->n + 1) * 4 > m->size * 3) {   /* grown, its entries put again */
-        size_t size = m->size ? m->size * 2 : 64, w = (size_t)width + 1;
-        int32_t *g = xmalloc(size * w * sizeof *g);
-        for (size_t j = 0; j < size; j++) g[j * w + (size_t)width] = LY_MEMO_NONE;
-        for (size_t j = 0; j < m->size; j++) {
-            const int32_t *k = m->slots + j * w;
-            if (k[width] == LY_MEMO_NONE) continue;
-            uint64_t gh = 0;
-            for (int i = 0; i < width; i++) gh = fmix(gh + (uint64_t)(int64_t)k[i]);
-            size_t t = gh & (size - 1);
-            while (g[t * w + (size_t)width] != LY_MEMO_NONE) t = (t + 1) & (size - 1);
-            memcpy(g + t * w, k, w * sizeof *g);
-        }
-        xfree(m->slots);
-        m->slots = g, m->size = size;
-    }
-    size_t w = (size_t)width + 1, j = h & (m->size - 1);
-    while (m->slots[j * w + (size_t)width] != LY_MEMO_NONE) j = (j + 1) & (m->size - 1);
-    for (int i = 0; i < width; i++) m->slots[j * w + (size_t)i] = (int32_t)key[i];
-    m->slots[j * w + (size_t)width] = (int32_t)r;
-    m->n++;
-}
-
 static Value **ly_own;   /* the state ly_eval_generic computes in: its inputs' variables */
 
-static int64_t ly_eval_keyed(Ln *x, const int64_t *key);
+static int64_t ly_eval_made(Ln *x, const int64_t *key);
+
+static int *ly_pinned(Ln *x);
 
 static __attribute__((noinline)) int64_t ly_eval_generic(Ln *x) {   /* out of ly_id, whose frames its keys would widen */
+    int *at = ly_pinned(x);
+    if (at ? *at : ly_made(x)) return at ? *at - 1 : x->z->k2;
     int64_t key[16];
     if (x->n > 15) ly_fail();
     for (int i = 0; i < x->n; i++) {
         if (x->a[i]->t == LT_P) ly_fail();
         key[i] = ly_id(x->a[i]);   /* an id, or a Boolean's or an integer's value */
     }
-    return ly_eval_keyed(x, key);
+    int64_t r = ly_eval_made(x, key);
+    if (at) *at = (int)r + 1;
+    return r;
 }
 
-/* x's value, its inputs' ids (or Booleans' or integers' values) key: kept
-   by them, else the engine's. */
+/* x's value as the engine computes it, its inputs' ids (or Booleans' or
+   integers' values) the key, a state variable's among them. */
 static int64_t ly_eval_keyed(Ln *x, const int64_t *key) {
     if (x->n > 15) ly_fail();
-    LyMemo *m = x->z->memo;
-    if (!m) m = x->z->memo = xcalloc(1, sizeof *m + sizeof(int64_t) * (size_t)x->n), m->width = x->n, m->trial = LY_MEMO_TRIAL;
-    if (m->has_last && !memcmp(m->last, key, sizeof(int64_t) * (size_t)x->n)) return m->last_val;
-    uint64_t h = 0;
-    for (int i = 0; i < x->n; i++) h = fmix(h + (uint64_t)key[i]);
-    if (m->size) {
-        m->asked++;
-        for (size_t j = h & (m->size - 1);; j = (j + 1) & (m->size - 1)) {
-            const int32_t *k = m->slots + j * (size_t)(m->width + 1);
-            if (k[m->width] == LY_MEMO_NONE) break;
-            int same = 1;
-            for (int i = 0; same && i < m->width; i++) same = k[i] == key[i];
-            if (same) {
-                m->found++;
-                return ly_memo_last(m, key, k[m->width]);
-            }
-        }
-    }
     /* computed by the engine, its inputs bound: a state variable's as a
        state of its own, which the engine's caches of the state (memo_epoch,
        fast_stamp) take for another, before and after */
@@ -30358,8 +30311,27 @@ static int64_t ly_eval_keyed(Ln *x, const int64_t *key) {
         r = v->u.i;
     } else r = lid(v);
     eval_restore(es);
-    ly_memo_put(m, x->n, key, h, r);
-    return ly_memo_last(m, key, r);
+    return r;
+}
+
+/* x's value, kept. It is a function of the state and of the bound slots x
+   reads (ly_reads), so it is not computed again while they are the same,
+   as a filter's words are not (ly_made): a node that reads no bound name
+   runs once for a state, one that reads a name once for each run of its
+   value. A pinned node is kept by its element instead. */
+static int64_t ly_eval_made(Ln *x, const int64_t *key) {
+    int64_t r = ly_eval_keyed(x, key);
+    if (!x->z->pin) ly_made_now(x), x->z->k2 = (int)r, x->z->kept = 1;
+    return r;
+}
+
+/* Where x's value for the element its slot holds is kept, if x is pinned and the slot holds an element. */
+static int *ly_pinned(Ln *x) {
+    LyPin *p = x->z->pin;
+    if (!p) return NULL;
+    int v = (int)ly_frame[p->slot];
+    int *at = bsearch(&v, p->ids, (size_t)p->n, sizeof(int), ly_cmp_int);
+    return at ? p->val + (at - p->ids) : NULL;
 }
 
 static int ly_b(Ln *x);
@@ -32484,7 +32456,13 @@ static void cr_write(void *l, uint64_t *w, int64_t at, int id) { ly_write(l, w, 
 static void cr_write_int(void *l, uint64_t *w, int64_t at, int64_t v) { ly_write_int(l, w, at, v); }
 static void cr_place(void *x, uint64_t **w, int64_t *at) { LyPlace p = ly_place(x); *w = p.w, *at = p.at; }
 static int64_t cr_count(void *s) { return ly_count(s); }
-static int64_t cr_eval(void *x, const int64_t *key) { return ly_eval_keyed(x, key); }
+static int64_t cr_eval(void *x, const int64_t *key) {
+    int *at = ly_pinned(x);
+    if (at ? *at : ly_made(x)) return at ? *at - 1 : ((Ln *)x)->z->k2;
+    int64_t r = ly_eval_made(x, key);
+    if (at) *at = (int)r + 1;
+    return r;
+}
 static int64_t cr_read(void *x, uint64_t *w, int64_t at) { return ly_read(x, (LyPlace){w, at}); }
 static void cr_gen(void *s, int nk, void *const *ks, const int *is) {   /* k: ks[i]'s conjuncts from is[i], in turn */
     LyK c[nk + 1], *k = NULL;

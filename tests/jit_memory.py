@@ -13,8 +13,8 @@ engine's counts:
 * A history of records, each state holding one, under SYMMETRY, with an
   invariant lowered code evaluates by the engine. -jit's peak resident
   memory must stay within 3 times the engine's; interning a state's history
-  and its parts, each kept twice whole, took 30 times, and with a memo of
-  64-bit keys and a table of the successors outside the model, 3.7.
+  and its parts, each kept twice whole, took 30 times, and with a table of the
+  results of the evaluations and a table of the successors outside the model, 3.7.
 
 Exit 1 if a case fails.
 """
