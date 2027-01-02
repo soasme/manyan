@@ -28068,32 +28068,19 @@ typedef struct LyShape {
 
 static void ly_shape_free(LyShape *s);
 
-/* v among the values of a shape's atom, or of the one it becomes: the distinct ones kept, found again when the list has doubled.
-   Values TLC does not compare (an integer and a string) are not ordered: the shape then has no layout. */
+/* v among the values of a shape's atom, or of the one it becomes: the distinct ones kept, found again when the list has doubled. */
 static void ly_keep(LyShape *s, Value *v) {
     if (s->over) return;
     list_add(&s->v, v);
     if (s->v.n < s->room) return;
-    EvalState es = eval_save();
-    sigjmp_buf here, *was = handler;
-    int silent = silent_errors;
-    volatile int n = s->v.n;
-    handler = &here, silent_errors = 1;
-    if (sigsetjmp(here, 0)) eval_restore(es), error_reset(), n = -1;
-    else {
-        Value *r = mk_set(s->v.n);
-        memcpy(r->u.set.elems, s->v.v, sizeof(Value *) * (size_t)s->v.n);
-        n = set_normalize(r)->n;
-        memcpy(s->v.v, r->u.set.elems, sizeof(Value *) * (size_t)n);
-    }
-    handler = was, silent_errors = silent;
-    if (n < 0 || n > LY_ATOM_MAX) {
-        s->over = 1, s->v.n = 0;
-        if (n > 0 || s->kind == LY_ATOM) s->kind = -1;
-        return;
-    }
-    s->v.n = n;
-    s->room = 2 * n > 1024 ? 2 * n : 1024;
+    Value *r = mk_set(s->v.n);
+    memcpy(r->u.set.elems, s->v.v, sizeof(Value *) * (size_t)s->v.n);
+    s->v.n = set_normalize(r)->n;
+    memcpy(s->v.v, r->u.set.elems, sizeof(Value *) * (size_t)s->v.n);
+    s->room = 2 * s->v.n > 1024 ? 2 * s->v.n : 1024;
+    if (s->v.n <= LY_ATOM_MAX) return;
+    s->over = 1, s->v.n = 0;
+    if (s->kind == LY_ATOM) s->kind = -1;
 }
 
 static void ly_see(LyShape *s, Value *v) {
@@ -32702,7 +32689,7 @@ static void layout_reset(void) {
     LZ(ly_checked); LZ(ly_misses); LZ(ly_wrong); LZ(ly_badhash); LZ(ly_emit_words); LZ(ly_emit_vals); LZ(ly_woff);
     ly_search_keep = (LyKeep){.arena = &ids_arena}, ly_decoded_keep = (LyKeep){.arena = &decoded_arena};
     LZ(lid_v); LZ(lid_cls); LZ(lid_n); LZ(lid_cap); LZ(lid_enc); LZ(lid_val); LZ(lid_size); LZ(ly_bool_ids); LZ(ly_int_ids);
-    LZ(ly_fail_to); LZ(ly_excepts); LZ(ly_free_next); LZ(ly_nslots); LZ(ly_priming); LZ(ly_at); LZ(ly_free_vars); LZ(ly_shared_defs); LZ(ly_shared); LZ(ly_nshared); LZ(ly_sharing); LZ(ly_stamp);
+    LZ(ly_fail_to); LZ(ly_nslots); LZ(ly_priming); LZ(ly_at); LZ(ly_free_vars); LZ(ly_shared_defs); LZ(ly_shared); LZ(ly_nshared); LZ(ly_sharing); LZ(ly_stamp);
     LZ(ly_cur); LZ(ly_next); LZ(ly_assigned); LZ(ly_nassigned); LZ(ly_capframe); LZ(ly_frame); LZ(ly_nframe); LZ(ly_own); LZ(ly_pairs); LZ(ly_cappairs); LZ(ly_npairs);
     LZ(ly_acts); LZ(ly_ninit_held); LZ(ly_asked); LZ(ly_syml); LZ(ly_vh); LZ(ly_vq); LZ(ly_sfps); LZ(ly_csym); LZ(ly_inv_code); LZ(ly_init_run); LZ(ly_init_code); LZ(ly_build_init); LZ(ly_compiled); LZ(ln_chunk); LZ(ln_left); LZ(ln_cold); LZ(ln_cold_left); LZ(ly_build_tick); LZ(ly_unit); LZ(ly_unit_due); LZ(ly_build_t); LZ(ly_build_made); LZ(ly_build_imade); LZ(ly_build_ninv); LZ(ly_comp_from); LZ(ly_why); LZ(ly_words); LZ(ly_cw); LZ(ly_nw); LZ(ly_cid); LZ(ly_cidgen); LZ(ly_cgen); LZ(ly_out); LZ(ly_nout); LZ(ly_capout); LZ(ly_nrefused); LZ(ly_nloaded); ly_loaded = ly_refused = -1;
     LZ(ly_chash); LZ(ly_chashed); LZ(ly_csum); LZ(ly_cn); LZ(ly_csummed);
