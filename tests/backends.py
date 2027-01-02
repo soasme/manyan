@@ -979,6 +979,11 @@ def run_dir_itf(m):
         m.run("-backend", "tlc-rs", "-run-dir", "run", "Spec", status=status, FAKE_STATUS=str(status), FAKE_OUT=text)
         doc = itf_check.validate(json.loads((run_dir / f"{index}.itf.json").read_text()))
         check(doc.get("loop") == loop and len(doc["states"]) == n and doc["vars"] == ["x"] and (run_dir / "violation.itf.json").exists(), (doc, text))
+    # a set TLC prints as an interval is a set
+    shutil.rmtree(run_dir, ignore_errors=True)
+    m.run("-backend", "tlc", "-run-dir", "run", "Spec", status=12, FAKE_STATUS="12", FAKE_OUT="Error: Invariant I is violated by the initial state:\n/\\ s = 1..3\n/\\ e = 2..1\n")
+    doc = itf_check.validate(json.loads((run_dir / "violation.itf.json").read_text()))
+    check(itf_check.states(doc) == [{"e": {"#set": []}, "s": {"#set": [{"#bigint": str(i)} for i in (1, 2, 3)]}}], doc)
     # no counterexample, no file; text that cannot be read is said, and the status stays the checker's
     shutil.rmtree(run_dir)
     m.run("-backend", "tlc", "-run-dir", "run", "Spec", status=0, FAKE_OUT="Model checking completed.")

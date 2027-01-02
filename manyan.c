@@ -57987,7 +57987,13 @@ static Value *text_value(TextIn *in, int depth) {
         long long x = strtoll(p, &end, 10);
         if (errno || end == p) { in->why = "a number past 64 bits"; return NULL; }
         in->p = end;
-        return mk_int(x);
+        if (strncmp(in->p, "..", 2)) return mk_int(x);
+        in->p += 2;
+        long long hi = strtoll(in->p, &end, 10);   /* TLC prints a set of an interval as lo..hi */
+        if (end == in->p || hi - x > 100000) { in->why = "an interval it does not know"; return NULL; }
+        in->p = end;
+        for (long long i = x; i <= hi; i++) list_add(&l, mk_int(i));
+        return list_set(&l);
     }
     if (text_name(p)) {
         const char *end = p;
