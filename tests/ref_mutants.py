@@ -54,6 +54,8 @@ MUTANTS = [
      '_ (.op "{}" []) body) => if body.opens T then .bool true else e', '_ (.op "{}" []) body) => if body.opens T then .bool false else e'),
     ("`\\E x \\in {} : e` of an unbounded CHOOSE written as TRUE", 'Manyanlib/Ref/Spec/OpenOperand.lean',
      '_ (.op "{}" []) body) => if body.opens T then .bool false else e\n  | e => e', '_ (.op "{}" []) body) => if body.opens T then .bool true else e\n  | e => e'),
+    ("an argument an operator does not read of an unbounded CHOOSE kept where the operator reads the others", 'Manyanlib/Ref/Spec/OpenOperand.lean',
+     'if I.contains j && a.opens T then .bool true else a', 'if !I.contains j && a.opens T then .bool true else a'),
     ("an unused LET of an unbounded CHOOSE kept", 'Manyanlib/Ref/Spec/OpenOperand.lean',
      'if d.opens T && body.argLike', 'if false && body.argLike'),
     ("`{}` not taken as the empty set literal, so a set with an element is not read against it", 'Manyanlib/Ref/Spec/LazyWalk.lean',

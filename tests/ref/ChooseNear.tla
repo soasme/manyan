@@ -6,6 +6,7 @@
 VARIABLE n
 Read(a) == a = 1
 Const(a) == 1
+Both(a, b) == a = b
 Init == n = 0
 Next == n' = n
 TakenIf == (IF TRUE THEN (CHOOSE x : TRUE) ELSE 2) = 2
@@ -13,5 +14,6 @@ NonEmptyAll == \A i \in {1} : (CHOOSE x : TRUE) = 1
 NonEmptyEx == \E i \in {1} : (CHOOSE x : TRUE) = 1
 Reads == Read(CHOOSE x : TRUE)
 Second == Const(CHOOSE x : TRUE) = (CHOOSE x : TRUE)
+ReadsOne == Both(CHOOSE x : TRUE, 1)
 FalseOr == (CHOOSE x : TRUE) \in BOOLEAN \/ n = 1
 ====

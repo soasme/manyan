@@ -168,9 +168,11 @@ rest does not use is dropped, `Expr.unusedLet`): `CHOOSE` is a function of its p
 sides that differ, as `(CHOOSE x : TRUE) = 1` or `= (CHOOSE y : TRUE)`, stay `unknown`
 (`tests/ref/ChooseOpen`). So are `IF FALSE THEN e ELSE b` and `IF TRUE THEN a ELSE e`, which are the branch taken,
 and `\A x \in {} : e` and `\E x \in {} : e`, which are `TRUE` and `FALSE` (`Expr.openNode`, `Expr.emptyBound`); the
-branch that is taken, a non-empty set and the like stay `unknown` (`tests/ref/ChooseNear`). Not read yet, though `ref`
-answers: an unbounded `CHOOSE` that is an operator's argument it does not use, or the side of a `\/` that the state
-decides (`tests/ref/ChooseOutside`).
+branch that is taken, a non-empty set and the like stay `unknown` (`tests/ref/ChooseNear`). So is an unbounded
+`CHOOSE` that is an argument of an operator the module defines that does not read it (`Const(a) == 1`,
+`Same(a) == a = a`): the argument is `TRUE` (`Expr.callNode`, with the operators `Module.ignoring` gives of a module
+that is `Module.flat?`; `ignScope_scopeRec` says the module's scope binds each to one that reads none of those
+arguments). Not read yet, though `ref` answers: the side of a `\/` that the state decides (`tests/ref/ChooseOutside`).
 `CHOOSE x : x \in S /\ P`, which has several values, and any other quantifier over all
 values stay `unknown`. A module's definitions and assumptions are read so (`Module.rewriteForms`,
 in `checked`), and its lines are `proved`, not `proved as written`: nothing yet says the module

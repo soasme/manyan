@@ -53,4 +53,19 @@ def Expr.emptyBound (T : List String) : Expr → Expr
   | e@(.bind .ex _ (.op "{}" []) body) => if body.opens T then .bool false else e
   | e => e
 
+/-- A call of an operator `f` that does not read some of its arguments, `Ig` each such operator with the positions of
+those (from 0): `TRUE` in the place of each such argument that has a quantifier over all values, or names a
+definition that has one. -/
+def Expr.callNode (T : List _root_.String) (Ig : List (_root_.String × List _root_.Nat)) : Expr → Expr
+  | e@(.op f args) =>
+    match Ig.lookup f with
+    | some I => .op f (args.mapIdx fun j a => if I.contains j && a.opens T then .bool true else a)
+    | none => e
+  | e => e
+
+theorem Expr.callNode_op (T : List _root_.String) (Ig : List (_root_.String × List _root_.Nat)) (o : _root_.String)
+    (args : List Expr) : ∃ args', (Expr.op o args).callNode T Ig = .op o args' := by
+  simp only [Expr.callNode]
+  cases Ig.lookup o <;> exact ⟨_, rfl⟩
+
 end Manyanlib.Ref
