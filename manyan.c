@@ -28695,6 +28695,7 @@ static unsigned ly_infer_tick;
 static Value **lid_v;
 static int *lid_cls, lid_n, lid_cap;
 static int *lid_enc, *lid_val;   /* open addressing, id + 1: by encoding, by value */
+static uint64_t *lid_eh;   /* each id's encoding hashed: a slot's is compared before its encoding is */
 static size_t lid_size;
 static Buf lid_buf;
 
@@ -28740,6 +28741,7 @@ static int lid_encoded(const char *b, size_t n) {
     h = fmix(h);
     if (lid_size)
         for (size_t j = h & (lid_size - 1); lid_enc[j]; j = (j + 1) & (lid_size - 1)) {
+            if (lid_eh[lid_enc[j] - 1] != h) continue;
             lid_buf.n = 0;
             encode(&lid_buf, lid_v[lid_enc[j] - 1]);
             if (lid_buf.n == n && !memcmp(lid_buf.s, b, n)) return lid_enc[j] - 1;
@@ -28813,18 +28815,18 @@ static void lid_room(void) {   /* for one more id */
         lid_enc = xcalloc(size, sizeof(int)), lid_val = xcalloc(size, sizeof(int));
         lid_size = size;
         for (int i = 0; i < lid_n; i++) {
-            lid_put(lid_enc, lid_enc_hash(lid_v[i]), i);
+            lid_put(lid_enc, lid_eh[i], i);
             if (lid_cls[i] == i) lid_put(lid_val, value_hash(lid_v[i]), i);
         }
     }
-    if (lid_n == lid_cap) lid_cap = lid_cap ? 2 * lid_cap : 256, lid_v = xrealloc(lid_v, sizeof(Value *) * (size_t)lid_cap), lid_cls = xrealloc(lid_cls, sizeof(int) * (size_t)lid_cap);
+    if (lid_n == lid_cap) lid_cap = lid_cap ? 2 * lid_cap : 256, lid_v = xrealloc(lid_v, sizeof(Value *) * (size_t)lid_cap), lid_cls = xrealloc(lid_cls, sizeof(int) * (size_t)lid_cap), lid_eh = xrealloc(lid_eh, sizeof(uint64_t) * (size_t)lid_cap);
 }
 
 static int lid_guarded(Value *v) {
     lid_room();
     uint64_t h = lid_enc_hash(v);
     for (size_t j = h & (lid_size - 1); lid_enc[j]; j = (j + 1) & (lid_size - 1))
-        if (lid_same_enc(lid_enc[j] - 1)) return lid_enc[j] - 1;
+        if (lid_eh[lid_enc[j] - 1] == h && lid_same_enc(lid_enc[j] - 1)) return lid_enc[j] - 1;
     Arena *saved = arena;
     arena = &perm_arena;
     Value *kept = lid_keep(v);   /* its parts may be interned first */
@@ -28832,7 +28834,7 @@ static int lid_guarded(Value *v) {
     lid_room();
     uint64_t vh = value_hash(kept);   /* what may fail, before it is interned */
     int id = lid_n++, cls = -1;
-    lid_v[id] = kept;
+    lid_v[id] = kept, lid_eh[id] = h;
     for (size_t j = vh & (lid_size - 1); lid_val[j] && cls < 0; j = (j + 1) & (lid_size - 1))
         if (lid_veq(lid_v[lid_val[j] - 1], kept)) cls = lid_val[j] - 1;
     lid_cls[id] = cls < 0 ? id : cls;
@@ -32618,7 +32620,7 @@ static void layout_reset(void) {
     LZ(layout_store); LZ(layout_checking); LZ(layout_lowering); LZ(ly_inferring); LZ(ly_infer_from); LZ(ly_infer_tick); LZ(layout_comparing); LZ(layouts); LZ(layout_why); LZ(layout_from); LZ(ly_dirty); LZ(ly_unrolled); LZ(ly_unrolls); LZ(ly_uses); LZ(ly_free_at); LZ(ly_widened);
     LZ(ly_checked); LZ(ly_misses); LZ(ly_wrong); LZ(ly_badhash); LZ(ly_emit_words); LZ(ly_emit_vals); LZ(ly_woff);
     ly_search_keep = (LyKeep){.arena = &ids_arena}, ly_decoded_keep = (LyKeep){.arena = &decoded_arena};
-    LZ(lid_v); LZ(lid_cls); LZ(lid_n); LZ(lid_cap); LZ(lid_enc); LZ(lid_val); LZ(lid_size); LZ(ly_bool_ids); LZ(ly_int_ids);
+    LZ(lid_v); LZ(lid_cls); LZ(lid_n); LZ(lid_cap); LZ(lid_enc); LZ(lid_eh); LZ(lid_val); LZ(lid_size); LZ(ly_bool_ids); LZ(ly_int_ids);
     LZ(ly_fail_to); LZ(ly_nslots); LZ(ly_priming); LZ(ly_at); LZ(ly_free_vars); LZ(ly_shared_defs); LZ(ly_shared); LZ(ly_nshared); LZ(ly_sharing); LZ(ly_stamp);
     LZ(ly_cur); LZ(ly_next); LZ(ly_assigned); LZ(ly_nassigned); LZ(ly_capframe); LZ(ly_frame); LZ(ly_nframe); LZ(ly_own); LZ(ly_pairs); LZ(ly_cappairs); LZ(ly_npairs);
     LZ(ly_acts); LZ(ly_ninit_held); LZ(ly_asked); LZ(ly_syml); LZ(ly_vh); LZ(ly_vq); LZ(ly_sfps); LZ(ly_csym); LZ(ly_inv_code); LZ(ly_init_run); LZ(ly_init_code); LZ(ly_build_init); LZ(ly_compiled); LZ(ln_chunk); LZ(ln_left); LZ(ln_cold); LZ(ln_cold_left); LZ(ly_build_tick); LZ(ly_unit); LZ(ly_unit_due); LZ(ly_build_t); LZ(ly_build_made); LZ(ly_build_imade); LZ(ly_build_ninv); LZ(ly_comp_from); LZ(ly_why); LZ(ly_words); LZ(ly_cw); LZ(ly_nw); LZ(ly_cid); LZ(ly_cidgen); LZ(ly_cgen); LZ(ly_out); LZ(ly_nout); LZ(ly_capout); LZ(ly_nrefused); LZ(ly_nloaded); ly_loaded = ly_refused = -1;
