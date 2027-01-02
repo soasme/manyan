@@ -28501,14 +28501,35 @@ static uint64_t ly_hash_walk(Layout *l, const uint64_t *w, int64_t *at, uint64_t
    by its bits: a function's slots, a record's fields, a set's, hashed once
    for each of the values they take, not each time a state holds one. */
 #define LY_SMALL 16
+
+/* What lowered code keeps to save work, all of it together, is held to
+   LY_MEMO_BYTES (as outside_held's table is): past it, a table of hashes
+   is not made and a memo of evaluations does not grow, and what they would
+   have kept is found again each time. The tables of hashes by a layout's
+   bits are permutations x 2^bits words, too much for many symmetric values;
+   the memo of a generic evaluation has an entry for each value its inputs
+   take, each state's history among them. */
+#define LY_MEMO_BYTES ((size_t)128 << 20)
+static size_t ly_memo_bytes;
+
+/* Whether l has its table of hashes by its bits (*h, with *has marking the
+   ones made), of per words each. */
+static int ly_memo(Layout *l, uint64_t **h, char **has, size_t per) {
+    if (*h) return 1;
+    size_t bytes = (per * sizeof **h + 1) << l->bits;
+    if (bytes > LY_MEMO_BYTES - ly_memo_bytes) return 0;
+    ly_memo_bytes += bytes;
+    *h = xcalloc(per << l->bits, sizeof **h), *has = xcalloc((size_t)1 << l->bits, 1);
+    return 1;
+}
+
 static uint64_t ly_hash(Layout *l, const uint64_t *w, int64_t *at, uint64_t *x) {
-    if (l->kind == LY_ATOM || l->bits > LY_SMALL) return ly_hash_walk(l, w, at, x);
+    if (l->kind == LY_ATOM || l->bits > LY_SMALL || !ly_memo(l, &l->wh, &l->whas, 1)) return ly_hash_walk(l, w, at, x);
     int64_t from = *at, s = from & 63;
     uint64_t k = w[from >> 6] >> s;
     if (s + l->bits > 64) k |= w[(from >> 6) + 1] << (64 - s);
     k &= ((uint64_t)1 << l->bits) - 1;
     from += l->bits;
-    if (!l->wh) l->wh = xcalloc((size_t)1 << l->bits, sizeof *l->wh), l->whas = xcalloc((size_t)1 << l->bits, 1);
     if (l->whas[k]) *at = from;
     else l->wh[k] = ly_hash_walk(l, w, at, x), l->whas[k] = 1;
     return *x = l->wh[k];
@@ -30299,7 +30320,10 @@ static int64_t ly_eval_keyed(Ln *x, const int64_t *key) {
         r = v->u.i;
     } else r = lid(v);
     eval_restore(es);
+    size_t table = m->size * (size_t)(m->width + 2) * sizeof(int64_t);   /* its keys and values */
+    if ((m->n + 1) * 2 > m->size && table > LY_MEMO_BYTES - ly_memo_bytes) return r;   /* not kept */
     if ((m->n + 1) * 2 > m->size) {   /* grown, its entries put again */
+        ly_memo_bytes += table;
         LyMemo g = {m->size * 2, 0, NULL, NULL, m->width};
         g.keys = xcalloc(g.size * (size_t)(g.width + 1), sizeof(int64_t)), g.vals = xcalloc(g.size, sizeof(int64_t));
         for (size_t j = 0; j < m->size; j++) {
@@ -31569,10 +31593,10 @@ static void ly_hash_all(Layout *const *q, const uint64_t *w, int64_t *at, int d)
         return;
     }
     int64_t from = *at, k = 0;
-    if (l->bits <= LY_SMALL) {
+    int memo = l->bits <= LY_SMALL && ly_memo(l, &l->whv, &l->whvas, n);
+    if (memo) {
         int64_t was = from;
         k = (int64_t)ly_get(w, &was, l->bits);
-        if (!l->whv) l->whv = xcalloc(n << l->bits, sizeof *l->whv), l->whvas = xcalloc((size_t)1 << l->bits, 1);
         if (l->whvas[k]) {
             memcpy(h, l->whv + (size_t)k * n, n * sizeof *h);
             *at = was;
@@ -31607,7 +31631,7 @@ static void ly_hash_all(Layout *const *q, const uint64_t *w, int64_t *at, int d)
         tag = 0x06 | (uint64_t)len << 8;
     }
     for (size_t p = 0; p < n; p++) h[p] = fmix(h[p] ^ tag);
-    if (l->bits <= LY_SMALL) memcpy(l->whv + (size_t)k * n, h, n * sizeof *h), l->whvas[k] = 1;
+    if (memo) memcpy(l->whv + (size_t)k * n, h, n * sizeof *h), l->whvas[k] = 1;
 }
 
 /* The hashes h[p] of the value words v of variable i hold, permuted by
@@ -31686,8 +31710,7 @@ static uint64_t ly_fp(int j) {
         int64_t at = 0;
         uint64_t eh;
         const uint64_t *v = w + ly_woff[i], *c = ly_cur[i];
-        if (l->bits <= LY_SMALL) {   /* by its bits: few, so each one's hash kept */
-            if (!l->wh) l->wh = xcalloc((size_t)1 << l->bits, sizeof *l->wh), l->whas = xcalloc((size_t)1 << l->bits, 1);
+        if (l->bits <= LY_SMALL && ly_memo(l, &l->wh, &l->whas, 1)) {   /* by its bits: few, so each one's hash kept */
             uint64_t k = v[0] & (((uint64_t)1 << l->bits) - 1);
             if (!l->whas[k]) l->wh[k] = ly_hash(l, v, &at, &x), l->whas[k] = 1;
             h = fmix(h + l->wh[k]);
@@ -32636,7 +32659,7 @@ static void layout_reset(void) {
     LZ(ly_acts); LZ(ly_ninit_held); LZ(ly_asked); LZ(ly_syml); LZ(ly_vh); LZ(ly_vq); LZ(ly_sfps); LZ(ly_csym); LZ(ly_inv_code); LZ(ly_init_run); LZ(ly_init_code); LZ(ly_build_init); LZ(ly_compiled); LZ(ln_chunk); LZ(ln_left); LZ(ln_cold); LZ(ln_cold_left); LZ(ly_build_tick); LZ(ly_unit); LZ(ly_unit_due); LZ(ly_build_t); LZ(ly_build_made); LZ(ly_build_imade); LZ(ly_build_ninv); LZ(ly_comp_from); LZ(ly_why); LZ(ly_words); LZ(ly_cw); LZ(ly_nw); LZ(ly_cid); LZ(ly_cidgen); LZ(ly_cgen); LZ(ly_out); LZ(ly_nout); LZ(ly_capout); LZ(ly_nrefused); LZ(ly_nloaded); ly_loaded = ly_refused = -1;
     LZ(ly_chash); LZ(ly_chashed); LZ(ly_csum); LZ(ly_cn); LZ(ly_csummed);
     LZ(ly_invs); LZ(ly_invs_known); LZ(ly_ifilt); LZ(ly_ninit_cands); LZ(ly_ninit_packed); LZ(ly_nifilt_asked); LZ(ly_nifilt); LZ(ly_inv_slots); LZ(ly_nknown); LZ(ly_nadded); LZ(ly_noutside_found); LZ(ly_nengine); LZ(ly_inv_why);
-    LZ(ly_outside); LZ(ly_capoutside); LZ(ly_noutside); LZ(ly_compared); LZ(ly_mismatched); LZ(ly_cmp_j); LZ(ly_cmp_bad); LZ(init_tab_now); LZ(init_cmp_tabs); LZ(init_cmp_all); LZ(init_cmp_ids); LZ(init_cmp_n); LZ(init_cmp_j); LZ(init_cmp_bad);
+    LZ(ly_memo_bytes); LZ(ly_outside); LZ(ly_capoutside); LZ(ly_noutside); LZ(ly_compared); LZ(ly_mismatched); LZ(ly_cmp_j); LZ(ly_cmp_bad); LZ(init_tab_now); LZ(init_cmp_tabs); LZ(init_cmp_all); LZ(init_cmp_ids); LZ(init_cmp_n); LZ(init_cmp_j); LZ(init_cmp_bad);
 #undef LZ
 }
 

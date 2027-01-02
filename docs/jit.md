@@ -24,6 +24,12 @@ name, is the same and will go.
 - What does not lower is the JIT's: once the check has run about twice as
   long as compiling would take, it compiles the checks, guards and actions
   of the engine's trees, the check going on meanwhile, in the workers too.
+- What the packed search keeps to save work is held to 128 MiB all together,
+  as the engine's table of successors outside the model is: the hashes of a
+  value by its bits, which under SYMMETRY are a table for each permutation,
+  and the results of evaluations it leaves to the engine. Past that a result
+  is found again each time, and the counts are the same. The values it
+  interns for those evaluations share the parts they have in common.
 - One worker only for the packed search; with `-workers`, `-simulate`,
   `-coordinator`, `-partitions` or a temporal property (whose check would
   unpack each state again) the packed search is off, and the JIT runs alone.
@@ -40,7 +46,9 @@ what the suite expects without it: with `MANYAN_JIT_AFTER=0`, the JIT's
 code built at once, and again with `MANYAN_COMP_WAIT=1` as well, the
 lowered code built at the first state and waited for, so that a short test
 runs it. `tests/lowered.py` fails a test that says its actions lower if
-one is given up. Goal and progress:
+one is given up. `tests/jit_memory.py` runs a model of 8 symmetric values
+in a small address space, and a history of records against the engine's peak
+memory. Goal and progress:
 [#1645](https://github.com/soasme/manyan/issues/1645).
 
 ### -jit-check
