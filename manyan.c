@@ -225,9 +225,9 @@ static atomic_int cancel_state;   /* 0 no check runs, 1 one does (or a step of a
 static atomic_int interrupted;    /* manyan_interrupt did: it reports nothing */
 static void limit_reached(void);
 static void limits_stop(void);
+static unsigned limit_polls;
 #if !FORKS
 static int limited;   /* one is given */
-static unsigned limit_polls;
 static void limit_sample(void);
 #endif
 static inline void limit_poll(void) {
@@ -59054,7 +59054,8 @@ static int format_file(const char *spec) {
 /* ---------------------------------------------------------------- limits */
 
 /* -timeout and -memory. A thread samples the clock and the memory every
-   10 ms, or less often where that takes long, and raises limit_hit; the
+   10 ms, or less often where that takes long (it starts 10 ms into a check
+   with no -timeout: limits_start), and raises limit_hit; the
    search, at its next limit_poll, reports what it has so far and stops,
    its workers killed, as at an error. A build without threads samples as
    it polls. */
@@ -59175,7 +59176,7 @@ static void limit_sample(void) {
 
 #if FORKS
 static pthread_t limit_thread;
-static int limited, limit_wake[2];   /* it runs, until told by the pipe */
+static int limit_running, limit_wake[2];   /* it runs, until told by the pipe */
 static void *limit_watch(void *none) {
     struct pollfd wake = {.fd = limit_wake[0], .events = POLLIN};
     for (int wait = 0; !poll(&wake, 1, wait);) {
@@ -59188,41 +59189,66 @@ static void *limit_watch(void *none) {
     }
     return none;
 }
-#endif
 
-/* The limits hold from now, until limits_stop: 0 if they cannot. */
-static int limits_start(void) {
-    if (!time_limit && !memory_budget) return 1;
-    clock_gettime(CLOCK_MONOTONIC, &limited_at);
-#if FORKS
+static int limit_start_thread(void) {
     if (pipe(limit_wake)) return 0;
     sigset_t all, was;   /* a caller's signals are for its threads */
     sigfillset(&all);
     pthread_sigmask(SIG_SETMASK, &all, &was);
-    limited = !pthread_create(&limit_thread, NULL, limit_watch, NULL);
+    limit_running = !pthread_create(&limit_thread, NULL, limit_watch, NULL);
     pthread_sigmask(SIG_SETMASK, &was, NULL);
-    if (!limited) close(limit_wake[0]), close(limit_wake[1]);
+    if (!limit_running) close(limit_wake[0]), close(limit_wake[1]);
+    return limit_running;
+}
+#endif
+
+/* The limits hold from now, until limits_stop: 0 if they cannot. With only
+   a memory budget (no -timeout, whose first sample is due at once), the
+   thread waits: a check that ends in a few milliseconds is over before a
+   sample could stop it, and starting the thread and joining it costs
+   0.3 ms. Until a limit_poll finds the check 10 ms old, limit_hit says
+   LIMIT_LATE, which no limit is, and each poll takes limit_reached. */
+#define LIMIT_LATE (-1)
+static int limits_start(void) {
+    if (!time_limit && !memory_budget) return 1;
+    clock_gettime(CLOCK_MONOTONIC, &limited_at);
+#if FORKS
+    if (time_limit) return limit_start_thread();
+    int none = 0;   /* a cancel before this stays */
+    atomic_compare_exchange_strong(&limit_hit, &none, LIMIT_LATE);
+    return 1;
 #else
     limited = 1;
-#endif
     return limited;
+#endif
 }
 
 static void limits_stop(void) {
 #if FORKS
-    if (limited) {
+    if (limit_running) {
         while (write(limit_wake[1], "", 1) < 0 && errno == EINTR) {}
         pthread_join(limit_thread, NULL);
         close(limit_wake[0]), close(limit_wake[1]);
     }
-#endif
+    limit_running = 0;
+#else
     limited = 0;
+#endif
     limit_hit = 0;
 }
 
 /* Reports the limit hit, and stops the check with its status; goes on
    where it no longer is, as when an error began to be reported meanwhile. */
 static void limit_reached(void) {
+#if FORKS
+    int late = LIMIT_LATE;
+    if (atomic_load(&limit_hit) == LIMIT_LATE) {   /* the thread's start is due, not a limit */
+        if (++limit_polls % 256 || limit_seconds() < 0.01 || !atomic_compare_exchange_strong(&limit_hit, &late, 0)) return;
+        if (!limit_start_thread() && memory_defaulted) memory_budget = 0, memory_defaulted = 0;   /* no limit of the caller's to keep */
+        else if (!limit_running) fputs("manyan: -timeout and -memory cannot be kept on this system\n", stderr), stop(MANYAN_ERROR);
+        return;
+    }
+#endif
     limit_hit = 0;
     limit_sample();
     int hit = limit_hit;
@@ -59359,9 +59385,8 @@ static void reset_check(void) {
     Z(dist_frozen); Z(inv_next); Z(time_limit); Z(memory_budget); Z(memory_defaulted); Z(memory_of_all); Z(reporting); Z(counted_size); Z(limited_at); Z(memory_before);
 #if FORKS
     Z(limit_thread); Z(limit_wake);
-#else
-    Z(limit_polls);
 #endif
+    Z(limit_polls);
     if (!dist_remote) Z(inv_first);   /* a worker's is the coordinator's */
     sym_ovf_guard = L_TRUE;
     coverage = dfid_max = -1;
