@@ -39445,9 +39445,9 @@ static int search(void) {
                     if (keep_going) lost_again(expanding, succ[bad], 364, 210);
                 }
             }
-            else if (!keep_going && !nfp && !over && live_stack(expanding)) {
+            else if (!keep_going && !over && live_stack(expanding)) {   /* before a value it cannot fingerprint, too (#1848) */
                 print_counts(nstates - expanded);
-                return MANYAN_ERROR;
+                return status == MANYAN_VIOLATION_ASSERT ? status : MANYAN_ERROR;
             }
             else if (!replay_failed) replay_check(error_check, checking(action_constraints, naction_constraints) ? decode_state(expanding) : NULL, error_state);   /* its call stack */
             if (!nfp && (over || bad >= 0 || nfrozen <= 0))   /* failing again outside its evaluator, or a constraint that is no boolean, TLC has no stack */
