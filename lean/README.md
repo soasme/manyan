@@ -68,7 +68,210 @@ nothing else, built by `make proofs-sem`.
 `Manyanlib/Ref/Audit.lean` lists the headline theorems, the statements to read in
 full, and fails if one rests on an axiom beyond Lean's three
 (`propext`, `Classical.choice`, `Quot.sound`): a `sorry`,
-`native_decide` or `implemented_by` beneath it would add one.
+`native_decide` or `implemented_by` beneath it would add one. It checks axioms,
+not statements, and not what a theorem's premises are decided by; [What a green build proves](#what-a-green-build-proves) says what a green build does establish.
+
+## What a green build proves
+
+A green build is `lake build Manyanlib Manyanlib.Ref.Audit` and `make check-kernel` finishing with no error. This section says what that establishes, what it takes on trust, and what the proofs cover, by construct and by subsystem. The figures were read on lean-fast at `3242f09f8`, and on #2156 (`sem-batch2-0102`, head `b32521875`) where it is named. What to build next is in section 5 of [docs/roadmap.md](../docs/roadmap.md).
+
+A green build establishes four things:
+
+- Lean's kernel accepted all 14,852 theorems of the 26,098 declarations in `lean/Manyanlib`. Every one rests on `propext`, `Classical.choice` and `Quot.sound`, and none on `sorryAx` (the sweep in `lean/tools/Facts.lean`; #2156: 15,232 theorems, the same three axioms).
+- The 802 names listed in the 258 `#assert_axioms` commands of `lean/Manyanlib/Ref/Audit.lean` exist and rest on those axioms.
+- `leanchecker` replays the declarations of `Manyanlib` and `Manyanlib.Ref.Audit` in a second process (`Makefile:449`). One run of a second, independent kernel over the same declarations is recorded in [Rechecking with other kernels](#rechecking-with-other-kernels).
+- The trusted definitions have models. `Spec.consistent` (`Ref/Spec/Models.lean:257`) builds one from sets written in Lean, and `Spec.fresh_exists` (`Ref/Spec/Fresh.lean:117`) one where model values are distinct from every other value. So no theorem about "every model" is empty for lack of a model.
+
+It does not establish that an answer of `manyan-sem` is right. A line of `manyan-sem proof` that says `proved` means something narrower, and a count such as "42 of 49 constructs" or "853 of 879 lines" measures how many lines have a theorem, not how strong each theorem is.
+
+### What a `proved` line says
+
+Take `invariant Inv proved as written`. Its theorem is `Spec.Model.written_invariant_holds` (`Ref/Spec/Written.lean:164`). Read in full, it says: for every model `M` of TLAPS's object logic (`M.Axioms`) whose model values are fresh (`M.Fresh ι`), and every behavior `b` that satisfies `modelInit` and `modelStep` of the record `md` that `mkModel` built from the module and configuration, `Inv` holds at every state of `b`, read by `writtenSem`. The premises are the results of the checkers `modOk?`, `specOk?`, `invOk?`, `flatOk?`, of `mkWorld`, `mkModel` and of the search `md.check`, each decided by the compiled binary.
+
+Other kinds of line have the same shape. A value line (`eval_sound`, `Theorems.lean:33`) says the printed value is the expression's value in every model. A `(tsem)` property line says the property holds of every behavior of the model, read by `tden`. The guarantee is about the syntax tree of the module, not its text.
+
+### Assumptions a theorem carries
+
+| Assumption | Where it is | How it is checked today |
+|---|---|---|
+| The kernel, and the three axioms, are sound. | Lean | Lean's kernel, `leanchecker`, one run of a second kernel. |
+| The ported axioms and definitions are TLAPS's. | `Spec/Logic.lean:18-227` | Read against nine theories of `tlaplus/tlapm/isabelle`. No script compares them (#2199). |
+| `den`, `tden` and `modSem` are the TLA⁺ of Specifying Systems. | `Spec/Den.lean`, `Spec/Temporal.lean`, `Spec/Instance.lean` | Read. `Spec/Laws.lean` proves the laws the book states. `tests/ref_spec_mutants.py` plants 95 bugs, in no CI job (#2196). |
+| The standard modules' operators are the modules'. | `preludeSrc`, `Spec/Den.lean:233` | Read, and compared by hand. No script (#2199). |
+| The model values are fresh, as TLC has them. | `M.Fresh ι` | `Spec.fresh_exists`. |
+| The syntax tree is the text's. | `Ref/Parse.lean`, 26 `partial` functions | Tested against SANY (`tests/ref_sany.py`), and `manyan-sem print` reads its writing back. No theorem. |
+| The configuration's reading is right. | `mkWorld`, `mkModel` (`Ref/Check.lean:989`, `:2324`), `Ref/Trace.lean` | Tested. A SPECIFICATION is split as TLC splits it, and no theorem relates the parts to the formula (#2192). |
+| The premises of the theorem hold. | `Report.lean:34` | Decided by compiled code over seven `partial` functions (#2197). |
+| "As written" is the module's own meaning. | `writtenSem`, `Spec/Written.lean:25` | Defined through `Ref.flattenParts` (#2198). |
+| CONSTRAINT, stutter and deadlock are TLC's. | `modelInit`, `modelStep`, `Model.check` | Definitions. They are TLC's conventions, proved to be the verdicts, not to be Lamport's. |
+| The binary is the source. | Lean's compiler and runtime | Trusted. `tie_fast` proves the fast evaluator equal to `tie`. |
+| Printed text is the value. | `Val.show` | Read back by tests. No theorem. |
+
+### Left unverified
+
+- Parsing and printing. No theorem relates source text to a tree, or a tree to printed text.
+- Agreement with TLC, SANY and TLAPS. It is measured by `make sem-spec`, `sem-sany`, `fuzz-sem` and `fuzz-model` and is empirical.
+- Termination. The evaluator and the search run under depth and budget. Past the budget the answer is `unknown`, and no theorem bounds when that happens.
+- Completeness of the evaluator. A theorem says a value printed is right, and none says a value the models determine is printed.
+- A universe of states, and `ENABLED` with a universe. `manyan-sem proof` says `not proved` ([Checked, not proved](#checked-not-proved)). `SYMMETRY` and `VIEW` are read and dropped (`Ref/Parse.lean:1449-1495`), so the search is of the unreduced graph, its counts are not TLC's under them, and `proof` says `proved as written` (#2202).
+- `undefined`. One form, `<<>>[n]`, has the two-model proof (`Spec.apply_open`, `Ref/Spec/Undefined.lean:60`). In `tests/ref/exprs.out`, 2 of 17 `undefined` answers are `proved open`.
+- `unknown`. It is no claim.
+- Everything the C engine and `-jit` do.
+
+### Guarantees by kind of answer
+
+| Answer | Theorem | What it says | What it leaves out |
+|---|---|---|---|
+| A value of an expression | `eval_sound`, `equal_sound` (`Theorems.lean:33`, `:40`) | Value and equality hold in every model. | Expressions outside `inFragment`. Printing. |
+| `undefined` | `Spec.apply_open` for `<<>>[n]` | Two models give different values. | The other 15 `undefined` answers of `exprs.out`. |
+| `unknown` | none | none | All. |
+| Invariant holds | `model_invariant_holds`, `written_invariant_holds` | Every behavior of `md` keeps it. | Behaviors of the named SPECIFICATION (#2192). Universe, symmetry, view. |
+| Invariant violated | `model_invariant_violated` | A run of `md` reaches a state where it is false, in every model. | That the run extends to a behavior of the SPECIFICATION (#2192). |
+| Deadlock | `model_deadlock_free`, `model_deadlock_reached` | As invariants. | As invariants. |
+| Property holds, `(tsem)` | `model_property_holds_tsem`, `model_property_holds_spec` | Every behavior of `md`, with the specification as `tsem` reads it, satisfies it as `tden` reads it. | A behavior of the specification outside `md`. |
+| Property holds, no `(tsem)` | `model_property_holds_model` | No fair behavior satisfies `toLtl`'s negation under `Ltl.Sat`. | `tden` (#2193). |
+| Assumption | `model_assume_holds`, `written_assume_holds` | True in every model. | Assumptions outside `Core`. |
+| Trace, validate, next | `model_trace_*`, `model_validate_*`, `model_next_*` | Stated of the states read. | The reading of the trace text. |
+| Counterexample | `Model.validate_sound` | A reported violation is shown by a fair behavior. | The printed trace. |
+| State count | `Model.states_exact`, `Spec.Model.states_distinct` | Each reachable state is counted once. | Depth as a theorem (#270). |
+| `manyan-sem prove` | `inv_rule`, `wf1_rule`, `refine_rule` | A goal the kernel accepts. | A step left `sorry`. |
+
+### Trusted base
+
+The files below define what a reader trusts of a theorem's statement: the model and its axioms, the meaning of an expression, a temporal formula and a module, and the syntax tree. `lean/verification.claims.json` lists them, and `tests/ref_matrix.py` writes their lines and sha256 into `lean/verification.json`.
+
+<!-- trusted:begin -->
+| File | Lines | What it is |
+|---|--:|---|
+| `Manyanlib/Ref/Spec/Logic.lean` | 227 | TLAPS's object logic: model, axioms, derived operators |
+| `Manyanlib/Ref/Spec/Den.lean` | 486 | meaning of an expression; the standard modules' operators (preludeSrc) |
+| `Manyanlib/Ref/Spec/Temporal.lean` | 434 | meaning of a temporal formula (tden) |
+| `Manyanlib/Ref/Spec/Instance.lean` | 331 | meaning of a module, EXTENDS and INSTANCE (modSem) |
+| `Manyanlib/Ref/Syntax.lean` | 614 | the syntax tree (Expr) |
+| `Manyanlib/Ref/Open.lean` | 74 | Hidden and WhilePlus, read by tden |
+| `Manyanlib/Ref/Temporal.lean` | 318 | lemmas about toLtl's formulas and the conjuncts of a specification |
+| `Manyanlib/Syntax.lean` | 46 | the library's names for the syntax |
+| `Manyanlib/Semantics.lean` | 24 | the library's names for the meaning |
+| Total | 2554 | |
+<!-- trusted:end -->
+
+The files are 2,554 lines. They are not the whole base. A statement reaches the definitions of the code under test when it names `mkWorld`, `mkModel`, `Model.check` or `writtenSem`, and `lean/tools/Facts.lean` lists the modules each statement reaches (`statementModules` in `verification.json`). For `Spec.Model.den`, `sem`, `tden` and `tsem` the reached modules are `Spec/Logic`, `Spec/Den`, `Spec/Temporal` and `Ref/Syntax` only. `modSem` adds `Spec/Instance` and the declarations of `Module` and `Config`, which are in `Ref/Parse.lean` with the parser (the parser's functions are not reached). For `writtenSem` they are 16 modules, among them `Ref/Check` and `Ref/Sem` (#2198).
+
+### Checked and found sound
+
+- Whole library on this tree: no axiom beyond the three, no `sorryAx`, no `native_decide`, no `unsafe` and no `@[extern]` under `lean/Manyanlib`. The one `implemented_by` in the sources is in a comment (`Audit.lean:94`). `decide +kernel` appears 103 times and is kernel evaluation, not the compiler.
+- The ported logic. `Spec/Logic.lean` was compared with `PredicateLogic.thy`, `SetTheory.thy`, `Functions.thy`, `Integers.thy`, `IntegerArithmetic.thy`, `IntegerDivision.thy`, `Tuples.thy`, `Strings.thy` and `CaseExpressions.thy` of tlapm: `eq_reflection`, `eqTrueI`, `condI`, `eqBoolean`, `chooseI`, `choose_det`, the set axioms (`extension`, `UNION`, `SUBSET`, `setOfAll`, `subsetOf`, `infinity`, `foundation`), `DOMAIN`, `fapply`, `fcnIsAFcn`, `fcnEqual`, `FuncSet`, `ExtendedPeano`, `Succ`, `zero`, `intCplt`, the integer definitions of `addint`, `multint`, `leq`, `div`, `mod`, `less`, `Seq`, `Len`, `Append`, `emptySeq`, `Nibble`, `Char`, `String`, `Case` and `CaseOther` match. Three differences are deliberate. The constants `refl`, `eq_reflection`, `falseE`, `condI`, `eqBoolean` and `chooseI` are fields of `Model`, not of `Model.Axioms`. `falseE` is `FALSE ≠ TRUE`. `chooseI` is at the one sort of values, where Isabelle has it at every type.
+- The standard modules' operators in `preludeSrc` match `Sequences.tla`, `FiniteSets.tla` and `TLC.tla` of the TLA⁺ tools, including `Tail` with its `CASE s # << >> ->`. `^` is from the book and was not compared.
+- `make mutants-spec` catches what it was run on. Two of its 95 mutants were run on lean-fast: `<=> one way` broke `Facts.holds_iff`, and `CHOOSE of equivalent conditions may differ` broke `Arith.bChoose_congr` and `Models.axiomsAt`. Two mutants took 364 s with the closing rebuild.
+- #2156 changes no trusted file. Its 35 new `#assert_axioms` names exist, and 21 of them state `Spec.Model.den`. The other 14 are soundness statements of checkers (`*Ok?_sound`, `markedBelow_*`) and the two that say what the evaluator does not answer for an open `CHOOSE` (`ev_open`, `connective_or_open`). Its CI is skipped while it is a draft.
+
+### Verification matrix
+
+`lean/verification.json` has, for each of the 49 constructs and 13 subsystems, its theorems with their file, line, axioms, partial functions, `statementHash` and what the statement is stated against, its assumptions, fragment and known limits. `lean/verification.claims.json` is the part written by hand: which theorems back which construct, and the level of each. Both, and the tables below, are rebuilt by `python3 tests/ref_matrix.py`, which fails if a claimed theorem is not in the library.
+
+The levels are separate, and there is no percentage across them. `yes` means a theorem or a suite covers the listed fragment, `part` that it covers some of it, or covers it as a suite and not per construct, `-` that nothing does. Differential testing is `part` for every row because the suites (`make sem-spec`, `sem-model-spec`, `fuzz-sem`, `fuzz-model`) compare `manyan-sem` with TLC and Manyan by spec and by random model, not by construct. Rows 41 and 42 (`\EE`, `\AA`) and row 52 are not in the 49: the laws `law_tEE*` and `law_tAA*` exist and no verdict theorem uses them.
+
+<!-- matrix:begin -->
+| Row | Construct | Headline theorem | Theorems | Against Spec.Model | S | I | T | D | P | C | Tm | E |
+|---|---|---|--:|--:|---|---|---|---|---|---|---|---|
+| 1 | connectives | `Spec.Model.ev_sound` | 4 | 4 | yes | yes | yes | part | yes | - | - | - |
+| 2 | BOOLEAN, TRUE, FALSE | `Spec.Model.ev_sound` | 1 | 1 | yes | yes | yes | part | yes | - | - | - |
+| 3 | bounded \A, \E | `Spec.Model.ev_sound` | 3 | 3 | yes | yes | yes | part | yes | - | - | - |
+| 4 | unbounded \A, \E | `Spec.Model.holds_den_all` | 4 | 4 | yes | part | yes | part | part | - | - | - |
+| 5 | bounded CHOOSE | `Spec.Model.law_choose` | 4 | 4 | yes | yes | yes | part | yes | - | - | - |
+| 6 | unbounded CHOOSE | `Spec.Model.den_onePoint` | 2 | 2 | yes | part | yes | part | part | - | - | - |
+| 7 | = and # | `Spec.Model.eq_sound` | 3 | 3 | yes | yes | yes | part | yes | - | - | - |
+| 8 | {a, b} | `Spec.Model.holds_mem_enum` | 2 | 2 | yes | yes | yes | part | yes | - | - | - |
+| 9 | \in, \notin, \subseteq | `Spec.Model.mem_sound` | 2 | 2 | yes | yes | yes | part | yes | - | - | - |
+| 10 | \cup, \cap, set difference | `Spec.Model.cup_setRep` | 6 | 6 | yes | yes | yes | part | yes | - | - | - |
+| 11 | {x \in S : p} | `Spec.Model.memRep_filter` | 2 | 2 | yes | yes | yes | part | yes | - | - | - |
+| 12 | {e : x \in S} | `Spec.Model.ev_set_sound` | 2 | 2 | yes | yes | yes | part | yes | - | - | - |
+| 13 | SUBSET | `Spec.Model.subset_setRep` | 2 | 2 | yes | yes | yes | part | yes | - | - | - |
+| 14 | UNION | `Spec.Model.union_setE_rep` | 2 | 2 | yes | yes | yes | part | yes | - | - | - |
+| 15 | f[x], DOMAIN | `Spec.Model.law_app` | 4 | 4 | yes | yes | yes | part | part | - | - | - |
+| 16 | [x \in S \|-> e] | `Spec.Model.fcn_lazyRep` | 3 | 3 | yes | yes | yes | part | yes | - | - | - |
+| 17 | [S -> T] | `Spec.Model.law_funcs` | 2 | 2 | yes | yes | yes | part | yes | - | - | - |
+| 18 | EXCEPT | `Spec.Model.law_except_at` | 6 | 6 | yes | yes | yes | part | yes | - | - | - |
+| 19 | recursive function | `Spec.Model.recfcn_rep` | 4 | 4 | yes | yes | yes | part | yes | - | - | - |
+| 20 | records | `Spec.Model.record_apply` | 4 | 4 | yes | yes | yes | part | yes | - | - | - |
+| 21 | record sets | `Spec.Model.recordSet_setRep` | 3 | 3 | yes | yes | yes | part | yes | - | - | - |
+| 22 | tuples | `Spec.Model.law_tuple` | 4 | 4 | yes | yes | yes | part | yes | - | - | - |
+| 23 | \X | `Spec.Model.product_setRep` | 2 | 2 | yes | yes | yes | part | part | - | - | - |
+| 24 | strings | `Spec.Model.str_inj` | 1 | 1 | yes | yes | yes | part | yes | - | - | - |
+| 25 | integers | `Spec.Model.peano` | 9 | 9 | yes | yes | yes | part | yes | - | - | - |
+| 26 | IF | `Spec.Model.law_if` | 1 | 1 | yes | yes | yes | part | yes | - | - | - |
+| 27 | CASE | `Spec.Model.law_tCase_agree` | 2 | 2 | yes | yes | yes | part | yes | - | - | - |
+| 28 | LET | `Spec.Model.law_let_op` | 3 | 3 | yes | yes | yes | part | yes | - | - | - |
+| 29 | prime | `Spec.Model.law_prime` | 3 | 3 | yes | yes | yes | part | yes | - | - | - |
+| 30 | [A]_v | `Spec.Model.law_box` | 1 | 1 | yes | yes | yes | part | yes | - | - | - |
+| 31 | <<A>>_v | `Spec.Model.law_angle` | 2 | 2 | yes | yes | yes | part | yes | - | - | - |
+| 32 | UNCHANGED | `Spec.Model.law_unchanged` | 1 | 1 | yes | yes | yes | part | yes | - | - | - |
+| 33 | ENABLED | `Spec.Model.law_enabled` | 4 | 4 | yes | yes | yes | part | part | - | - | - |
+| 34 | \cdot | `Spec.Model.law_cdot` | 3 | 3 | yes | yes | yes | part | part | - | - | - |
+| 35 | [] | `Spec.Model.law_tbox` | 4 | 4 | yes | yes | yes | part | part | - | - | - |
+| 36 | <> | `Spec.Model.law_tdiamond` | 2 | 2 | yes | yes | yes | part | part | - | - | - |
+| 37 | ~> | `Spec.Model.law_tleadsto` | 2 | 2 | yes | yes | yes | part | part | - | - | - |
+| 38 | WF | `Spec.Model.law_twf` | 4 | 3 | yes | yes | yes | part | part | - | - | - |
+| 39 | SF | `Spec.Model.law_tsf` | 4 | 3 | yes | yes | yes | part | part | - | - | - |
+| 40 | -+-> | `Spec.Model.law_tWhile` | 3 | 3 | yes | yes | yes | part | part | - | - | - |
+| 43 | operator definition | `Spec.Model.module_sound` | 4 | 4 | yes | yes | yes | part | yes | - | - | - |
+| 44 | higher-order operator, LAMBDA | `Spec.Model.argsKind?_get` | 3 | 1 | yes | yes | yes | part | yes | - | - | - |
+| 45 | RECURSIVE | `Spec.Model.opOf_fixed` | 5 | 4 | yes | yes | yes | part | yes | - | - | - |
+| 46 | CONSTANT, VARIABLE and configuration | `Spec.Model.mkWorld_substs` | 5 | 2 | yes | yes | yes | part | part | - | - | - |
+| 47 | ASSUME | `Spec.Model.model_assume_holds` | 2 | 2 | yes | yes | yes | part | yes | - | - | - |
+| 48 | EXTENDS | `Spec.Model.flatten_extends` | 2 | 2 | yes | yes | yes | part | yes | - | - | - |
+| 49 | INSTANCE | `Spec.Model.flatten_instances` | 4 | 4 | yes | yes | yes | part | part | - | - | - |
+| 50 | parameterized INSTANCE | `Spec.Model.instance_step_params` | 2 | 2 | yes | yes | yes | part | yes | - | - | - |
+| 51 | LOCAL | `Spec.Model.FlatAt.ofPlainL` | 2 | 2 | yes | yes | yes | part | yes | - | - | - |
+
+| Subsystem | Theorems | Against Spec.Model | Against tden | S | I | T | D | P | C | Tm | E |
+|---|--:|--:|--:|---|---|---|---|---|---|---|---|
+| The trusted logic and its models | 5 | 5 | 0 | yes | yes | part | - | yes | - | - | - |
+| Parser, from source text to the syntax tree | 0 | 0 | 0 | part | yes | yes | yes | - | - | - | - |
+| Value printing, as TLC prints | 0 | 0 | 0 | - | yes | yes | yes | - | - | - | - |
+| Configuration, trace and ITF reading | 2 | 0 | 0 | part | yes | yes | yes | part | - | - | - |
+| Initial and successor state enumeration | 8 | 3 | 0 | yes | yes | yes | yes | yes | yes | - | - |
+| Reachable states and their depths | 7 | 2 | 0 | yes | yes | yes | yes | yes | yes | - | - |
+| Invariant verdicts | 6 | 4 | 0 | yes | yes | yes | yes | part | - | - | - |
+| Deadlock verdicts | 6 | 4 | 0 | yes | yes | yes | yes | part | - | - | - |
+| Temporal properties through the tableau | 9 | 5 | 4 | yes | yes | yes | yes | part | - | - | - |
+| Counterexample and trace checking | 9 | 7 | 0 | yes | yes | yes | yes | yes | - | - | - |
+| SYMMETRY, VIEW, CONSTRAINT | 0 | 0 | 0 | part | yes | yes | yes | - | - | - | - |
+| What manyan-sem prints | 0 | 0 | 0 | part | yes | yes | yes | - | - | - | - |
+| manyan-sem prove, Lean files that state a module's theorems | 4 | 3 | 0 | yes | yes | yes | part | yes | - | - | - |
+
+| Level, of the constructs | yes | part | none |
+|---|--:|--:|--:|
+| S, Specified | 49 | 0 | 0 |
+| I, Implemented | 47 | 2 | 0 |
+| T, Tested | 49 | 0 | 0 |
+| D, Differentially tested | 0 | 49 | 0 |
+| P, Soundness proved | 35 | 14 | 0 |
+| C, Completeness proved under explicit assumptions | 0 | 0 | 49 |
+| Tm, Termination proved | 0 | 0 | 49 |
+| E, End-to-end verified | 0 | 0 | 49 |
+
+| Level, of the subsystems | yes | part | none |
+|---|--:|--:|--:|
+| S, Specified | 8 | 4 | 1 |
+| I, Implemented | 13 | 0 | 0 |
+| T, Tested | 12 | 1 | 0 |
+| D, Differentially tested | 11 | 1 | 1 |
+| P, Soundness proved | 5 | 4 | 4 |
+| C, Completeness proved under explicit assumptions | 2 | 0 | 11 |
+| Tm, Termination proved | 0 | 0 | 13 |
+| E, End-to-end verified | 0 | 0 | 13 |
+<!-- matrix:end -->
+
+To rebuild the matrix after a change to the library:
+
+```sh
+lake build Manyanlib Manyanlib.Ref.Audit
+python3 tests/ref_matrix.py           # writes lean/verification.json and the tables above
+python3 tests/ref_matrix.py --check   # exits 1 unless both are what writing would give
+```
+
+`make test-sem` runs `--check` as `sem-matrix` after the library is built, in about 13 seconds, so a change to a trusted file, to a headline theorem's statement, to the axioms it rests on or to `tests/ref/proofs.out` fails it until the matrix is rebuilt and committed. `lean/tools/Facts.lean` is run by the script with `lean --run`. It is not part of the library and `lake build` does not build it.
 
 ## Rechecking with other kernels
 

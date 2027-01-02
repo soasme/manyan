@@ -1,0 +1,1387 @@
+{
+ "levels": [
+  "Specified",
+  "Implemented",
+  "Tested",
+  "Differentially tested",
+  "Soundness proved",
+  "Completeness proved under explicit assumptions",
+  "Termination proved",
+  "End-to-end verified"
+ ],
+ "values": {
+  "yes": "a theorem or a suite covers it, on the listed fragment",
+  "partial": "covered for part of the construct, or by a suite and not per construct",
+  "no": "nothing covers it"
+ },
+ "defaults": {
+  "assumptions": "every model of TLAPS's axioms with Fresh model values (Model.Axioms, Model.Fresh); constants as the configuration gives them; premises decided by the compiled evaluator, which runs partial functions the logic cannot unfold",
+  "ci": "make test-sem (lean.yml): lake build of Manyanlib.Ref.Audit, leanchecker, tests/ref, tests/prove"
+ },
+ "trustedFiles": [
+  {
+   "path": "lean/Manyanlib/Ref/Spec/Logic.lean",
+   "role": "TLAPS's object logic: model, axioms, derived operators"
+  },
+  {
+   "path": "lean/Manyanlib/Ref/Spec/Den.lean",
+   "role": "meaning of an expression; the standard modules' operators (preludeSrc)"
+  },
+  {
+   "path": "lean/Manyanlib/Ref/Spec/Temporal.lean",
+   "role": "meaning of a temporal formula (tden)"
+  },
+  {
+   "path": "lean/Manyanlib/Ref/Spec/Instance.lean",
+   "role": "meaning of a module, EXTENDS and INSTANCE (modSem)"
+  },
+  {
+   "path": "lean/Manyanlib/Ref/Syntax.lean",
+   "role": "the syntax tree (Expr)"
+  },
+  {
+   "path": "lean/Manyanlib/Ref/Open.lean",
+   "role": "Hidden and WhilePlus, read by tden"
+  },
+  {
+   "path": "lean/Manyanlib/Ref/Temporal.lean",
+   "role": "lemmas about toLtl's formulas and the conjuncts of a specification"
+  },
+  {
+   "path": "lean/Manyanlib/Syntax.lean",
+   "role": "the library's names for the syntax"
+  },
+  {
+   "path": "lean/Manyanlib/Semantics.lean",
+   "role": "the library's names for the meaning"
+  }
+ ],
+ "constructs": [
+  {
+   "id": 1,
+   "name": "connectives",
+   "group": "values",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "yes",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.ev_sound",
+    "Spec.Model.holds_conj",
+    "Spec.Model.holds_not",
+    "Spec.Model.eq_eq_FALSE"
+   ],
+   "fragment": "~ /\\ \\/ => <=> of any values, total as in TLAPS"
+  },
+  {
+   "id": 2,
+   "name": "BOOLEAN, TRUE, FALSE",
+   "group": "values",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "yes",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.ev_sound"
+   ]
+  },
+  {
+   "id": 3,
+   "name": "bounded \\A, \\E",
+   "group": "values",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "yes",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.ev_sound",
+    "Spec.Model.holds_All",
+    "Spec.Model.holds_Ex"
+   ],
+   "fragment": "over a set the evaluator enumerates or keeps unevaluated (SetE)"
+  },
+  {
+   "id": 4,
+   "name": "unbounded \\A, \\E",
+   "group": "values",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "partial",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "partial",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.holds_den_all",
+    "Spec.Model.holds_den_ex",
+    "Spec.Model.den_unbind",
+    "Spec.Model.den_onePoint"
+   ],
+   "fragment": "the one-point forms `x = e` and `x \\in S`, read as bounded forms",
+   "limits": "every other unbounded quantifier answers unknown, which no theorem covers"
+  },
+  {
+   "id": 5,
+   "name": "bounded CHOOSE",
+   "group": "values",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "yes",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.law_choose",
+    "Spec.Model.law_choose_ext",
+    "Spec.Model.law_choose_none",
+    "Spec.Model.ev_sound"
+   ],
+   "limits": "a CHOOSE with several values answers unknown unless all are equal"
+  },
+  {
+   "id": 6,
+   "name": "unbounded CHOOSE",
+   "group": "values",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "partial",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "partial",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.den_onePoint",
+    "Spec.Model.den_unbind"
+   ],
+   "fragment": "`CHOOSE x : x = e` and `x \\in S` with one value",
+   "limits": "every other unbounded CHOOSE answers unknown, which no theorem covers"
+  },
+  {
+   "id": 7,
+   "name": "= and #",
+   "group": "values",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "yes",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.eq_sound",
+    "Spec.Model.feq_sound",
+    "equal_sound"
+   ],
+   "fragment": "values of the fragment, sets of different sizes",
+   "limits": "values of different kinds: a value the axioms leave open answers undefined; only <<>>[n] has a proof of openness (Spec.apply_open)"
+  },
+  {
+   "id": 8,
+   "name": "{a, b}",
+   "group": "values",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "yes",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.holds_mem_enum",
+    "Spec.Model.enum_eq_iff"
+   ]
+  },
+  {
+   "id": 9,
+   "name": "\\in, \\notin, \\subseteq",
+   "group": "values",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "yes",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.mem_sound",
+    "Spec.Model.law_subseteq"
+   ]
+  },
+  {
+   "id": 10,
+   "name": "\\cup, \\cap, set difference",
+   "group": "values",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "yes",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.cup_setRep",
+    "Spec.Model.cap_setRep",
+    "Spec.Model.setminus_setRep",
+    "Spec.Model.law_union",
+    "Spec.Model.law_inter",
+    "Spec.Model.law_diff"
+   ],
+   "fragment": "enumerated and unevaluated sets (Nat, Int, SUBSET, Seq, function sets)"
+  },
+  {
+   "id": 11,
+   "name": "{x \\in S : p}",
+   "group": "values",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "yes",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.memRep_filter",
+    "Spec.Model.ev_set_sound"
+   ]
+  },
+  {
+   "id": 12,
+   "name": "{e : x \\in S}",
+   "group": "values",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "yes",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.ev_set_sound",
+    "Spec.Model.ev_sound"
+   ]
+  },
+  {
+   "id": 13,
+   "name": "SUBSET",
+   "group": "values",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "yes",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.subset_setRep",
+    "Spec.Model.law_SUBSET"
+   ]
+  },
+  {
+   "id": 14,
+   "name": "UNION",
+   "group": "values",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "yes",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.union_setE_rep",
+    "Spec.Model.law_UNION"
+   ]
+  },
+  {
+   "id": 15,
+   "name": "f[x], DOMAIN",
+   "group": "values",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "partial",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.law_app",
+    "Spec.Model.law_domain",
+    "Spec.Model.fcn_lazyRep",
+    "Spec.Model.fcn_eval_rep"
+   ],
+   "fragment": "functions written out or kept unevaluated over Nat",
+   "limits": "a function over Nat passed to a LET operator is not proved: LET Same(f) == f = f IN Same([i \\in Nat |-> i]) as an invariant (probe of origin/probe/sem-recount-5, not a file of this tree)"
+  },
+  {
+   "id": 16,
+   "name": "[x \\in S |-> e]",
+   "group": "values",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "yes",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.fcn_lazyRep",
+    "Spec.Model.mkFcn_setVal_rep",
+    "Spec.Model.fcnE_rep"
+   ]
+  },
+  {
+   "id": 17,
+   "name": "[S -> T]",
+   "group": "values",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "yes",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.law_funcs",
+    "Spec.Model.funSet_setRep"
+   ]
+  },
+  {
+   "id": 18,
+   "name": "EXCEPT",
+   "group": "values",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "yes",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.law_except_at",
+    "Spec.Model.law_except_domain",
+    "Spec.Model.law_except_other",
+    "Spec.Model.law_except_path",
+    "Spec.Model.update_apply",
+    "Spec.Model.update_lazyFcn"
+   ]
+  },
+  {
+   "id": 19,
+   "name": "recursive function",
+   "group": "values",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "yes",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.recfcn_rep",
+    "Spec.Model.natRec_fix",
+    "Spec.Model.fixRun_exists",
+    "Spec.Model.mutualNat_exists"
+   ],
+   "fragment": "over Nat by strong recursion, and two functions that apply each other",
+   "limits": "other recursion shapes answer unknown"
+  },
+  {
+   "id": 20,
+   "name": "records",
+   "group": "values",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "yes",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.record_apply",
+    "Spec.Model.record_eq_iff",
+    "Spec.Model.record_fapply",
+    "Spec.Model.den_record"
+   ]
+  },
+  {
+   "id": 21,
+   "name": "record sets",
+   "group": "values",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "yes",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.recordSet_setRep",
+    "Spec.Model.holds_mem_recordSet",
+    "Spec.Model.den_recordSet"
+   ]
+  },
+  {
+   "id": 22,
+   "name": "tuples",
+   "group": "values",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "yes",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.law_tuple",
+    "Spec.Model.tuple_eq",
+    "Spec.Model.tuple_inj",
+    "Spec.Model.Len_seqOf"
+   ]
+  },
+  {
+   "id": 23,
+   "name": "\\X",
+   "group": "values",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "partial",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.product_setRep",
+    "Spec.Model.infinite_of_manyProduct"
+   ],
+   "limits": "{{x} \\X {1} : x \\in {n, 2}} # {} is not proved (probe of origin/probe/sem-recount-5, not a file of this tree)"
+  },
+  {
+   "id": 24,
+   "name": "strings",
+   "group": "values",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "yes",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.str_inj"
+   ],
+   "fragment": "ASCII",
+   "limits": "Model.str gives a character above 255 a nibble outside Nibble; whether the parser admits one is not checked"
+  },
+  {
+   "id": 25,
+   "name": "integers",
+   "group": "values",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "yes",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.peano",
+    "Spec.Model.ofInt_inj",
+    "Spec.Model.addint_ofInt",
+    "Spec.Model.subint_ofInt",
+    "Spec.Model.multint_ofInt",
+    "Spec.Model.leq_ofInt",
+    "Spec.Model.div_ofInt",
+    "Spec.Model.mod_ofInt",
+    "Spec.Model.pow_rep"
+   ],
+   "fragment": "numerals; Int and Nat chosen with CHOOSE"
+  },
+  {
+   "id": 26,
+   "name": "IF",
+   "group": "values",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "yes",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.law_if"
+   ]
+  },
+  {
+   "id": 27,
+   "name": "CASE",
+   "group": "values",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "yes",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.law_tCase_agree",
+    "Spec.Model.ev_sound"
+   ],
+   "limits": "a CASE whose true arms disagree answers unknown"
+  },
+  {
+   "id": 28,
+   "name": "LET",
+   "group": "values",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "yes",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.law_let_op",
+    "Spec.Model.den_lets",
+    "Spec.Model.den_uniq"
+   ]
+  },
+  {
+   "id": 29,
+   "name": "prime",
+   "group": "actions",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "yes",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.law_prime",
+    "Spec.Model.law_prime_twice",
+    "Spec.Model.prime_frame"
+   ]
+  },
+  {
+   "id": 30,
+   "name": "[A]_v",
+   "group": "actions",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "yes",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.law_box"
+   ]
+  },
+  {
+   "id": 31,
+   "name": "<<A>>_v",
+   "group": "actions",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "yes",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.law_angle",
+    "Spec.Model.law_box_angle"
+   ]
+  },
+  {
+   "id": 32,
+   "name": "UNCHANGED",
+   "group": "actions",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "yes",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.law_unchanged"
+   ]
+  },
+  {
+   "id": 33,
+   "name": "ENABLED",
+   "group": "actions",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "partial",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.law_enabled",
+    "Spec.Model.enabled_iff",
+    "Spec.Model.enabled_rep",
+    "Spec.Model.enabledAt_marked"
+   ],
+   "fragment": "an action of the fragment, with no universe",
+   "limits": "an action passed to a recursive operator that takes its ENABLED (tests/ref/recprimed/RecActionArg) is not proved"
+  },
+  {
+   "id": 34,
+   "name": "\\cdot",
+   "group": "actions",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "partial",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.law_cdot",
+    "Spec.Model.cdot_rep",
+    "Spec.Model.law_enabled_cdot"
+   ],
+   "fragment": "A \\cdot B of actions the fragment reads",
+   "limits": "beside a recursive operator or a LET the model answers and the proof does not (tests/ref/ActCdotBad, lines not proved)"
+  },
+  {
+   "id": 35,
+   "name": "[]",
+   "group": "temporal",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "partial",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.law_tbox",
+    "Spec.Model.box_sat",
+    "Spec.Model.model_property_holds_tsem",
+    "Spec.Model.model_property_holds_spec"
+   ],
+   "fragment": "properties tsemOk? covers",
+   "limits": "a property outside tsemOk? is proved of Ref.toLtl under Ref.Ltl.Sat, not of tden (21 lines of proofs.out)"
+  },
+  {
+   "id": 36,
+   "name": "<>",
+   "group": "temporal",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "partial",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.law_tdiamond",
+    "Spec.Model.ev_sat"
+   ],
+   "fragment": "properties tsemOk? covers",
+   "limits": "as []"
+  },
+  {
+   "id": 37,
+   "name": "~>",
+   "group": "temporal",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "partial",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.law_tleadsto",
+    "Spec.Model.leadsTo_sat"
+   ],
+   "fragment": "properties tsemOk? covers",
+   "limits": "as []"
+  },
+  {
+   "id": 38,
+   "name": "WF",
+   "group": "temporal",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "partial",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.law_twf",
+    "Spec.Model.wf_sat",
+    "Spec.Model.fair_wf",
+    "wf_logic"
+   ],
+   "fragment": "fairness tsemOk? covers",
+   "limits": "as []"
+  },
+  {
+   "id": 39,
+   "name": "SF",
+   "group": "temporal",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "partial",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.law_tsf",
+    "Spec.Model.sf_sat",
+    "Spec.Model.fair_sf",
+    "sf_logic"
+   ],
+   "fragment": "fairness tsemOk? covers",
+   "limits": "as []"
+  },
+  {
+   "id": 40,
+   "name": "-+->",
+   "group": "temporal",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "partial",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.law_tWhile",
+    "Spec.Model.model_tWhile_holds",
+    "Spec.Model.tWhile_holds_model"
+   ],
+   "fragment": "safety forms where whileOk? holds",
+   "limits": "a property of the forms OpenArrow, OpenHolds and OpenConstraint (tests/ref) answers unknown"
+  },
+  {
+   "id": 43,
+   "name": "operator definition",
+   "group": "definitions",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "yes",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.module_sound",
+    "Spec.Model.den_agree",
+    "Spec.Model.sem_reorder",
+    "Spec.Model.modSem_plain"
+   ],
+   "fragment": "definitions that mention only earlier ones"
+  },
+  {
+   "id": 44,
+   "name": "higher-order operator, LAMBDA",
+   "group": "definitions",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "yes",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.argsKind?_get",
+    "Spec.Model.OpBody.mk",
+    "Spec.Model.EnvRep.zipCall"
+   ],
+   "fragment": "operator arguments of operators that take expressions"
+  },
+  {
+   "id": 45,
+   "name": "RECURSIVE",
+   "group": "definitions",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "yes",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.opOf_fixed",
+    "Spec.Model.knotFn_fixed",
+    "Spec.Model.solution_fixed",
+    "Spec.Model.Mono.exists",
+    "Spec.Model.scopeRec_fix"
+   ],
+   "fragment": "recursive sets that only grow, and finite expansions",
+   "limits": "RecLocal, RecLocalInst answer unknown"
+  },
+  {
+   "id": 46,
+   "name": "CONSTANT, VARIABLE and configuration",
+   "group": "definitions",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "partial",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.mkWorld_substs",
+    "Spec.Model.scopeOf_substConsts",
+    "Spec.Model.scopeOf_overConsts",
+    "Spec.Model.constsOf_eq",
+    "Spec.Model.mkModel_ctx"
+   ],
+   "fragment": "constants with values, operator rows, F <- G, model values",
+   "limits": "the configuration's reading is Ref.mkWorld, Ref.mkModel: their output is a premise, not a proved function of the file"
+  },
+  {
+   "id": 47,
+   "name": "ASSUME",
+   "group": "definitions",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "yes",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.model_assume_holds",
+    "Spec.Model.written_assume_holds"
+   ]
+  },
+  {
+   "id": 48,
+   "name": "EXTENDS",
+   "group": "modules",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "yes",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.flatten_extends",
+    "Spec.Model.modSem_flat"
+   ]
+  },
+  {
+   "id": 49,
+   "name": "INSTANCE",
+   "group": "modules",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "partial",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.flatten_instances",
+    "Spec.Model.instance_step",
+    "Spec.Model.atomIn_eq_modSem",
+    "Spec.Model.law_inst_subst"
+   ],
+   "fragment": "instances whose flattening flatOk? or nestOk? accepts",
+   "limits": "tests/ref/BookInstance has 10 lines not proved (I!G(x, FALSE), I!K(x), I!H9 and others); written_* reads substitutions through Ref.flattenParts"
+  },
+  {
+   "id": 50,
+   "name": "parameterized INSTANCE",
+   "group": "modules",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "yes",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.instance_step_params",
+    "Spec.Model.flatten_instances"
+   ]
+  },
+  {
+   "id": 51,
+   "name": "LOCAL",
+   "group": "modules",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "yes",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.FlatAt.ofPlainL",
+    "Spec.Model.FlatOf.plainL"
+   ]
+  }
+ ],
+ "subsystems": [
+  {
+   "id": "foundations",
+   "name": "The trusted logic and its models",
+   "group": "subsystem",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "partial",
+    "Differentially tested": "no",
+    "Soundness proved": "yes",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.consistent",
+    "Spec.fresh_exists",
+    "Spec.apply_open",
+    "Spec.box_open",
+    "Spec.Model.peano"
+   ],
+   "fragment": "Logic.lean ports the axioms of PredicateLogic.thy, SetTheory.thy, Functions.thy, Integers.thy, IntegerArithmetic.thy, IntegerDivision.thy, Tuples.thy, Strings.thy and CaseExpressions.thy by reading. Nothing compares the two mechanically.",
+   "limits": "consistency is relative to Lean's kernel with Classical.choice and propext"
+  },
+  {
+   "id": "parser",
+   "name": "Parser, from source text to the syntax tree",
+   "group": "subsystem",
+   "levels": {
+    "Specified": "partial",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "yes",
+    "Soundness proved": "no",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [],
+   "fragment": "Ref/Parse.lean is partial. tests/ref_sany.py compares with SANY; manyan-sem print reads its own printing back.",
+   "limits": "no theorem relates source text to a tree"
+  },
+  {
+   "id": "printer",
+   "name": "Value printing, as TLC prints",
+   "group": "subsystem",
+   "levels": {
+    "Specified": "no",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "yes",
+    "Soundness proved": "no",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [],
+   "fragment": "Val.show is partial. tests/ref/exprs and make fuzz-sem compare with what Manyan prints.",
+   "limits": "no theorem says a printed value is the value"
+  },
+  {
+   "id": "config",
+   "name": "Configuration, trace and ITF reading",
+   "group": "subsystem",
+   "levels": {
+    "Specified": "partial",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "yes",
+    "Soundness proved": "partial",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.mkModel_spec",
+    "Spec.Model.mkModel_ctx"
+   ],
+   "fragment": "Ref/Trace.lean is partial. mkModel splits SPECIFICATION as TLC does (Ref/Check.lean, mkModel).",
+   "limits": "no theorem says a SPECIFICATION's behaviors are md.init and md.box's"
+  },
+  {
+   "id": "enumeration",
+   "name": "Initial and successor state enumeration",
+   "group": "subsystem",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "yes",
+    "Soundness proved": "yes",
+    "Completeness proved under explicit assumptions": "yes",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "states_complete",
+    "genStates_complete",
+    "Model.initStates_iff",
+    "Model.steps_iff",
+    "Model.moves_iff",
+    "Spec.Model.genStates_M",
+    "Spec.Model.states_M",
+    "Spec.Model.genStates_ok"
+   ],
+   "fragment": "Ref-level iff theorems, and Spec-level bridges for the fragment.",
+   "limits": "Gen runs under fuel; no theorem bounds it"
+  },
+  {
+   "id": "reachability",
+   "name": "Reachable states and their depths",
+   "group": "subsystem",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "yes",
+    "Soundness proved": "yes",
+    "Completeness proved under explicit assumptions": "yes",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "explore_sound",
+    "explore_complete",
+    "explore_least",
+    "Model.states_exact",
+    "Sys.behaves_iff",
+    "Spec.Model.run_sound",
+    "Spec.Model.behavior_reached"
+   ],
+   "fragment": "explore_* are stated of Ref.Sys; run_sound and behavior_reached bridge to models.",
+   "limits": "no termination theorem: the search is cut by a budget and then answers unknown"
+  },
+  {
+   "id": "invariants",
+   "name": "Invariant verdicts",
+   "group": "subsystem",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "yes",
+    "Soundness proved": "partial",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.model_invariant_holds",
+    "Spec.Model.model_invariant_violated",
+    "Spec.Model.written_invariant_holds",
+    "Spec.Model.written_invariant_violated",
+    "Model.check_invariant_holds",
+    "Model.check_invariant_witness"
+   ],
+   "fragment": "Statements quantify over behaviors of mkModel's init and box (modelInit, modelStep).",
+   "limits": "see the roadmap, finding F1"
+  },
+  {
+   "id": "deadlock",
+   "name": "Deadlock verdicts",
+   "group": "subsystem",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "yes",
+    "Soundness proved": "partial",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.model_deadlock_free",
+    "Spec.Model.model_deadlock_reached",
+    "Spec.Model.written_deadlock_free",
+    "Spec.Model.written_deadlock_reached",
+    "Model.check_deadlock",
+    "Model.check_no_deadlock"
+   ],
+   "fragment": "as invariants",
+   "limits": "as invariants"
+  },
+  {
+   "id": "properties",
+   "name": "Temporal properties through the tableau",
+   "group": "subsystem",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "yes",
+    "Soundness proved": "partial",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "tableau_none",
+    "satisfiable_none",
+    "Model.check_prop",
+    "Model.check_holds",
+    "Spec.Model.model_property_holds_model",
+    "Spec.Model.model_property_holds_tsem",
+    "Spec.Model.model_property_holds_spec",
+    "Spec.Model.model_property_violated_tsem",
+    "Spec.Model.model_property_violated_spec"
+   ],
+   "fragment": "A line marked (tsem) is stated against tden; an unmarked line is stated against Ref.Ltl.Sat of toLtl's formula.",
+   "limits": "see the roadmap, finding F2"
+  },
+  {
+   "id": "counterexamples",
+   "name": "Counterexample and trace checking",
+   "group": "subsystem",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "yes",
+    "Soundness proved": "yes",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Model.validate_sound",
+    "Model.check_violated",
+    "Spec.Model.model_trace_behaves",
+    "Spec.Model.model_trace_wrong",
+    "Spec.Model.model_trace_invariant",
+    "Spec.Model.model_trace_lasso",
+    "Spec.Model.model_trace_sat",
+    "Spec.Model.model_validate_follows",
+    "Spec.Model.model_next_all"
+   ],
+   "fragment": "A reported violation is a behavior of the model; a trace verdict is stated of the states read.",
+   "limits": "the trace text is read by a partial function"
+  },
+  {
+   "id": "reductions",
+   "name": "SYMMETRY, VIEW, CONSTRAINT",
+   "group": "subsystem",
+   "levels": {
+    "Specified": "partial",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "yes",
+    "Soundness proved": "no",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [],
+   "fragment": "CONSTRAINT enters modelInit and modelStep. SYMMETRY and VIEW are read and dropped (Ref/Parse.lean:1449-1495): the search is of the unreduced graph and proof says proved as written of it (issue 2202).",
+   "limits": "no theorem for a reduction"
+  },
+  {
+   "id": "cli",
+   "name": "What manyan-sem prints",
+   "group": "subsystem",
+   "levels": {
+    "Specified": "partial",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "yes",
+    "Soundness proved": "no",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [],
+   "fragment": "Main.lean prints from Verdict and Answer values. The proof report builds each line with claim (Spec/Report.lean).",
+   "limits": "no theorem relates a printed line to a verdict"
+  },
+  {
+   "id": "prove",
+   "name": "manyan-sem prove, Lean files that state a module's theorems",
+   "group": "subsystem",
+   "levels": {
+    "Specified": "yes",
+    "Implemented": "yes",
+    "Tested": "yes",
+    "Differentially tested": "partial",
+    "Soundness proved": "yes",
+    "Completeness proved under explicit assumptions": "no",
+    "Termination proved": "no",
+    "End-to-end verified": "no"
+   },
+   "theorems": [
+    "Spec.Model.inv_rule",
+    "Spec.Model.wf1_rule",
+    "Spec.Model.refine_rule",
+    "flattenParts_unchecked"
+   ],
+   "fragment": "tests/prove/check.sh builds the generated files; the kernel checks them.",
+   "limits": "a step the tactics do not reach stays sorry"
+  }
+ ]
+}
