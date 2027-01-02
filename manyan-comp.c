@@ -1093,8 +1093,9 @@ int manyan_comp_init(ManyanCompUnit *u, const ManyanCompInitTab *__counted_by(nt
 #define STR(...) STR_(__VA_ARGS__)
 #define ADD(t, s) add(t, s, sizeof s - 1)
 
-/* The code below this many bytes is one part: cc's time on it is the start of cc's. */
-#define PART_MIN 12000
+/* A part is worth a process of cc's when the time cc spends on its bytes, 8 us each, is more than cc's own start, 1/16 s (the constants of
+   the build's due time, ly_comp_write): 125000 / 16 bytes. */
+#define PART_MIN (125000 / 16)
 
 /* What each part starts with. The library's A and T are the first part's, which the others share; its other functions are static. */
 __unsafe static void preamble(Text *c, int nparts, int first) {
