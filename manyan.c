@@ -28412,8 +28412,7 @@ static void ly_slot_tables(Layout *l) {
     }
 }
 
-/* What the first n slots of l add to its hash: by that table, else slot by slot,
-   a slot of few bits by the hash kept for its bits. */
+/* What the first n slots of l add to its hash: by that table, else slot by slot. */
 static uint64_t ly_slots_sum(Layout *l, const uint64_t *w, int64_t *at, int64_t n) {
     uint64_t sum = 0;
     if (!l->ph && !l->noph) ly_slot_tables(l);
@@ -28424,13 +28423,7 @@ static uint64_t ly_slots_sum(Layout *l, const uint64_t *w, int64_t *at, int64_t 
     for (int j = 0; j < n; j++) {
         Layout *e = ly_slot(l, j);
         uint64_t y;
-        if (e->wh && e->kind != LY_ATOM && e->bits <= LY_SMALL) {
-            int64_t a = *at;
-            uint64_t k = ly_get(w, &a, e->bits);
-            if (e->whas[k]) { *at = a, y = e->wh[k]; goto found; }
-        }
         ly_hash(e, w, at, &y);
-    found:
         sum += wymix(l->kh[j] ^ 0x8ebc6af09c88c6e3ULL, y ^ 0x589965cc75374cc3ULL);
     }
     return sum;
