@@ -72,6 +72,7 @@ import Manyanlib.Ref.Spec.UniqModule
 import Manyanlib.Ref.Spec.Complete
 import Manyanlib.Ref.Spec.Decide
 import Manyanlib.Ref.Spec.TemporalRun
+import Manyanlib.Ref.Spec.Bridge
 import Manyanlib.Ref.Spec.MonoAssume
 import Manyanlib.Ref.Spec.MonoNeg
 import Manyanlib.Ref.Spec.OpenRun
@@ -342,6 +343,16 @@ namespace Manyanlib.Ref
 -- Of a SPECIFICATION tsemOk? covers too, the fairness read as tsem reads the specification.
 #assert_axioms Spec.Model.model_property_holds_spec Spec.Model.property_violated_model_init
 #assert_axioms Spec.Model.model_property_violated_spec
+-- And the verdicts of a SPECIFICATION's behaviors, as `tsem` reads it, not of `mkModel`'s parts alone: a behavior of the
+-- specification in the model's constraints has the model's initial state and steps (`Manyanlib/Ref/Spec/Bridge.lean`).
+#assert_axioms Spec.Model.spec_parts_sat Spec.Model.initState_of_ok Spec.Model.spec_behavior_model
+#assert_axioms Spec.Model.model_invariant_holds_spec Spec.Model.model_deadlock_free_spec
+#assert_axioms Spec.Model.model_property_holds_model_spec Spec.Model.model_property_holds_tsem_spec
+#assert_axioms Spec.Model.written_invariant_holds_spec Spec.Model.written_deadlock_free_spec
+#assert_axioms Spec.Model.All_of_foldl_and Spec.Model.written_property_holds_model_spec
+-- A run that violates an invariant or deadlocks, with its last state repeated, is the start of a behavior of the
+-- specification's safety part.
+#assert_axioms Spec.Model.run_safety Spec.Model.model_invariant_violated_prefix Spec.Model.model_deadlock_reached_prefix
 -- An assumption `ref model` finds TRUE or FALSE, of such a configuration, is so in every
 -- model (`Manyanlib/Ref/Spec/Decide.lean`).
 #assert_axioms Spec.Model.mkWorld_defs Spec.Model.model_assume_holds
