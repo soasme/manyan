@@ -89,10 +89,10 @@ those given, read and written in memory).
 | `-depth D` | the length of each random behavior, in steps (100); 0 or below, the initial state alone; -1 (or 2147483647) no bound, an error then reported with its state alone, as TLC keeps no behavior |
 | `-seed S`, `-aril A` | choose the random behaviors, as TLC's options do |
 | `-symbolic` | experimental: check behaviors of up to `-length` steps with a SAT solver instead of enumerating states, as Apalache does (see [Symbolic checking](#symbolic-checking-experimental)) |
-| `-length N` | symbolic checking: the steps in a behavior (10) |
+| `-length N` | the steps of the behaviors searched: with `-symbolic`, the steps in a behavior (10); otherwise (not `-simulate`) explore behaviors of at most N steps, report a violation only within them, and say in the summary that the search was bounded (see [Bounded search](#bounded-search)) |
 | `-cinit C` | symbolic checking: the operator that chooses the constants the configuration leaves, as Apalache's `--cinit` |
 | `-max-error N` | symbolic checking: the invariant violations to find (1), as Apalache's `--max-error`: those the configuration's `VIEW` tells apart |
-| `-run-dir DIR` | symbolic checking: write each counterexample to `DIR` in ITF, as Apalache's `--run-dir` |
+| `-run-dir DIR` | write each counterexample to `DIR` in ITF, as Apalache's `--run-dir`, from any search: the state graph, `-workers`, `-jit`, `-simulate`, `-symbolic` (see [Counterexamples in ITF](#counterexamples-in-itf)) |
 | `-typecheck` | experimental: check the module's types as Apalache's `apalache-mc typecheck` does, without a configuration (see [Type checking](#type-checking-experimental)) |
 | `-lint` | check syntax, semantics, levels and warnings as SANY does, without a configuration or model checking (exits 0 on success, 150 on error); with `-strict`, also warn where a specification may not be [machine closed](#machine-closure--strict--lint) |
 | `-fmt` | format the module to standard output in one canonical layout, preserving comments, proofs and meaning (exits 0 on success, 150 on parse error) |
@@ -460,6 +460,68 @@ directory it runs in; what checking prints goes to standard error.
 ```json
 {"mcpServers": {"manyan": {"command": "manyan", "args": ["-mcp"]}}}
 ```
+
+## Bounded search
+
+`-length N` explores the behaviors of at most N steps: the initial states,
+and the states a step from a state N - 1 steps or fewer from one reaches.
+A violation is reported only within them, with a shortest behavior as
+always, and a pass says that the search was bounded:
+
+```
+$ manyan -length 3 -config Counter.cfg Counter
+Model checking completed. No error has been found in the bounded search: behaviors of up to 3 steps.
+```
+
+With `-length 5` the same model, a counter that violates its invariant at step
+5, is found. A pass with `-length` does not say the model is correct, only
+that no behavior of that many steps breaks it, so its summary says so. It
+works with `-workers`, `-jit` and `-comp`, and `-backend` gives it to a
+checker of [TLC's family](backends.md#tlc-tlc-rs-and-bbcvc-tla-rs). With
+`-symbolic` it is the length of the unrolled formula, as before, and the
+summary is its own.
+
+Manyan adds an action constraint, `TLCGet("level") < N`, to the
+configuration's. TLC checks the state that a step the constraint refuses
+reaches, and does not go on from it. Two things follow.
+
+- A deadlock is a state whose steps were taken: one N steps from an initial
+  state is not reported, and one N - 1 steps from it is.
+- `-length 0` is refused (exit 255): the steps of the initial states would be
+  checked, one step too many. `-symbolic -length 0` checks the initial states
+  alone.
+
+The configuration's own constraints still apply. The bound is on depth only: a step
+with infinitely many successors (`x' \in Nat`) still does not end. Without `-length`,
+nothing changes.
+
+## Counterexamples in ITF
+
+`-run-dir DIR` writes each counterexample to `DIR` in ITF, the JSON trace
+format of [ADR-015](https://apalache-mc.org/docs/adr/015adr-trace.html), which
+`-validateTrace` reads (see [traces.md](traces.md)): `violation1.itf.json`
+for the first violation, `violation0.itf.json` for a deadlock, and
+`violation.itf.json` for the last. A lasso's `loop` is the index of the state
+it goes back to, and the last state stutters where it does. `vars` are the
+variables in the order the spec declares them, and `params` the constants with
+values, in every state. A check that finds nothing writes nothing.
+
+```
+$ manyan -run-dir out -config Counter.cfg Counter
+...
+$ ls out
+violation.itf.json  violation1.itf.json
+```
+
+The search has no types, so each value is written by its shape, as TLC prints
+it: an integer is `{"#bigint": "5"}`, a set `{"#set": [...]}`, a sequence or a
+tuple a list, a record an object, any other function `{"#map": [[key, value],
+...]}`, and a model value a string. `-symbolic` writes each by its type
+instead, and `#meta.varTypes` says which. The values of the same model are
+the same in every search: `tests/itf.py` checks it.
+
+[`-backend`](backends.md) writes the same file for a checker of TLC's family,
+from the text it prints, and leaves Apalache's own file as Apalache wrote it.
 
 ## Symbolic checking (experimental)
 

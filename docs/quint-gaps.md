@@ -108,13 +108,13 @@ module indinv {
 |--:|---|---|---|---|
 | 1 | `--main`, `--init`, `--step` | all | works: the names reach `q_init` and `q_step`; 37 decided cases of A have `--main`, 3 have `--step` | row A |
 | 2 | `--invariant`, `--invariants` | all | works for the verdict: one `q_inv` | row A |
-| 3 | which invariant failed | `verify`, `run` | gap: Quint evaluates each on the last ITF state, and explicit Manyan writes no ITF | `manyan -config M.cfg M` prints TLC's trace |
+| 3 | which invariant failed | `verify`, `run` | partly: Quint evaluates each on the last ITF state, which `-run-dir D` writes from an explicit check (row 20); Quint is not handed it | `manyan -run-dir D -config M.cfg M` |
 | 4 | `--no-invariant` | `verify`, `run` | gap: `quint compile` has no such flag, so the TLA+ text cannot say it | `quint compile --help \| grep -c no-invariant` is 0 |
 | 5 | `--temporal` | TLC | works: 45 decided cases | row A |
 | 6 | `--temporal` | Apalache | no meaning: Quint asks to confirm, and calls it experimental | `quint verify --temporal P FILE.qnt` |
 | 7 | `--max-steps` | Apalache | works: `-symbolic -length N` | row B; `counter.qnt` below: `-length 3` is ok, `-length 4` a violation |
 | 8 | `--max-steps` | TLC | no meaning: TLC ignores it, and so does `manyan` | `quint verify --backend tlc --max-steps=10` on `n < 50` is a violation |
-| 9 | `--max-steps` | explicit state | gap: no such flag; `-dfid K+1` bounds a search to K steps, with one worker, and does not print `No error has been found` | `counter.qnt`: `-dfid 4` is ok, `-dfid 5` a violation |
+| 9 | `--max-steps` | explicit state | works: `-length N` explores behaviors of at most N steps, with any number of workers, and says the search was bounded; through `-backend` a TLC-family checker is given it as a constraint ([backends.md](backends.md#options-that-depend-on-the-checker)). `-dfid K+1` also bounds a search to K steps, with one worker | `counter.qnt`: `-length 3` is ok, `-length 4` a violation; TLC and tlc-rs the same |
 | 10 | `--inductive-invariant` | Apalache | gap: no flag for the three checks | `quint verify --inductive-invariant=weak indinv.qnt` is a violation at `n = 3` |
 | 11 | `--inductive-invariant` | TLC | no meaning: Quint ignores it, and prints `[ok]` for a set that is not inductive | the same with `--backend tlc` |
 | 12 | `--observation`, `--search-observations` | both | gap: the TLA+ has no `q_noObservation<N>`, the invariant Quint checks for an observation; `_POSSIBLE` does not stop at its first witness | `quint compile --target tlaplus --observation two` is an unknown argument |
@@ -125,7 +125,7 @@ module indinv {
 | 17 | `--apalache-config`, `--apalache-version`, `--tlc-config` | | no meaning: tuning of the other tools; `-workers` is the TLC option Manyan shares | |
 | 18 | `--out-itf` | Apalache | works with `-symbolic -run-dir D`: `D/violation.itf.json` is Apalache's, but for its description | `violateOnFive.qnt` (Quint's tests), compared as JSON |
 | 19 | `--out-itf` | TLC | no meaning: Quint writes none | `verify.ts` reads `outItf` on the Apalache path only |
-| 20 | `--out-itf` | explicit state | gap: no ITF from an explicit check | `manyan -run-dir D M` writes nothing |
+| 20 | `--out-itf` | explicit state | works: `-run-dir D` writes `D/violation.itf.json` from an explicit check, and from TLC, tlc-rs and bbcvc-tla-rs through `-backend`; each value by its shape, with no `varTypes` ([manual.md](manual.md#counterexamples-in-itf)) | `violateOnFive.qnt`: the same 5 states as Quint's own `--out-itf`, compared as JSON |
 | 21 | `--mbt` with `--out-itf` | `run` | gap: Python's and JavaScript's `mbt.to_itf` write `mbt::actionTaken` and `mbt::nondetPicks`, the command does not | [manual.md](manual.md#model-based-testing) |
 | 22 | `--max-samples`, `--max-steps`, `--n-traces` | `run` | works for the verdict: `-simulate num= -depth`, 33 of 41 | row C |
 | 23 | `--seed` | `run` | no meaning: another random generator, so no trace of Quint's is reproduced | |
@@ -150,10 +150,11 @@ table). Counts after a step that is not built are expected, not measured.
    (`[ok]`, `[violation]`, the trace) with its exit status (0, else 1). It reads
    `--main`, `--init`, `--step`, `--invariant`, `--temporal` and `--max-steps`,
    and gives the bound as `-symbolic -length K` where the module is typed, else
-   `-dfid K+1`. Rows 9 and 25. A, B, C: no change.
-3. **Explicit ITF.** Write an explicit check's trace in ITF from the `@type`
-   annotations of Quint's TLA+, as `-symbolic -run-dir` does; and in the
-   command `--out-itf` and `--mbt` (`mbt::actionTaken`, `mbt::nondetPicks`).
+   `-length K`. Rows 9 and 25. A, B, C: no change.
+3. **Explicit ITF.** Built: `-run-dir D` writes an explicit check's trace, and
+   a TLC-family checker's through `-backend`, in ITF, each value by its shape, not
+   from the `@type` annotations of Quint's TLA+. Left: the command's `--out-itf`
+   and `--mbt` (`mbt::actionTaken`, `mbt::nondetPicks`).
    Quint's reading of the last state then names the invariants that failed.
    Rows 3, 20 and 21.
 4. **A module with no state variable.** Check it the way Apalache does

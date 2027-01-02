@@ -51,7 +51,9 @@ The trace's 4 states are a behavior of the specification.
 
 A line may name some of the variables, or none: `{}` is any state a step
 reaches. The [manual](manual.md#trace-validation) says how arrays, sets and
-strings are read, and ITF, the format Apalache and Quint write.
+strings are read, and ITF, the format Apalache and Quint write. Manyan writes a
+counterexample in ITF too, with `-run-dir DIR`: from its own searches, and through
+`-backend` from TLC, tlc-rs, bbcvc-tla-rs and Apalache ([manual](manual.md#counterexamples-in-itf)).
 
 When a log skips a step, `{"count": 3}` after `{"count": 1}`, the exit status
 is 12 and the report says where the log stopped and why (the report and
