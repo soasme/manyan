@@ -3,6 +3,13 @@
 A tag `vX.Y.Z` runs `.github/workflows/release.yml`, which builds, tests and
 publishes. AGENTS.md says what comes before the tag.
 
+## Release notes and -jit
+
+A release note's `-jit` claims quote the `-jit` section of `docs/benchmark.md`,
+the one-line summary under it or a row of its tables, and link the bench run
+(`.github/workflows/bench.yml`) that measured it. A claim with no row there,
+or measured by hand, is not made.
+
 ## Names not yet published
 
 The `npm-cli` job publishes `@soasme/manyan-cli`, and the `crates` job the
