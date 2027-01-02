@@ -18,7 +18,7 @@ variable {U : Type _} {M : Model U}
 theorem onePointFree_prelude : OnePointFree (M.preludeScope : Scope U) := fun o ho => by
   apply preludeScope_none
   simp [onePointOps, prelude] at ho ⊢
-  rcases ho with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+  rcases ho with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
 
 universe u in
 /-- `model_value` of an expression with the forms written as their bounded form or value. -/

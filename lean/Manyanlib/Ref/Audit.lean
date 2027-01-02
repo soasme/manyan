@@ -262,6 +262,11 @@ namespace Manyanlib.Ref
 -- An invariant `ref model` reports violated, of a module and specification of the fragment, the invariant of it
 -- or `ENABLED` of it (`InvE`), is false at a state a run of the specification reaches, in every model where the
 -- constants are as ref has them (`Manyanlib/Ref/Spec/Complete.lean`).
+-- `InvE` has also `a \/ b` of a side `a` ref has no value for, `(CHOOSE x : P) \in S` or `\notin` of a `CHOOSE` over all values
+-- that `unbind?` does not read as bounded (`OpenE`), and an atom `b`, and the name of a definition that is one: whatever `S` is,
+-- ref has no value for `a` (`ev_open`), so where it finds the disjunction TRUE it is `b` that it finds TRUE
+-- (`connective_or_open`), and every model has the disjunction TRUE (`orOpen_den`, used by `invE_den`).
+#assert_axioms Spec.Model.ev_open Spec.Model.connective_or_open Spec.Model.orOpen_den
 #assert_axioms Spec.Model.ModOk.lookup_def Spec.Model.invariant_den
 #assert_axioms Spec.Model.invariant_violated
 -- An invariant `ref model` reports not violated holds at every state of every behavior of the specification, in
@@ -648,9 +653,14 @@ namespace Manyanlib.Ref
 -- `CHOOSE x : x = e`, `\E x : x \in S /\ P` and `\A x : x \in S => P`, written as the bounded form or the
 -- value it is, and `e = e`, `e # e`, `e \/ TRUE`, `e /\ FALSE` and `e => TRUE` of an `e` with a quantifier over all
 -- values, or that names a definition with one, as `TRUE`, `FALSE`, `TRUE`, `FALSE` and `TRUE`, and a `LET` of such a
--- definition that is not used as its body (`Expr.onePoint`), means the same in every model of TLAPS's axioms, under
--- any scope that binds none of `=`, `#`, `/\`, `\/`, `=>`, `\in` and `{}` (`Manyanlib/Ref/Spec/OnePoint.lean`).
-#assert_axioms Spec.Model.den_onePoint Spec.Model.den_rewriteForms
+-- definition that is not used as its body, `IF FALSE THEN e ELSE b` and `IF TRUE THEN a ELSE e` of such an `e` as `b` and `a`,
+-- and `\A x \in {} : e` and `\E x \in {} : e` of such an `e` as `TRUE` and `FALSE`, and such an `e` as an argument of a
+-- call of an operator that reads none of its arguments there as `TRUE` (`Expr.onePoint`), means the same in every model of
+-- TLAPS's axioms, under any scope that binds none of `=`, `#`, `/\`, `\/`, `=>`, `\in`, `{}` and `IF`, and binds each
+-- operator the call names, `Ig`, to one that reads none of its arguments at the positions given (`IgnScope`), where no
+-- name the expression binds is one of those (`Manyanlib/Ref/Spec/OnePoint.lean`). The scope of a flat module's definitions
+-- is such a scope for the operators `Module.ignoring` gives (`ignScope_scopeRec`).
+#assert_axioms Spec.Model.den_onePoint Spec.Model.den_rewriteForms Spec.Model.ignScope_scopeRec
 -- an expression on standard input with those forms, which `manyan-sem` evaluates written as their bounded form or value, is
 -- the value it finds in every model (`model_value`, `model_same`)
 #assert_axioms Spec.Model.model_value_forms Spec.Model.model_same_forms

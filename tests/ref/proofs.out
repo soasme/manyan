@@ -1361,11 +1361,19 @@ ChooseLetBad
 invariant Let proved
 invariant AndFalse proved
 ChooseOutside
-invariant Unused not proved: CHOOSE x : TRUE is not of the fragment
-invariant Param not proved: CHOOSE x : TRUE is not of the fragment
-invariant DeadIf not proved: CHOOSE x : TRUE is not of the fragment
-invariant EmptyAll not proved: CHOOSE x : TRUE is not of the fragment
-invariant StateOr not proved: CHOOSE x : TRUE is not of the fragment
+invariant Unused proved
+invariant Param proved
+invariant DeadIf proved
+invariant EmptyAll proved
+invariant StateOr proved
+ChooseNear
+invariant TakenIf not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+invariant NonEmptyAll not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+invariant NonEmptyEx not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+invariant Reads not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+invariant Second not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+invariant ReadsOne not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+invariant FalseOr not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
 ChooseOpen
 assumption 1 not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
 assumption 2 not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
