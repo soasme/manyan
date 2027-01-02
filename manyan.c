@@ -35568,7 +35568,7 @@ static void settle(Claim *c, int first) {
     int nouter = nundos;
     expansion_undos = outer, nexpansion_undos = nouter;
     undos = NULL, nundos = 0;
-    if (!sigsetjmp(here, 0) && (gen_init ? check_list(invariants, ninvariants, succ) : check_step(succ)) < 0 &&
+    if (!sigsetjmp(here, 0) && check_list(invariants, ninvariants, succ) < 0 &&
         (!gen_init || check_list(implied_inits, nimplied_inits, succ) < 0)) {
         w_bytes.n = 0;
         encode_state(&w_bytes, succ);
