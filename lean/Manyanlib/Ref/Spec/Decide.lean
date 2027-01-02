@@ -1932,13 +1932,14 @@ def openChoose? : Expr → Bool
   | .bind .choose x (.name "$any") body => (unbindParts? .choose x body).isNone
   | _ => false
 
-/-- Whether `e` is a side ref cannot evaluate that TLC does not evaluate either (`OpenR`). -/
-def openR? : Expr → Bool
+/-- Whether `e` is `(CHOOSE x : P) \in S`, `(CHOOSE x : P) = v` or `v = (CHOOSE x : P)`, or `#` or `\notin` of one, of a
+`CHOOSE` over all values that is no point. -/
+def openR0? : Expr → Bool
   | e@(.op o [a, b]) => openE? e || ((o == "=" || o == "#") && !(a.same b) && (openChoose? a || openChoose? b))
   | e => openE? e
 
-theorem openR?_sound {e : Expr} (h : openR? e = true) : OpenR e := by
-  unfold openR? at h
+theorem openR0?_sound {e : Expr} (h : openR0? e = true) : OpenR e := by
+  unfold openR0? at h
   split at h
   · rename_i o a b
     rcases Bool.or_eq_true_iff.1 h with h | h
@@ -1956,6 +1957,17 @@ theorem openR?_sound {e : Expr} (h : openR? e = true) : OpenR e := by
           exact .eqR h.1.1 hc h.1.2
         · cases hc
   · exact .mem (openE?_sound h)
+
+/-- Whether `e` is a side ref cannot evaluate that TLC does not evaluate either (`OpenR`): one of `openR0?`, or `~` of one. -/
+def openR? : Expr → Bool
+  | .op "~" [a] => openR0? a
+  | e => openR0? e
+
+theorem openR?_sound {e : Expr} (h : openR? e = true) : OpenR e := by
+  unfold openR? at h
+  split at h
+  · exact .not (openR0?_sound h)
+  · exact openR0?_sound h
 
 /-- Whether `e` is `a /\ b`, `a \/ b` or `a => b`, `a` an atom and `b` a side ref cannot evaluate that TLC does not
 evaluate either. -/

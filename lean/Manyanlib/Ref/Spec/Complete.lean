@@ -4519,8 +4519,8 @@ theorem connOpen_den {Γ : List (_root_.String × Val)} {defs : List (_root_.Str
     have hvs : w.vars.contains "$any" = false := by
       have := mo.hv "$any" (by simp)
       rw [hwv]; simpa using this
-    have hlo : ∀ o, (o = "\\in" ∨ o = "\\notin" ∨ o = "=" ∨ o = "#") → ρ.lookup o = none ∧ w.defs.lookup o = none :=
-      fun o ho => lookup_none_split ((hr hρ m).lookup_core (show o ∈ coreOps by rcases ho with rfl | rfl | rfl | rfl <;> decide)).1
+    have hlo : ∀ o, (o = "\\in" ∨ o = "\\notin" ∨ o = "=" ∨ o = "#" ∨ o = "~") → ρ.lookup o = none ∧ w.defs.lookup o = none :=
+      fun o ho => lookup_none_split ((hr hρ m).lookup_core (show o ∈ coreOps by rcases ho with rfl | rfl | rfl | rfl | rfl <;> decide)).1
     have hxa : ((tie Oracle.exec w m).ev (.mk s t false) ρ a >>= asBool) ≠ .ok true ∧
         ((tie Oracle.exec w m).ev (.mk s t false) ρ a >>= asBool) ≠ .ok false := by
       have hne := fun {v} => ev_openR (n := m) (σ := .mk s t false) hany.1 hany.2 hvs oa hlo (v := v)
@@ -4572,15 +4572,15 @@ theorem ifOpen_den {Γ : List (_root_.String × Val)} {defs : List (_root_.Strin
     have hvs : w.vars.contains "$any" = false := by
       have := mo.hv "$any" (by simp)
       rw [hwv]; simpa using this
-    have hlo : ∀ o, (o = "\\in" ∨ o = "\\notin" ∨ o = "=" ∨ o = "#") → ρ.lookup o = none ∧ w.defs.lookup o = none :=
-      fun o ho => lookup_none_split ((hr hρ m).lookup_core (show o ∈ coreOps by rcases ho with rfl | rfl | rfl | rfl <;> decide)).1
+    have hlo : ∀ o, (o = "\\in" ∨ o = "\\notin" ∨ o = "=" ∨ o = "#" ∨ o = "~") → ρ.lookup o = none ∧ w.defs.lookup o = none :=
+      fun o ho => lookup_none_split ((hr hρ m).lookup_core (show o ∈ coreOps by rcases ho with rfl | rfl | rfl | rfl | rfl <;> decide)).1
     have hp := atomE_den mo hwd hwv hst hen hk₀ hd₀ hv₀ hst₀ hen₀ hM hι hE hΓw hs hsm hmc ap hρ ep
     have hatom : ∀ {d : Expr}, AtomE θ (opsOf defs S) Rs d →
         (tie Oracle.exec w m).ev (.mk s t false) ρ d = .ok (.bool b) →
         semIn M ι (M.constScope ι Γ) defs ρ d μ = if b then M.TRUE else M.FALSE := fun ad ed =>
       atomE_den mo hwd hwv hst hen hk₀ hd₀ hv₀ hst₀ hen₀ hM hι hE hΓw hs hsm hmc ad hρ ed
     have hopen : ∀ {d : Expr}, OpenR d → (tie Oracle.exec w m).ev (.mk s t false) ρ d = .ok (.bool b) → False :=
-      fun od ed => ev_openR (σ := .mk s t false) hany.1 hany.2 hvs od hlo ed
+      fun od ed => ev_openR (σ := .mk s t false) hany.1 hany.2 hvs od hlo _ ed
     unfold semIn at hp ⊢
     rw [den_coreOp ho' l2]
     show M.cond _ _ _ = _

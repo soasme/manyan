@@ -1511,6 +1511,7 @@ invariant OrNe proved as written
 invariant OrIn proved as written
 invariant Imp proved as written
 invariant And proved as written
+invariant OrNot proved as written
 invariant OrSwap proved as written
 invariant Else proved as written
 invariant Then proved as written

@@ -705,6 +705,9 @@ MUTANTS = [
       '    rcases h.2 with h | h\n    · exact .inl ⟨atomOk?_sound h.1, openR?_sound h.2⟩\n    · exact .inr ⟨openR?_sound h.1, atomOk?_sound h.2⟩'],
      ['(atomOk? θ O R a && openR? b)',
       '    exact .inl ⟨atomOk?_sound h.2.1, openR?_sound h.2.2⟩']),
+    ("`~` of an unbounded CHOOSE on the right of a deciding side not read as a side ref cannot evaluate", 'Manyanlib/Ref/Spec/Decide.lean',
+     ['  | .op "~" [a] => openR0? a', '  · exact .not (openR0?_sound h)'],
+     ['  | .op "~" [a] => false', '  · cases h']),
 ]
 
 def failing():

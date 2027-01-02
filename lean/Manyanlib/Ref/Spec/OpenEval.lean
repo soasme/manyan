@@ -185,6 +185,27 @@ theorem ev_open_eq_r {w : World} {n : _root_.Nat} {σ : St} {ρ : Env} (hρ : ρ
       exact bothOpen_err_right hne (predicate_ok h')
     · rcases h1 with h1 | h1 | h1 <;> rcases ho with rfl | rfl <;> exact absurd h1 (by decide)
 
+/-- `~ a` of an `a` that has no value has none. -/
+theorem ev_open_not {w : World} {n : _root_.Nat} {σ : St} {ρ : Env} (hρo : ρ.lookup "~" = none)
+    (hdo : w.defs.lookup "~" = none) {a : Expr} (hn : ∀ v, (tie Oracle.exec w n).ev σ ρ a ≠ .ok v) {r : Val} :
+    (tie Oracle.exec w (n + 1)).ev σ ρ (.op "~" [a]) ≠ .ok r := by
+  intro h
+  rw [tie_ev] at h
+  obtain ⟨v', h', -⟩ := map_ok h
+  have hl : (tie Oracle.exec w n).lookup ρ "~" = none := by rw [lookup_eq, hρo, hdo]; rfl
+  simp only [Ctx.eval] at h'
+  rcases op_shape (tie Oracle.exec w n) (σ := σ) (args := [a]) hl (show "~" ∈ coreOps by decide) with
+    e1 | ⟨_, _, _, h1, -⟩ | ⟨_, _, h1, -⟩ | ⟨_, _, h1, -⟩
+  · rw [e1] at h'
+    obtain ⟨vs, e2, -⟩ := strictOp_ok h'
+    simp only [List.mapM_cons, List.mapM_nil, bind, Except.bind, pure, Except.pure] at e2
+    rcases ea : operand "~" ((tie Oracle.exec w n).ev σ ρ a) with _ | va
+    · rw [ea] at e2; cases e2
+    · exact hn va (operand_ok_iff.1 ea)
+  · exact absurd h1 (by decide)
+  · rcases h1 with h1 | h1 <;> exact absurd h1 (by decide)
+  · rcases h1 with h1 | h1 | h1 <;> exact absurd h1 (by decide)
+
 /-- A side ref cannot evaluate that TLC does not evaluate either where the other side of a connective decides: the
 right side of `\/`, `/\` and `=>`. It is `OpenE`, or `(CHOOSE x : P) = v` and `#` (`ev_open_eq`). -/
 inductive OpenR : Expr → Prop
@@ -193,15 +214,23 @@ inductive OpenR : Expr → Prop
       (Expr.bind .choose x (.name "$any") body).same v = false → OpenR (.op o [.bind .choose x (.name "$any") body, v])
   | eqR {o x body v} : (o = "=" ∨ o = "#") → unbindParts? .choose x body = none →
       v.same (Expr.bind .choose x (.name "$any") body) = false → OpenR (.op o [v, .bind .choose x (.name "$any") body])
+  | not {a} : OpenR a → OpenR (.op "~" [a])
 
 theorem ev_openR {w : World} {n : _root_.Nat} {σ : St} {ρ : Env} (hρ : ρ.lookup "$any" = none)
     (hd : w.defs.lookup "$any" = none) (hv : w.vars.contains "$any" = false) {a : Expr} (oa : OpenR a)
-    (hl : ∀ o, (o = "\\in" ∨ o = "\\notin" ∨ o = "=" ∨ o = "#") → ρ.lookup o = none ∧ w.defs.lookup o = none)
-    {v : Val} : (tie Oracle.exec w n).ev σ ρ a ≠ .ok v := by
-  cases oa with
-  | mem oa => exact ev_open hρ hd hv oa fun o ho => hl o (by rcases ho with rfl | rfl <;> simp)
-  | eq ho hu hs => exact ev_open_eq hρ hd hv ho (hl _ (by rcases ho with rfl | rfl <;> simp)).1 (hl _ (by rcases ho with rfl | rfl <;> simp)).2 hu hs
-  | eqR ho hu hs => exact ev_open_eq_r hρ hd hv ho (hl _ (by rcases ho with rfl | rfl <;> simp)).1 (hl _ (by rcases ho with rfl | rfl <;> simp)).2 hu hs
+    (hl : ∀ o, (o = "\\in" ∨ o = "\\notin" ∨ o = "=" ∨ o = "#" ∨ o = "~") → ρ.lookup o = none ∧ w.defs.lookup o = none) :
+    ∀ v : Val, (tie Oracle.exec w n).ev σ ρ a ≠ .ok v := by
+  induction oa generalizing n with
+  | mem oa => exact fun v => ev_open hρ hd hv oa (fun o ho => hl o (by rcases ho with rfl | rfl <;> simp))
+  | eq ho hu hs =>
+    exact fun v => ev_open_eq hρ hd hv ho (hl _ (by rcases ho with rfl | rfl <;> simp)).1 (hl _ (by rcases ho with rfl | rfl <;> simp)).2 hu hs
+  | eqR ho hu hs =>
+    exact fun v => ev_open_eq_r hρ hd hv ho (hl _ (by rcases ho with rfl | rfl <;> simp)).1 (hl _ (by rcases ho with rfl | rfl <;> simp)).2 hu hs
+  | not _ ih =>
+    intro v
+    cases n with
+    | zero => intro h; simp [tie, unknown, throw, throwThe, MonadExceptOf.throw] at h
+    | succ m => exact ev_open_not (hl "~" (by simp)).1 (hl "~" (by simp)).2 (fun v' => ih (n := m) v')
 
 theorem lookup_none_split {w : World} {ρ : Env} {x : _root_.String}
     (h : (ρ.lookup x <|> w.defs.lookup x) = none) : ρ.lookup x = none ∧ w.defs.lookup x = none := by
