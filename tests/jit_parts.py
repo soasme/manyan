@@ -1,0 +1,88 @@
+"""-jit's code, when it is big, is built in parts that cc compiles at once.
+
+usage: jit_parts.py ENGINE
+
+A spec of many actions, each lowered, is run with the engine and with -jit
+(its build waited for, its files kept). -jit must end with the engine's
+counts, with every action compiled, and where the machine has two processors
+the build must be of several parts, each a C file of its own, none calling a
+function another defines but the library's own. Exit 1 if a case fails.
+"""
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+LABELS = 24
+
+
+def spec():
+    acts = "\n".join(
+        f"A{l}(p) == /\\ pc[p] = {l} /\\ v' = [v EXCEPT ![p] = (@ + {l % 3 + 1}) % 4] /\\ pc' = [pc EXCEPT ![p] = {(l + 1) % LABELS}]"
+        for l in range(LABELS))
+    nxt = " \\/ ".join(f"A{l}(p)" for l in range(LABELS))
+    return f"""---- MODULE parts ----
+EXTENDS Naturals
+VARIABLES pc, v
+Init == pc = [p \\in 1..2 |-> 0] /\\ v = [p \\in 1..2 |-> 0]
+{acts}
+Next == \\E p \\in 1..2 : {nxt}
+TypeOK == pc \\in [1..2 -> 0..{LABELS - 1}] /\\ v \\in [1..2 -> 0..3]
+====
+INIT Init
+NEXT Next
+INVARIANT TypeOK
+"""
+
+
+COUNTS = re.compile(r"^\d+ states generated, \d+ distinct states found, \d+ states left on queue\.$", re.M)
+ACTION = re.compile(r"^layout action \d+: lowered and compiled, ", re.M)
+
+
+def run(engine, d, args, env):
+    p = subprocess.run([*engine, *args, "-workers", "1", "-config", "parts.cfg", "parts"], cwd=d, capture_output=True, text=True,
+                       timeout=600, env=dict(os.environ, **env))
+    return p.returncode, p.stdout, p.stderr
+
+
+def main():
+    engine = [os.path.abspath(sys.argv[1])]
+    with tempfile.TemporaryDirectory() as tmp:
+        d = Path(tmp)
+        module, _, cfg = spec().partition("\n====\n")
+        (d / "parts.tla").write_text(module + "\n====\n")
+        (d / "parts.cfg").write_text(cfg)
+        (d / "jit").mkdir()
+        base = run(engine, d, [], {})
+        env = {"TMPDIR": str(d / "jit"), "MANYAN_JIT_KEEP": "1", "MANYAN_COMP_WAIT": "1", "MANYAN_JIT_AFTER": "0", "MANYAN_LAYOUT_STATS": "1"}
+        code, out, err = run(engine, d, ["-jit"], env)
+        bad = []
+        if code != base[0] or COUNTS.findall(out) != COUNTS.findall(base[1]) or not COUNTS.findall(out):
+            bad.append(f"-jit ended with {code}, {COUNTS.findall(out)}; the engine with {base[0]}, {COUNTS.findall(base[1])}")
+        if len(ACTION.findall(err)) != 2 * LABELS:   # each action once for each p
+            bad.append(f"{len(ACTION.findall(err))} of {2 * LABELS} actions compiled")
+        builds = sorted((d / "jit").glob("manyan-jit-*"))
+        parts = sorted((sorted(b.glob("jit-*.c")) for b in builds), key=len)
+        if not builds:
+            bad.append("no build kept")
+        elif (os.cpu_count() or 1) >= 2:
+            if not parts or len(parts[-1]) < 2:
+                bad.append(f"the build was not of several parts: {[len(p) for p in parts]}")
+            else:
+                defined = {}
+                for f in parts[-1]:
+                    for m in re.finditer(r"^(?!static )(?:int64_t|int|void) (\w+)\([^)]*\) \{", f.read_text(), re.M):
+                        defined.setdefault(m.group(1), []).append(f.name)
+                twice = [n for n, fs in defined.items() if len(fs) > 1]
+                if twice:
+                    bad.append(f"defined in two parts: {twice[:3]}")
+        for b in bad:
+            print(f"jit_parts: {b}")
+        print(f"jit_parts: {len(parts[-1]) if parts else 0} parts: {'ok' if not bad else 'failed'}")
+        return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

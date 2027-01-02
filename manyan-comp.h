@@ -15,6 +15,10 @@ typedef struct ManyanCompBuild ManyanCompBuild;
    group of its own, which manyan_comp_stop ends whole. */
 ManyanCompBuild *_Owned _Nullable manyan_comp_build(const char *__counted_by(n) src, size_t n);
 
+/* As manyan_comp_build, the source in nparts parts (at most 64) that cc compiles at once, each to an object of its own, and links into the
+   library: the parts declare what they share, which none of them makes static. */
+ManyanCompBuild *_Owned _Nullable manyan_comp_build_parts(const char *const *__counted_by(nparts) src, const size_t *__counted_by(nparts) n, int nparts);
+
 /* Whether cc is done with b (wait: until it is). */
 int manyan_comp_done(ManyanCompBuild *b, int wait);
 
