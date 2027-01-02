@@ -123,12 +123,15 @@ ORACLE_SKIPS = {"-config", "-stack", "-integers", "-validateTrace"}
 # Tests that EXTEND Apalache or Variants without a copy of them beside: TLC has neither, so the
 # oracle runs them only if it is given both (--with-modules, as -backend tlc gives them).
 NEEDS_MODULES = {f"stdlib/{name}.tla" for name in (
-    "apalache_assign", "apalache_gen_refused", "apalache_guess", "apalache_guess_empty", "apalache_hints", "apalache_sequences",
+    "apalache_assign", "apalache_guess", "apalache_guess_empty", "apalache_hints", "apalache_sequences",
     "variants_basic", "variants_filter", "variants_simulate", "variants_unsafe_error")}
 # Tests the oracle cannot run whatever their options, and why.
 NO_ORACLE = {
     "checking/dfid_second_initial.tla": "TLC gives this output only at times, picking states at random",
     "checking/coverage_step_error.tla": "TLC counts its replay of the failing step in -coverage, which Manyan leaves out (docs/manual.md)",
+    "stdlib/quint_modules_apalache.tla": "TLC has Apalache's module only on apalache.jar's class path; with it TLC prints the same (checked by hand)",
+    "stdlib/quint_modules_variants.tla": "TLC has Apalache's Variants only on apalache.jar's class path; with it TLC prints the same (checked by hand)",
+    "modules/monolith_apalache.tla": "TLC has Apalache's module only on apalache.jar's class path",
     "stdlib/pick_successor_joined.tla": "TLC evaluates this Next again and again until its stack overflows, before it prompts",
 }
 

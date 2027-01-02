@@ -10,7 +10,7 @@
 int manyan_std_init(void);
 
 /* The text of the module NAME (Apalache or Variants) that is built in, a
-   module file as it stands; NULL for another name. */
+   module file as it stands; NULL for another name. manyan.c's. */
 const char *manyan_std_source(const char *name);
 
 /* f[x] for f a function kept as its definition, as one over Nat, which has

@@ -46,7 +46,7 @@ Values have no types here, so each operator is what the manual says of its value
 | `Repeat(F, n, x)` | `F(F(x, 1), 2)`, `n` times: `x` when `n` is 0 |
 | `Guess(S)` | an element of `S`: `CHOOSE`'s, the same each time. An empty `S` is an error |
 | `Skolem(e)`, `Expand(S)`, `ConstCardinality(e)` | their argument: they are hints to Apalache |
-| `Gen(n)` | refused: it is a value of the type its use has, and explicit state has no types. The error says so and names `-symbolic`, which gives it |
+| `Gen(n)` | `{}`, as TLC evaluates it |
 
 The variants' operators are a record's, and so TLC evaluates them the same way.
 Apalache 0.63.0's manual does not document `VariantUnwrap`, which an earlier Apalache had, so it is not defined.
