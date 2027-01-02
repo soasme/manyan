@@ -2273,20 +2273,25 @@ static ManyanValue *chi_square(ManyanCall *call, ManyanValue **a) {
 
 /* ---------------------------------------------------------------- Apalache */
 
-/* Apalache's module, its operators as TLC evaluates them from it with
-   apalache.jar on its class path. */
+/* The modules Apalache's manual documents, as they are in an explicit check:
+   values have no types there, so each operator is what the manual says of
+   its value (docs/std.md). The text is a module file too: -backend gives it
+   to a checker that has no such module (manyan_std_source). */
 static const char apalache[] =
     "---- MODULE Apalache ----\n"
+    "LOCAL INSTANCE Integers\n"
+    "LOCAL INSTANCE Sequences\n"
+    "LOCAL INSTANCE TLC\n"
+    "\\* The operators of Apalache's manual, on values.\n"
     "__x := __e == __x = __e\n"
     "Gen(__size) == {}\n"
+    "\\* An element of the set, the same one each time; an empty set has none.\n"
     "Guess(__S) == CHOOSE __x \\in __S: TRUE\n"
     "SetAsFun(__S) ==\n"
     "    LET __Dom == { __x: <<__x, __y>> \\in __S }\n"
     "        __Rng == { __y: <<__x, __y>> \\in __S }\n"
     "    IN [ __x \\in __Dom |-> CHOOSE __y \\in __Rng: <<__x, __y>> \\in __S ]\n"
-    "LOCAL INSTANCE Integers\n"
     "MkSeq(__N, __F(_)) == [ __i \\in (1..__N) |-> __F(__i) ]\n"
-    "LOCAL INSTANCE Sequences\n"
     "FunAsSeq(__fn, __len, __capacity) ==\n"
     "    LET __FunAsSeq_elem_ctor(__i) == __fn[__i] IN\n"
     "    SubSeq(MkSeq(__capacity, __FunAsSeq_elem_ctor), 1, __len)\n"
@@ -2306,6 +2311,30 @@ static const char apalache[] =
     "Repeat(__F(_,_), __N, __x) ==\n"
     "    IF __N <= 0 THEN __x ELSE __F(Repeat(__F, __N - 1, __x), __N)\n"
     "====\n";
+
+/* A variant is a record of one field, named by its tag. */
+static const char variants[] =
+    "---- MODULE Variants ----\n"
+    "\\* The unit value, for a variant that carries nothing.\n"
+    "UNIT == \"U_OF_UNIT\"\n"
+    "Variant(__tagName, __value) == [ __t \\in { __tagName } |-> __value ]\n"
+    "VariantTag(__variant) == CHOOSE __t \\in DOMAIN __variant: TRUE\n"
+    "\\* The value under the tag; a variant of another tag has none, as a record has no field.\n"
+    "VariantGetUnsafe(__tagName, __variant) == __variant[__tagName]\n"
+    "VariantGetOrElse(__tagName, __variant, __default) ==\n"
+    "    IF __tagName \\in DOMAIN __variant THEN __variant[__tagName] ELSE __default\n"
+    "VariantFilter(__tagName, __S) ==\n"
+    "    { __f[__tagName]: __f \\in { __e \\in __S: __tagName \\in DOMAIN __e } }\n"
+    "====\n";
+
+/* The modules of this file that are a file of a module too. */
+static const struct { const char *name, *text; } modules[] = {{"Apalache", apalache}, {"Variants", variants}};
+
+const char *manyan_std_source(const char *name) {
+    for (size_t i = 0; i < sizeof modules / sizeof *modules; i++)
+        if (!strcmp(modules[i].name, name)) return modules[i].text;
+    return NULL;
+}
 
 /* Apalache's internal modules, which its rewirings of the community
    modules use, with the meanings Apalache gives their operators. */
@@ -2440,8 +2469,9 @@ int manyan_std_init(void) {
         for (size_t k = 0; k < sizeof io / sizeof *io; k++) pure &= natives[i].fn != io[k];
         if (manyan_define(natives[i].module, natives[i].name, natives[i].arity | (pure ? MANYAN_PURE : 0), natives[i].fn, natives[i].java)) return -1;
     }
-    if (manyan_module("__apalache_folds", apalache_folds) || manyan_module("__apalache_internal", apalache_internal) ||
-        manyan_module("Apalache", apalache)) return -1;
+    if (manyan_module("__apalache_folds", apalache_folds) || manyan_module("__apalache_internal", apalache_internal)) return -1;
+    for (size_t i = 0; i < sizeof modules / sizeof *modules; i++)
+        if (manyan_module(modules[i].name, modules[i].text)) return -1;
     done = 1;
     return 0;
 }

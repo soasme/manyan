@@ -485,7 +485,7 @@ the assumptions then constrain that choice. As Apalache's, a definition
 gives none, and a cycle such definitions make is refused. A constant `Init` or
 invariant is checked like any other, and an expression the evaluator
 fails on, such as `Head(<<>>)`, is some unknown value there, as in
-Apalache. Apalache's own module is built in. Checked against Apalache
+Apalache. Apalache's own modules are built in. Checked against Apalache
 0.63.0: `make test-symbolic` runs 226 of Apalache's integration tests and
 64 more, and `make full-bench-symbolic` the models tlaplus/Examples checks
 with Apalache ([symbolic-bench](symbolic-bench.md)).
@@ -573,9 +573,10 @@ with 255. The [Type Annotation Standard](standards/types.md) has the
 rules: the grammar of types, where an annotation goes, the type of every
 operator, what a type means, and where Manyan differs from Apalache. Apalache's modules (`Apalache`, `Variants`, `Option`) and the
 types it gives the standard and community modules are built in; with
-`-typecheck` and `-symbolic`, `Variants` and `Option` are found as
-Apalache finds them, with no file beside the specification. Model
-checking finds them as TLC does, as files.
+`-typecheck` and `-symbolic`, `Option` is found as Apalache finds it, with no
+file beside the specification. `Apalache` and `Variants` are found so in every
+check, model checking, `-simulate` and `-jit` too, and `-backend` gives them to
+the checker ([std.md](std.md#apalache-and-variants)); `Option` is a file there.
 
 `make test-typecheck` runs Apalache 0.63.0's 71 type checking tests, each
 with Apalache's outcome (`tests/typecheck/apalache`), the tests of each
