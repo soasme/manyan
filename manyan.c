@@ -30135,8 +30135,6 @@ static int ly_slot_find(Layout *f, int id) {   /* the slot of function f at key 
 }
 
 static int64_t ly_id(Ln *x);
-/* x's value, where it is a constant or a bound name, as the leaves of most trees are, without the call. */
-static inline int64_t ly_arg(Ln *x) { return x->op == LN_CONST ? x->k : x->op == LN_SLOT ? ly_frame[x->k] : ly_id(x); }
 static int ly_value_id(Ln *x);
 static int ly_int_id(int64_t v);
 
@@ -30530,7 +30528,7 @@ static int64_t ly_id(Ln *x) {
         if (ly_cidgen[v->k] != ly_cgen) ly_cid[v->k] = ly_read(x, p), ly_cidgen[v->k] = ly_cgen;
         return ly_cid[v->k];
     }
-    case LN_DOT: return ly_dot(x, (int)ly_arg(x->a[0]));
+    case LN_DOT: return ly_dot(x, (int)ly_id(x->a[0]));
     case LN_TOINT: {
         Ln *r = x->a[0];
         if (r->op == LN_READ && r->l->kind == LY_ATOM) {   /* each rank's integer, kept once found */
@@ -30545,7 +30543,7 @@ static int64_t ly_id(Ln *x) {
         return v->u.i;
     }
     case LN_INT: {
-        int64_t a = ly_arg(x->a[0]), b = ly_arg(x->a[1]), v = 0;
+        int64_t a = ly_id(x->a[0]), b = ly_id(x->a[1]), v = 0;
         switch (x->intop) {
         case '<': return a < b;
         case 'l': return a <= b;
@@ -30567,7 +30565,7 @@ static int64_t ly_id(Ln *x) {
         }
         ly_fail();
     }
-    case LN_IF: return ly_b(x->a[0]) ? ly_arg(x->a[1]) : ly_arg(x->a[2]);
+    case LN_IF: return ly_b(x->a[0]) ? ly_id(x->a[1]) : ly_id(x->a[2]);
     case LN_EVAL: return ly_eval_generic(x);
     default: return ly_b(x);
     }
@@ -30603,7 +30601,7 @@ static int ly_b(Ln *x) {
     case LN_IMPLIES: return !ly_b(x->a[0]) || ly_b(x->a[1]);
     case LN_EQUIV: { int a = ly_b(x->a[0]); return a == ly_b(x->a[1]); }
     case LN_EQ: case LN_NEQ: {
-        int64_t a = ly_arg(x->a[0]), b = ly_arg(x->a[1]);
+        int64_t a = ly_id(x->a[0]), b = ly_id(x->a[1]);
         int eq = x->a[0]->t == LT_ID ? ly_ids_equal((int)a, (int)b) : a == b;
         return x->op == LN_EQ ? eq : !eq;
     }
