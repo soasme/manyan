@@ -28552,8 +28552,8 @@ static void layout_check_report(void) {
    and its layout's bytes; read back as the encoding it unpacks to. */
 static const uint64_t *ly_emit_words;   /* the successor next_emit is given, packed, and its values */
 static Value **ly_emit_vals;
-
 static int *ly_woff;   /* each variable's first word in a state's */
+
 static uint64_t *ly_storing;   /* the words ly_store packs in */
 static size_t ly_capstore;
 
@@ -30863,9 +30863,7 @@ typedef struct LyAct {
     Ln *root;
     void (*code)(void);   /* -comp: root compiled */
     Ln *first;   /* its first conjunct, a test of a slot of the state at a fixed place by its rank, if it is */
-    int fvar, fbits;   /* first: the variable the rank is read from, its width (0: not read in place) */
-    int64_t foff;      /* first: the rank's bit offset in the variable's words */
-    uint64_t fmask;    /* first: the rank's bits at fshift in the state's word fword (ly_cw's), 0: not read in place */
+    uint64_t fmask;    /* first: its rank's bits, at fshift in word fword of the state's (ly_cw's); 0: not read in place */
     int fword, fshift;
     int fcross;        /* first: its bits go on into the next word */
     int nslots;
@@ -30945,12 +30943,11 @@ static LyAct *ly_lower_action(Action *a) {
             && g->a[0]->a[0]->a[0]->a[0]->op == LN_VAR && !g->a[0]->a[0]->a[0]->a[0]->next)
             r->first = g->a[0];
         if (r->first) {
-            Ln *at = r->first->a[0]->a[0];
-            r->fvar = at->a[0]->k, r->foff = at->k, r->fbits = r->first->l->bits;
-            r->fshift = (int)(r->foff & 63), r->fcross = r->fshift + r->fbits > 64;
-            r->fmask = r->fbits ? r->fbits < 64 ? ((uint64_t)1 << r->fbits) - 1 : ~(uint64_t)0 : 0;
+            Ln *at = r->first->a[0]->a[0];   /* the field the rank is read from: its variable and bit offset */
+            int64_t bits = r->first->l->bits;
             ly_words_setup();
-            r->fword = ly_woff[r->fvar] + (int)(r->foff >> 6);
+            r->fword = ly_woff[at->a[0]->k] + (int)(at->k >> 6), r->fshift = (int)(at->k & 63), r->fcross = r->fshift + bits > 64;
+            r->fmask = bits ? bits < 64 ? ((uint64_t)1 << bits) - 1 : ~(uint64_t)0 : 0;
         }
     }
     ly_fail_to = was;
