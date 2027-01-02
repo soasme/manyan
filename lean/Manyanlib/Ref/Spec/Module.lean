@@ -882,12 +882,6 @@ that apply each other (`FixRun`). -/
     (∃ q ∈ g, ∃ y ∈ g.flatMap (fun q : _root_.String × List _root_.String × Expr => [q.1]), Mentions y q.2.2) →
       (∀ q ∈ g, q.2.1 ≠ [] ∧ θ.recs q.1 = true ∧ cyclic? (constEnv Γ ++ defsEnv defs) q.1 = true) ∨
         FixRun θ (opsOf defs S) Rs g
-  /-- Where `\cdot` is read beside a recursive operator (`Kinds.cdotU`): each definition is a bound name (`Kinds.bound`) and
-  no parameter of one is a clean name, and each clean name is a definition that is not hidden nor recursive and
-  mentions only reserved names, names the module does not define, and its own parameters (`ModOk.modClean`). -/
-  hcl : θ.cdotU = true → (∀ q ∈ defs, q.1 ∈ θ.bound ∧ ∀ p ∈ q.2.1, p ∈ θ.bound ∧ p ∉ θ.clean) ∧
-    ∀ q ∈ defs, q.1 ∈ θ.clean → q.1 ∉ reserved ∧ q.1 ∉ Rs ∧ θ.recs q.1 = false ∧
-      ∀ y, Mentions y q.2.2 → y ∈ reserved ∨ y ∉ defs.map (·.1) ∨ y ∈ q.2.1
 
 /-- The world ref makes of a module (`mkWorld_substs`). -/
 def modWorld (Γ : List (_root_.String × Val)) (defs : List (_root_.String × List _root_.String × Expr))
@@ -912,148 +906,13 @@ theorem ModOk.defsRep {ι : _root_.String → U} {Γ : List (_root_.String × Va
     N (built_scopeRec h _ (mo.good ι) defs (fun g hg hi => (mo.hm g hg hi).elim (fun h => .inl fun q hq => ⟨(h q hq).1, (h q hq).2⟩) (fun fr => .inr ⟨fr.data, fr⟩))
       mo.hpa fun q hq => (mo.hr q hq).1)
 
-omit M in
-theorem defs_unique {defs : List (_root_.String × List _root_.String × Expr)} (hn : (defs.map (·.1)).Nodup)
-    {q q' : _root_.String × List _root_.String × Expr} (hq : q ∈ defs) (hq' : q' ∈ defs) (h : q.1 = q'.1) : q = q' := by
-  induction defs with
-  | nil => cases hq
-  | cons r defs ih =>
-    rw [List.map_cons, List.nodup_cons] at hn
-    by_cases e : q = r
-    · by_cases e' : q' = r
-      · rw [e, e']
-      · have hd : q' ∈ defs := (List.mem_cons.1 hq').resolve_left e'
-        have := List.mem_map_of_mem (f := (·.1)) hd
-        rw [← h, e] at this
-        exact absurd this hn.1
-    · have hd : q ∈ defs := (List.mem_cons.1 hq).resolve_left e
-      by_cases e' : q' = r
-      · have := List.mem_map_of_mem (f := (·.1)) hd
-        rw [h, e'] at this
-        exact absurd this hn.1
-      · exact ih hn.2 hd ((List.mem_cons.1 hq').resolve_left e')
-
-omit M in
-/-- A name the module does not define is a constant's or none. -/
-theorem ModOk.lookup_undefined {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
-    {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {y : _root_.String} (hy : y ∉ defs.map (·.1)) :
-    (modWorld Γ defs vars).defs.lookup y = none ∨ ∃ v, (modWorld Γ defs vars).defs.lookup y = some (.val v) := by
-  have h2 : (defsEnv defs).lookup y = none := lookup_of_not_mem fun h => hy (by simpa [defsEnv] using h)
-  rw [modWorld, List.lookup_append, h2, constEnv, lookup_map_snd]
-  cases Γ.lookup y with
-  | none => exact .inl rfl
-  | some v => exact .inr ⟨v, rfl⟩
-
-/-- What `\cdot` beside a recursive operator asks of the module, as `EnvRep.nil` keeps it: the module's definitions at
-each depth, the names its operands may mention (`Kinds.ag`) agree across depths, and a clean definition is read only through
-names that do. -/
-theorem ModOk.modClean {ι : _root_.String → U} {Γ : List (_root_.String × Val)}
-    {defs : List (_root_.String × List _root_.String × Expr)} {vars S Rs : List _root_.String}
-    (mo : ModOk θ Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2) (h : M.Axioms := by assumption) :
-    θ.cdotU = true → ModClean M ι θ (modWorld Γ defs vars).defs (opsOf defs S) Rs := by
-  intro hcu
-  obtain ⟨hb, hcl⟩ := mo.hcl hcu
-  have hnd : ∀ y, y ∉ θ.bound → y ∉ defs.map (·.1) := fun y hy hm => by
-    obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hm; exact hy (hb q hq).1
-  have hg : ∀ x, x ∈ defs.map (·.1) → Γ.lookup x = none := fun x hx => lookup_of_not_mem fun h => by
-    obtain ⟨p, hp, e⟩ := List.mem_map.1 h
-    exact (mo.hΓ p hp).2.1 (e ▸ hx)
-  have tame : ∀ y, y ∈ reserved ∨ y ∉ defs.map (·.1) → Tame (modWorld Γ defs vars).defs (fun z => z ∈ θ.clean ∧ IsDef (modWorld Γ defs vars).defs z) y :=
-    fun y hy => hy.elim .inl fun hy => (mo.lookup_undefined hy).elim (fun e => .inr (.inl e)) fun e => .inr (.inr (.inl e))
-  have hent : ∀ {x : _root_.String} {ps : List _root_.String} {d : Expr} {m : Def},
-      (modWorld Γ defs vars).defs.lookup x = some m → (m = .expr d [] ∨ m = .op ps d []) →
-      ∃ q ∈ defs, q.1 = x ∧ (m = .expr d [] → q.2.1 = [] ∧ q.2.2 = d) ∧ (m = .op ps d [] → q.2.1 = ps ∧ q.2.2 = d) := by
-    intro x ps d m hl hm
-    have hx : x ∈ defs.map (·.1) := by
-      refine Classical.byContradiction fun hn => ?_
-      rw [modWorld, List.lookup_append, lookup_of_not_mem (l := defsEnv defs) (fun h => hn (by simpa [defsEnv] using h)),
-        constEnv, lookup_map_snd] at hl
-      cases hlg : Γ.lookup x <;> simp [hlg] at hl
-      subst hl; rcases hm with hm | hm <;> cases hm
-    obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hx
-    obtain ⟨x, qs, e⟩ := q
-    have := defsEnv_some (x := x) mo.hn hq
-    rw [modWorld, List.lookup_append, constEnv, lookup_map_snd, hg x hx] at hl
-    simp only [Option.map_none, Option.none_or, this] at hl
-    refine ⟨(x, qs, e), hq, rfl, fun h1 => ?_, fun h1 => ?_⟩
-    · subst h1
-      by_cases he : qs.isEmpty <;> simp [he] at hl
-      · exact ⟨List.isEmpty_iff.1 he, hl⟩
-    · subst h1
-      by_cases he : qs.isEmpty <;> simp [he] at hl
-      · exact ⟨hl.1, hl.2⟩
-  have hdefn : ∀ y, IsDef (modWorld Γ defs vars).defs y → ∃ q ∈ defs, q.1 = y := by
-    intro y ⟨d, hy⟩
-    rcases hy with hy | ⟨ps, hy⟩
-    · obtain ⟨q, hq, h1, -⟩ := hent (ps := []) hy (.inl rfl); exact ⟨q, hq, h1⟩
-    · obtain ⟨q, hq, h1, -⟩ := hent hy (.inr rfl); exact ⟨q, hq, h1⟩
-  have hlk : ∀ y, (modWorld Γ defs vars).defs.lookup y = none ∨ (∃ v, (modWorld Γ defs vars).defs.lookup y = some (.val v)) ∨
-      IsDef (modWorld Γ defs vars).defs y := by
-    intro y
-    by_cases hy : y ∈ defs.map (·.1)
-    · obtain ⟨⟨x, qs, e⟩, hq, rfl⟩ := List.mem_map.1 hy
-      have := defsEnv_some (x := x) mo.hn hq
-      have hl : (modWorld Γ defs vars).defs.lookup x = some (if qs.isEmpty then .expr e [] else .op qs e []) := by
-        rw [modWorld, List.lookup_append, constEnv, lookup_map_snd, hg x hy, Option.map_none, Option.none_or, this]
-      right; right
-      by_cases he : qs.isEmpty
-      · exact ⟨e, .inl (by simp [he] at hl; exact hl)⟩
-      · exact ⟨e, .inr ⟨qs, by simp [he] at hl; exact hl⟩⟩
-    · rcases mo.lookup_undefined hy with h | h
-      · exact .inl h
-      · exact .inr (.inl h)
-  refine ⟨fun N' => ⟨_, mo.defsRep hw⟩, fun y hy => ?_, fun x ps d hl p hp hcu' => ?_, fun _ => 0, fun x hx hxd => ?_⟩
-  · rcases Kinds.ag_iff.1 hy with hy | hy | hy
-    · exact tame y (.inl hy)
-    · rcases hlk y with h | ⟨v, h⟩ | h
-      · exact .inr (.inl h)
-      · exact .inr (.inr (.inl ⟨v, h⟩))
-      · exact .inr (.inr (.inr ⟨hy, h⟩))
-    · exact tame y (.inr (hnd y hy))
-  · obtain ⟨q, hq, rfl, -, h2⟩ := hent hl (.inr rfl)
-    obtain ⟨hpb, hpc⟩ := (hb q hq).2 p (by rw [(h2 rfl).1]; exact hp)
-    exact Kinds.ag_false.2 ⟨((mo.hr q hq).2 p (by rw [(h2 rfl).1]; exact hp)).1, hpc, hpb⟩
-  · obtain ⟨q, hq, rfl⟩ := hdefn x hxd
-    obtain ⟨hxr, hxR, hxrec, hq2⟩ := hcl q hq hx
-    refine ⟨hxr, hxR, hxrec, fun y hs => ?_⟩
-    have hyM : Mentions y q.2.2 ∧ (y ∈ reserved ∨ y ∉ defs.map (·.1) ∨ y ∈ q.2.1) := by
-      rcases hs with ⟨d, hl, hm⟩ | ⟨ps, d, hl, hm⟩
-      · obtain ⟨q', hq', hq'1, h1, -⟩ := hent (ps := []) hl (.inl rfl)
-        have : q' = q := defs_unique mo.hn hq' hq hq'1
-        subst this
-        obtain ⟨-, rfl⟩ := h1 rfl
-        exact ⟨hm, hq2 y hm⟩
-      · obtain ⟨q', hq', hq'1, -, h1⟩ := hent hl (.inr rfl)
-        have : q' = q := defs_unique mo.hn hq' hq hq'1
-        subst this
-        obtain ⟨-, rfl⟩ := h1 rfl
-        exact ⟨hm, hq2 y hm⟩
-    have hyN : ¬ (y ∈ θ.clean ∧ IsDef (modWorld Γ defs vars).defs y) := by
-      rintro ⟨hyc, hyd⟩
-      obtain ⟨q', hq', rfl⟩ := hdefn y hyd
-      rcases hyM.2 with h1 | h1 | h1
-      · exact (hcl q' hq' hyc).1 h1
-      · exact h1 (List.mem_map_of_mem hq')
-      · exact mo.hpa q hq q'.1 h1 (List.mem_map_of_mem hq')
-    refine ⟨tame y ?_, fun hyc => absurd hyc hyN⟩
-    rcases hyM.2 with h1 | h1 | h1
-    · exact .inl h1
-    · exact .inr h1
-    · exact .inr (mo.hpa q hq y h1)
-
-/-- The parameters of a definition are no names `\cdot`'s operands may mention (`ModOk.hcl`). -/
-theorem ModOk.param_free {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
-    {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {q : _root_.String × List _root_.String × Expr}
-    (hq : q ∈ defs) : ∀ p ∈ q.2.1, θ.Free p := fun p hp hcu =>
-  Kinds.ag_false.2 ⟨((mo.hr q hq).2 p hp).1, (((mo.hcl hcu).1 q hq).2 p hp).2, (((mo.hcl hcu).1 q hq).2 p hp).1⟩
-
 /-- The environment with nothing bound: the module's definitions, in a world whose definitions look up as the module's. -/
 theorem ModOk.envNil {ι : _root_.String → U} {Γ : List (_root_.String × Val)}
     {defs : List (_root_.String × List _root_.String × Expr)} {vars S Rs : List _root_.String} {Δ : Env} {w : World} {N : _root_.Nat}
     (mo : ModOk θ Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2)
     (hwd : ∀ x, Δ.lookup x = (modWorld Γ defs vars).defs.lookup x) (h : M.Axioms := by assumption) :
     EnvRep M ι θ Δ w N (opsOf defs S) Rs [] (M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs) :=
-  .nil ((mo.defsRep hw).congr fun x => (hwd x).symm) fun hc => (mo.modClean hw h hc).congr fun x => (hwd x).symm
+  .nil ((mo.defsRep hw).congr fun x => (hwd x).symm)
 
 /-- A definition without parameters: ref reads its name as its body, and
 the module's scope gives the name the body's meaning in a scope that
@@ -1140,6 +999,6 @@ theorem module_sound (h : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι
     {e : Expr} (ce : Core θ (opsOf defs S) Rs e) {n : _root_.Nat} {v : Val}
     (ev : Ref.sem Oracle.exec (modWorld Γ defs vars) n (.mk s t false) [] e = .ok v) :
     Rep M ι v (M.sem (M.constScope ι Γ) defs e (M.moment ι s (t.getD s))) :=
-  sem_sound h hι (w := modWorld Γ defs vars) mo.hv (enabledOk_blind rfl rfl ⟨rfl, rfl⟩) (mo.defsRep hw) (mo.modClean hw) hs ht ce ev
+  sem_sound h hι (w := modWorld Γ defs vars) mo.hv (enabledOk_blind rfl rfl ⟨rfl, rfl⟩) (mo.defsRep hw) hs ht ce ev
 
 end Manyanlib.Ref.Spec.Model

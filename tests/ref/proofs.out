@@ -407,7 +407,7 @@ invariant Own proved
 invariant Clash proved
 deadlock proved
 BookLambdaRecFun
-not proved: the definition Count, of a part is not of the fragment
+not proved: Stay \cdot Stay in the next-state action is not of the fragment
 SubsetSet
 invariant Inv proved as written
 invariant Small proved as written
@@ -886,7 +886,7 @@ deadlock proved as written
 ActCdotChain
 deadlock proved as written
 ActCdotBadFun
-not proved: the definition Count, of a part is not of the fragment
+not proved: (x' = x + Fact(1)) \cdot Inc in the next-state action is not of the fragment
 ActCdotRec
 deadlock proved as written
 ActCdotRecIn

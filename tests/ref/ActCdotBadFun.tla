@@ -1,6 +1,6 @@
 ---- MODULE ActCdotBadFun ----
 \* ActCdotBadFact with a recursive function (Count) that Next reads as well: beside a recursive operator the function is not carried to
-\* the search's depth (Kinds.cdotU), so the module is not of the fragment: not proved.
+\* the search's depth (`Core.cdot` asks Kinds.enab or Kinds.flat), so the module is not of the fragment: not proved.
 EXTENDS Naturals
 VARIABLE x
 RECURSIVE Fact(_)

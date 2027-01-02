@@ -1249,14 +1249,8 @@ it to the world's depth as `enabledOk_oracle` does `ENABLED`'s (beside a recursi
 `states_complete` the states `A` allows from `s` and `B` from each of them (`CdotOk`), so enumeration lists each
 state `A \cdot B` allows. `tests/ref/ActCdot`, `ActCdotOrder`, `ActCdotBadFact` (an operand reads the recursive operator), `ActCdotBadLet` (a `LET`), `ActCdotChain` (a definition that reads another) pin it.
 
-`Core.cdotU`: `A \cdot B` where the module has a recursive operator and a recursive function (`Kinds.cdotU`, `cdotOf`), whose meaning at the search's
-depth is not the claim's, so the environment is carried to that depth, `EnvRep.raise_unread`, with each name the operands
-mention meaning the same. Those are the names of `Kinds.ag`: reserved, a definition that reads no definition (`Kinds.clean`,
-`cleanOf`), or bound neither as a definition nor as a parameter (`Kinds.bound`). What the carry needs, `EnvRep` keeps: the
-module's definitions at each depth and the names they agree on (`ModClean`, from `ModOk.hcl`, asked by `cleanOk?`), an
-entry for a parameter or a `LET` name that is no `ag` name (`Kinds.Free`), and no operator, operator argument or recursive
-function (`θ.cdotU = false`). `tests/ref/ActCdotBadFun` (a recursive function read beside the recursive operator, which `cdotU` does not carry to the search's depth)
-stays `not proved`; `ActCdotBad`, `ActCdotBadInline` are proved by `Core.cdot`.
+`tests/ref/ActCdotBadFun` (a recursive function read beside a recursive operator and `\cdot`: the function is not carried to the search's depth, so `Core.cdot`
+asks `Kinds.enab` or `Kinds.flat` and the module is not of the fragment) stays `not proved`, as `BookLambdaRecFun` does; `ActCdotBad`, `ActCdotBadInline` are proved by `Core.cdot`.
 
 `enabledAt_marked`: `ENABLED A` where an instance `I == INSTANCE N WITH
 x <- e` marks `A`, its twin `T` of the fragment, is *Specifying Systems*'
