@@ -32386,11 +32386,15 @@ static int ly_expand(StateId idx, int a) {
     int checks = nconstraints + ninvariants, before = !ly_seen_first();   /* the constraints before the lookup */
     Value **st = NEWN(Value *, nvars);
     for (int j = 0; j < ly_nout; j++) {
-        uint64_t fp = ly_fp(j);
+        /* Its fingerprint, when it is asked: a successor outside the model
+           whose invariants hold is only counted, and needs none. */
+        uint64_t fp = 0;
+        int has_fp = 0;
+#define LY_FP() (has_fp ? fp : (has_fp = 1, fp = ly_fp(j)))
         /* As next_emit: each step's action properties, whatever it reaches */
         int steps = !counted || !naction_props || ly_checks(j, checks, checks + naction_props, 1) == 1;
         int in = before && added && steps ? ly_checks(j, 0, nconstraints, 0) : -1;
-        int found = counted && steps && (!before || in == 1) ? fp_find(fp, NULL, 0) : -1;   /* no layouts with -fpwidth */
+        int found = counted && steps && (!before || in == 1) ? fp_find(LY_FP(), NULL, 0) : -1;   /* no layouts with -fpwidth */
         if (found >= 0) {
             if (ntemporal_props) add_edge(expanding, found, cur_action);
             succ_count++, generated++, violation_fresh = 0;
@@ -32399,7 +32403,7 @@ static int ly_expand(StateId idx, int a) {
         }
         if (!before) in = added && steps ? ly_checks(j, 0, nconstraints, 0) : -1;
         if (in == 1 && ly_checks(j, nconstraints, checks, 0) == 1) {
-            ly_add(j, fp);
+            ly_add(j, LY_FP());
             ly_nadded++;
             continue;
         }
@@ -32414,7 +32418,7 @@ static int ly_expand(StateId idx, int a) {
         expanding_values();
         ly_values(j, st);
         memcpy(succ, st, sizeof(Value *) * (size_t)nvars);
-        emit_fp = fp, emit_fp_known = ly_seen_first();
+        emit_fp = LY_FP(), emit_fp_known = ly_seen_first();
         ly_emit_words = ly_out + (size_t)j * (size_t)ly_words, ly_emit_vals = st;
         int stop = gen_emit();
         emit_fp_known = 0, ly_emit_words = NULL, ly_emit_vals = NULL;
