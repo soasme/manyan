@@ -22283,11 +22283,16 @@ static int holds_infinite(Value *v) {
 }
 
 /* A state's values as a key: equal states have equal keys, as their
-   fingerprints have without symmetry or a view. */
+   fingerprints have without symmetry or a view. Where TLC's fingerprint
+   takes two strings for one (strings_wide), so does the key: it is that
+   fingerprint. Otherwise it is the values' hashes, which a value keeps. */
 static uint64_t state_key(Value **st) {
     uint64_t h = fp_polys[fp_poly];
     for (int i = 0; i < nvars; i++) {
-        if (!(view_expr && !nsymmetry && holds_infinite(st[i]))) { h = fp_value(h, st[i]); continue; }
+        if (!(view_expr && !nsymmetry && holds_infinite(st[i]))) {
+            h = strict || !strings_wide ? fmix(h + elem_hash(st[i])) : fp_value(h, st[i]);
+            continue;
+        }
         Buf b = {0};   /* its values cannot be fingerprinted: the bytes kept for it */
         encode(&b, st[i]);
         h = hash_bytes(b.s, b.n, h);
@@ -48924,8 +48929,9 @@ static int tlc_real_succ(int s) {
         v[c] = st, same[c] = h, dup[c] = 0, pairs[2 * c] = c;
         for (int i = 0; i < c && !dup[c]; i++) dup[c] = same[i] == h;
         self |= h == key;
-        fps[c] = tlc_state_fp(st, state_depth(s) + 1);
-        at[c++] = fp_find(fingerprint(st, state_depth(s) + 1), st, state_depth(s) + 1);
+        at[c] = fp_find(fingerprint(st, state_depth(s) + 1), st, state_depth(s) + 1);
+        fps[c] = at[c] >= 0 && !view_expr ? tlc_fps[at[c]] : tlc_state_fp(st, state_depth(s) + 1);   /* a state kept is its permutations' least, as st is */
+        c++;
     }
     v[c] = state_values(s), at[c] = s;
     int len = 16 * print_mult;

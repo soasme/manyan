@@ -1,0 +1,18 @@
+Warning: Declaring symmetry during liveness checking is dangerous. It might cause TLC to miss violations of the stated liveness properties. Please check liveness without symmetry defined.
+(Use the -nowarning option to disable this warning.)
+Finished computing initial states: 1 distinct state generated.
+Error: Temporal property AllBusy was violated.
+
+Error: The following behavior constitutes a counter-example:
+
+State 1: <Initial predicate>
+pc = (p1 :> "idlé" @@ p2 :> "idlé" @@ p3 :> "idlé")
+
+State 2: <Go(p1) line 7, col 10 to line 7, col 58 of module symmetry_liveness_wide>
+pc = (p1 :> "busy" @@ p2 :> "idlé" @@ p3 :> "idlé")
+
+Back to state 1: <Stop(p1) line 8, col 12 to line 8, col 60 of module symmetry_liveness_wide>
+
+13 states generated, 4 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 4.
+exit 13
