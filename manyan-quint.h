@@ -518,7 +518,7 @@ static void q_apalache_start(const char *dir, const char *version) {
     if (s < 0 || bind(s, (struct sockaddr *)&a, sizeof a) || getsockname(s, (struct sockaddr *)&a, &len)) bk_die("cannot find a port for Apalache's server");
     q_apalache_port = ntohs(a.sin_port);
     close(s);
-    fflush(NULL);
+    (void)fflush(NULL);
     q_apalache_pid = fork();
     if (!q_apalache_pid) {
         int null = open("/dev/null", O_WRONLY);
@@ -545,7 +545,7 @@ static void q_apalache_start(const char *dir, const char *version) {
 static int q_exec(char **argv, const char *dir, CliBuf *out) {
     int fd[2];
     if (pipe(fd)) return -1;
-    fflush(NULL);
+    (void)fflush(NULL);
     pid_t pid = fork();
     if (!pid) {
         signal(SIGCHLD, SIG_DFL);
