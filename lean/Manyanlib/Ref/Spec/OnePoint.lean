@@ -69,7 +69,7 @@ end Manyanlib.Ref.Spec.Model
 namespace Manyanlib.Ref
 
 /-- The operators the forms are read by, which a scope must not bind. -/
-def onePointOps : List String := ["=", "#", "/\\", "\\/", "=>", "\\in", "{}"]
+def onePointOps : List String := ["=", "#", "/\\", "\\/", "=>", "\\in", "{}", "IF"]
 
 /-- The mark of a quantifier over all values. -/
 def Expr.isAny : Expr → Bool
@@ -113,7 +113,7 @@ def Expr.onePointNode : Expr → Expr
 have a quantifier over all values (`Expr.opens`). -/
 def Expr.onePoint (T : List _root_.String) : Expr → Expr
   | .op o args => (Expr.op o (args.attach.map fun ⟨a, _⟩ => a.onePoint T)).openNode T
-  | .bind b x s body => (Expr.bind b x (s.onePoint T) (body.onePoint T)).onePointNode
+  | .bind b x s body => ((Expr.bind b x (s.onePoint T) (body.onePoint T)).onePointNode).emptyBound T
   | .lambda ps body => .lambda ps (body.onePoint T)
   | .record fs => .record (fs.attach.map fun ⟨fe, _⟩ => (fe.1, fe.2.onePoint T))
   | .recordSet fs => .recordSet (fs.attach.map fun ⟨fe, _⟩ => (fe.1, fe.2.onePoint T))
@@ -141,7 +141,7 @@ theorem Expr.onePoint_op (T : List _root_.String) (o : String) (args : List Expr
   rw [Expr.onePoint]; simp
 
 theorem Expr.onePoint_bind (T : List _root_.String) (b : Binder) (x : String) (s body : Expr) :
-    (Expr.bind b x s body).onePoint T = (Expr.bind b x (s.onePoint T) (body.onePoint T)).onePointNode := by
+    (Expr.bind b x s body).onePoint T = ((Expr.bind b x (s.onePoint T) (body.onePoint T)).onePointNode).emptyBound T := by
   rw [Expr.onePoint]
 
 theorem Expr.onePoint_record (T : List _root_.String) (fs : List (String × Expr)) :
@@ -301,6 +301,14 @@ theorem eq_of_isTrue {a : Expr} (h : a.isTrue = true) : a = .bool true := by
 theorem eq_of_isFalse {a : Expr} (h : a.isFalse = true) : a = .bool false := by
   match a, h with | .bool false, _ => rfl
 
+theorem den_prim0 {ρ : Scope U} (hρ : OnePointFree ρ) (m : Moment U) :
+    M.den ρ (.op "{}" []) m = M.enum [] := by
+  rw [den, hρ "{}" (by simp [onePointOps])]; rfl
+
+theorem den_if {ρ : Scope U} (hρ : OnePointFree ρ) (c a b : Expr) (m : Moment U) :
+    M.den ρ (.op "IF" [c, a, b]) m = M.cond (M.den ρ c m) (M.den ρ a m) (M.den ρ b m) := by
+  rw [den, hρ "IF" (by simp [onePointOps])]; rfl
+
 /-- What `Expr.openNode` writes means the same in every model, in a scope that binds none of `=`, `#`, `/\`, `\/`
 and `=>`. -/
 theorem den_openNode {ρ : Scope U} (hρ : OnePointFree ρ) (T : List _root_.String) (e : Expr) :
@@ -352,6 +360,42 @@ theorem den_openNode {ρ : Scope U} (hρ : OnePointFree ρ) (T : List _root_.Str
       rcases hs with ⟨ha, -⟩ | ⟨hb, -⟩
       · rw [eq_of_isFalse ha]; show M.TRUE = M.imp M.FALSE _; rw [imp_false_left]
       · rw [eq_of_isTrue hb]; show M.TRUE = M.imp _ M.TRUE; rw [imp_true_right]
+    · rfl
+  · next c a b =>
+    split
+    · next hs =>
+      simp only [Bool.and_eq_true] at hs
+      rw [den_if hρ, eq_of_isFalse hs.1.1, cond_neg (by simpa [den] using (M.not_holds_false : ¬ M.holds M.FALSE))]
+    · split
+      · next hs =>
+        simp only [Bool.and_eq_true] at hs
+        rw [den_if hρ, eq_of_isTrue hs.1.1, cond_pos (show M.holds (M.den ρ (.bool true) m) from rfl)]
+      · rfl
+  · rfl
+
+/-- A bounded quantifier over `{}` is `TRUE` or `FALSE` whatever its body is. -/
+theorem den_emptyBound (h : M.Axioms) {ρ : Scope U} (hρ : OnePointFree ρ) (T : List _root_.String) (e : Expr) :
+    M.den ρ (e.emptyBound T) = M.den ρ e := by
+  funext m
+  unfold Expr.emptyBound
+  split
+  · next x body =>
+    split
+    · next hc =>
+      rw [den_all_bound (by nofun), den]
+      show M.TRUE = M.bAll (M.den ρ (.op "{}" []) m) _
+      rw [den_prim0 hρ]
+      exact (holds_bAll.2 fun x hx => by simp [holds_mem_enum h] at hx).symm
+    · rfl
+  · next x body =>
+    split
+    · next hc =>
+      rw [den_ex_bound (by nofun)]
+      show M.FALSE = M.bEx (M.den ρ (.op "{}" []) m) _
+      rw [den_prim0 hρ]
+      exact ((Ex_bool _).resolve_left (fun hh => by
+        obtain ⟨x, hx, _⟩ := holds_bEx.1 hh
+        simp [holds_mem_enum h] at hx)).symm
     · rfl
   · rfl
 
@@ -467,13 +511,19 @@ theorem unusedLet_argLike (T : List _root_.String) (x : _root_.String) (ps : Lis
   unfold Expr.unusedLet
   split <;> (try split) <;> simp_all [Expr.argLike]
 
+theorem emptyBound_argLike (T : List _root_.String) (e : Expr) : (e.emptyBound T).argLike = e.argLike := by
+  unfold Expr.emptyBound; split <;> (try split) <;> rfl
+
+theorem emptyBound_ne_any (T : List _root_.String) (e : Expr) (h : e ≠ .name "$any") : e.emptyBound T ≠ .name "$any" := by
+  unfold Expr.emptyBound; split <;> (try split) <;> simp_all
+
 theorem onePoint_argLike (T : List _root_.String) (e : Expr) : (e.onePoint T).argLike = e.argLike := by
   cases e with
   | bool b => rw [onePoint_bool]
   | int n => rw [onePoint_int]
   | str s => rw [onePoint_str]
   | name g => rw [onePoint_name]
-  | op o args => rw [Expr.onePoint_op]; unfold Expr.openNode; split <;> (try split) <;> rfl
+  | op o args => rw [Expr.onePoint_op]; unfold Expr.openNode; split <;> (try split) <;> (try split) <;> simp_all [Expr.argLike]
   | lambda ps b => rw [Expr.onePoint_lambda]; rfl
   | record fs => rw [Expr.onePoint_record]; rfl
   | recordSet fs => rw [Expr.onePoint_recordSet]; rfl
@@ -481,7 +531,7 @@ theorem onePoint_argLike (T : List _root_.String) (e : Expr) : (e.onePoint T).ar
   | letIn x ps d b => rw [Expr.onePoint_letIn, unusedLet_argLike]; rfl
   | case arms o => rw [Expr.onePoint_case]; rfl
   | bind b x s body =>
-    rw [Expr.onePoint_bind]
+    rw [Expr.onePoint_bind, emptyBound_argLike]
     unfold Expr.onePointNode
     split <;> (try split) <;> (try split) <;> (try split) <;> simp_all [Expr.argLike]
 
@@ -498,7 +548,9 @@ theorem onePoint_ne_any (T : List _root_.String) {e : Expr} (h : e ≠ .name "$a
   | int n => rw [onePoint_int] at he; cases he
   | str s => rw [onePoint_str] at he; cases he
   | name g => rw [onePoint_name] at he; exact he
-  | op o args => rw [Expr.onePoint_op] at he; unfold Expr.openNode at he; split at he <;> (try split at he) <;> cases he
+  | op o args =>
+    rw [Expr.onePoint_op] at he; unfold Expr.openNode at he
+    split at he <;> (try split at he) <;> (try split at he) <;> first | (cases he; done) | simp_all [Expr.argLike]
   | lambda ps b => rw [Expr.onePoint_lambda] at he; cases he
   | record fs => rw [Expr.onePoint_record] at he; cases he
   | recordSet fs => rw [Expr.onePoint_recordSet] at he; cases he
@@ -510,7 +562,7 @@ theorem onePoint_ne_any (T : List _root_.String) {e : Expr} (h : e ≠ .name "$a
   | case arms o => rw [Expr.onePoint_case] at he; cases he
   | bind b x s body =>
     rw [Expr.onePoint_bind] at he
-    exact absurd he (onePointNode_ne_any _ (by nofun))
+    exact absurd he (emptyBound_ne_any T _ (onePointNode_ne_any _ (by nofun)))
 
 theorem denArgs_cons_plain {ρ : Scope U} {e : Expr} (h : e.argLike = true) (es : List Expr) :
     M.denArgs ρ (e :: es) = .exp (M.den ρ e) :: M.denArgs ρ es := by
@@ -579,7 +631,7 @@ theorem den_onePoint (h : M.Axioms) : ∀ (T : List _root_.String) (e : Expr) {�
         M.den ((x, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ) body := fun F u => by
       have : sizeOf body < sizeOf (Expr.bind b x s body) := by simp; omega
       exact den_onePoint h T body ((hρ.cons (by simp [onePointOps]) _).cons hx _) fun y hy => hb y (by simp [Expr.binders, hy])
-    rw [Expr.onePoint_bind, den_onePointNode h hρ _ (by
+    rw [Expr.onePoint_bind, den_emptyBound h hρ T, den_onePointNode h hρ _ (by
       intro b' x' s' body' he
       cases he
       exact hx)]

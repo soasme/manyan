@@ -166,9 +166,11 @@ is (`\E x \in {e} : P`, `TRUE`, `e`, `\E x \in S : P`; `Expr.onePoint`, with `e`
 rest does not use is dropped, `Expr.unusedLet`): `CHOOSE` is a function of its predicate, so
 `(CHOOSE x : TRUE) = (CHOOSE x : TRUE)` is `TRUE` in every model (`tests/ref/ChooseSelf`, `ChooseLet`);
 sides that differ, as `(CHOOSE x : TRUE) = 1` or `= (CHOOSE y : TRUE)`, stay `unknown`
-(`tests/ref/ChooseOpen`). Not read yet, though `ref` answers: an unbounded `CHOOSE` that is an operator's
-argument it does not use, a branch not taken, an empty quantifier, or the side of a `\/` that the state decides
-(`tests/ref/ChooseOutside`).
+(`tests/ref/ChooseOpen`). So are `IF FALSE THEN e ELSE b` and `IF TRUE THEN a ELSE e`, which are the branch taken,
+and `\A x \in {} : e` and `\E x \in {} : e`, which are `TRUE` and `FALSE` (`Expr.openNode`, `Expr.emptyBound`); the
+branch that is taken, a non-empty set and the like stay `unknown` (`tests/ref/ChooseNear`). Not read yet, though `ref`
+answers: an unbounded `CHOOSE` that is an operator's argument it does not use, or the side of a `\/` that the state
+decides (`tests/ref/ChooseOutside`).
 `CHOOSE x : x \in S /\ P`, which has several values, and any other quantifier over all
 values stay `unknown`. A module's definitions and assumptions are read so (`Module.rewriteForms`,
 in `checked`), and its lines are `proved`, not `proved as written`: nothing yet says the module
