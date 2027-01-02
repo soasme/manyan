@@ -31497,34 +31497,46 @@ static int ly_load(StateId idx) {
    of the value permuted (permuted_hashes), no word moved. */
 static Layout **ly_syml;
 
-static Layout *ly_permuted(Layout *l, int p) {
-    Layout *c = xmalloc(sizeof *c);
-    *c = *l;
+static void ly_permuted(Layout *l, size_t n, Layout **out) {
     uint64_t *h = xmalloc(sizeof(uint64_t) * (size_t)nsymmetry);
-    c->ph = NULL, c->poff = NULL, c->noph = 0, c->kh = NULL;
+    for (size_t p = 0; p < n; p++) {
+        out[p] = xmalloc(sizeof *l);
+        *out[p] = *l;
+        out[p]->ph = NULL, out[p]->poff = NULL, out[p]->noph = 0, out[p]->kh = NULL;
+    }
     switch (l->kind) {
     case LY_ATOM:
         ly_atom_hashes(l);
-        c->eh = xmalloc(sizeof(uint64_t) * (size_t)(l->n + 1)), c->xh = xmalloc(sizeof(uint64_t) * (size_t)(l->n + 1));
+        for (size_t p = 0; p < n; p++) out[p]->eh = xmalloc(sizeof(uint64_t) * (size_t)(l->n + 1)), out[p]->xh = xmalloc(sizeof(uint64_t) * (size_t)(l->n + 1));
         for (int r = 0; r < l->n; r++) {
             Value *v = l->univ->u.set.elems[r];
-            c->eh[r] = permuted_hashes(v, h, 0, 0) ? h[p] : l->eh[r];
-            c->xh[r] = permuted_hashes(v, h, 1, 0) ? h[p] : l->xh[r];
+            int moves = permuted_hashes(v, h, 0, 0);
+            for (size_t p = 0; p < n; p++) out[p]->eh[r] = moves ? h[p] : l->eh[r];
+            moves = permuted_hashes(v, h, 1, 0);
+            for (size_t p = 0; p < n; p++) out[p]->xh[r] = moves ? h[p] : l->xh[r];
         }
         break;
     case LY_FCN: case LY_REC:
-        c->kh = xmalloc(sizeof(uint64_t) * (size_t)(l->n + 1));
+        for (size_t p = 0; p < n; p++) out[p]->kh = xmalloc(sizeof(uint64_t) * (size_t)(l->n + 1));
         for (int j = 0; j < l->n; j++) {
             Value *k = l->kind == LY_FCN ? l->univ->u.set.elems[j] : l->names[l->perm[j]];
-            c->kh[j] = permuted_hashes(k, h, 0, 0) ? h[p] : elem_hash(k);
+            int moves = permuted_hashes(k, h, 0, 0);
+            uint64_t same = moves ? 0 : elem_hash(k);
+            for (size_t p = 0; p < n; p++) out[p]->kh[j] = moves ? h[p] : same;
         }
         /* fall through */
-    default:
-        c->sub = xmalloc(sizeof *c->sub * (size_t)(l->kind == LY_REC ? l->n : 1));
-        for (int i = 0; i < (l->kind == LY_REC ? l->n : 1); i++) c->sub[i] = ly_permuted(l->sub[i], p);
+    default: {
+        int subs = l->kind == LY_REC ? l->n : 1;
+        Layout **sub = xmalloc(sizeof *sub * n);
+        for (size_t p = 0; p < n; p++) out[p]->sub = xmalloc(sizeof *out[p]->sub * (size_t)subs);
+        for (int i = 0; i < subs; i++) {
+            ly_permuted(l->sub[i], n, sub);
+            for (size_t p = 0; p < n; p++) out[p]->sub[i] = sub[p];
+        }
+        xfree(sub);
+    }
     }
     xfree(h);
-    return c;
 }
 
 /* Whether a value l holds may have a function's or tuple's values of two
@@ -31674,8 +31686,7 @@ static uint64_t ly_fp_sym(const uint64_t *w) {
         int depth = 0;
         for (int i = 0; i < nvars; i++) depth = depth > ly_depth(layouts[i]) ? depth : ly_depth(layouts[i]);
         ly_vh = xmalloc(2 * n * sizeof *ly_vh * (size_t)depth), ly_vq = xmalloc(n * sizeof *ly_vq * (size_t)(depth + 1));
-        for (int i = 0; i < nvars; i++)
-            for (size_t p = 0; p < n; p++) ly_syml[(size_t)i * n + p] = ly_permuted(layouts[i], (int)p);
+        for (int i = 0; i < nvars; i++) ly_permuted(layouts[i], n, ly_syml + (size_t)i * n);
     }
     memset(ly_sfps, 0, sizeof(uint64_t) * n);
     for (int i = 0; i < nvars; i++) {
