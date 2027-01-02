@@ -2563,11 +2563,17 @@ static int cmp_for_sort(const void *x, const void *y) { limit_poll(); return vcm
 
 /* Sorts the elements and removes duplicates. Small sets, often built in
    order, are sorted by insertion, which finds any duplicate next to where
-   it stops. */
+   it stops; a large one built in order, as a UNION of ordered sets or a
+   map over an ordered set is, costs one comparison an element. */
 static Value *set_normalize(Value *s) {
     Value **e = s->u.set.elems;
     int n = s->n, dup = 0;
     if (n < 2) return s;
+    if (n > 32) {
+        int sorted = 1;
+        for (int i = 1; i < n && sorted; i++) sorted = vcmp(e[i - 1], e[i]) < 0;
+        if (sorted) return s;
+    }
     if (n <= 32) {
         for (int i = 1; i < n; i++) {
             Value *x = e[i];
