@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Other Checkers: -backend — Manyan</title>
+<meta name="description" content="manyan -backend runs TLC, Apalache, tlc-rs and other checkers with Manyan&#x27;s options, installed and pinned per project, as rustup and uv do.">
+<link rel="canonical" href="https://manyan.julin.ai/manual/backends/">
+<link rel="icon" type="image/png" href="../../assets/favicon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../../assets/apple-touch-icon.png">
+<link rel="manifest" href="../../manifest.webmanifest">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Manyan">
+<meta property="og:title" content="Other Checkers: -backend — Manyan">
+<meta property="og:description" content="manyan -backend runs TLC, Apalache, tlc-rs and other checkers with Manyan&#x27;s options, installed and pinned per project, as rustup and uv do.">
+<meta property="og:url" content="https://manyan.julin.ai/manual/backends/">
+<meta property="og:image" content="https://manyan.julin.ai/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Manyan: A TLA⁺ toolchain with a fast model checker, compatible with TLC and Apalache.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Other Checkers: -backend — Manyan">
+<meta name="twitter:description" content="manyan -backend runs TLC, Apalache, tlc-rs and other checkers with Manyan&#x27;s options, installed and pinned per project, as rustup and uv do.">
+<meta name="twitter:image" content="https://manyan.julin.ai/assets/og.png">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "TechArticle", "headline": "Other Checkers: -backend", "description": "manyan -backend runs TLC, Apalache, tlc-rs and other checkers with Manyan's options, installed and pinned per project, as rustup and uv do.", "url": "https://manyan.julin.ai/manual/backends/", "image": "https://manyan.julin.ai/assets/og.png", "author": {"@type": "Person", "name": "Ju Lin"}, "publisher": {"@type": "Organization", "name": "Manyan", "url": "https://manyan.julin.ai/"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://manyan.julin.ai/"}, {"@type": "ListItem", "position": 2, "name": "Checkers and packages"}, {"@type": "ListItem", "position": 3, "name": "Other Checkers: -backend", "item": "https://manyan.julin.ai/manual/backends/"}]}]}</script>
+<script>(function(){try{var t=localStorage.getItem("docs-theme");if(t)document.documentElement.setAttribute("data-theme",t);}catch(_){}})();</script>
+<link rel="stylesheet" href="../../assets/docs.css">
+</head>
+<body data-root="../../">
+<header class="site-header">
+  <div class="header-inner">
+    <div class="header-left">
+      <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Menu">&#9776;</button>
+      <a class="brand" href="../../index.html"><img class="brand-mark" src="../../assets/logo.png" width="22" height="22" alt=""><span>Manyan</span><span class="version-tag">0.40.3</span></a>
+      <nav class="top-nav" aria-label="Primary navigation">
+        <a href="../../index.html">Start</a><a href="../../manual/running/index.html">Check specs</a><a href="../../manual/backends/index.html" class="active">Tools</a><a href="../../reference/manyan-sem/index.html">Proofs</a><a href="../../python/index.html">Python</a><a href="../../reference/standard/index.html">Reference</a><a href="../../playground/index.html">Playground</a><span class="nav-sep" aria-hidden="true"></span><a class="eco-link" href="https://temporal-typing.julin.ai/">Temporal Typing &nearr;</a><a class="eco-link" href="https://tanny.julin.ai/">Tanny &nearr;</a>
+      </nav>
+    </div>
+    <div class="header-right">
+      <button class="search-trigger" id="search-trigger" type="button"><span>Search</span><kbd>&#8984;K</kbd></button>
+      <button class="icon-btn" id="theme-toggle" type="button" title="Toggle theme" aria-label="Toggle theme">&#9790;</button>
+      <a class="icon-btn" href="https://github.com/soasme/manyan" target="_blank" rel="noopener" title="GitHub" aria-label="GitHub"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+  <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-1.94c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/>
+</svg></a>
+    </div>
+  </div>
+</header>
+
+<div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+<div class="layout">
+  <nav class="sidebar" id="sidebar" aria-label="Documentation sidebar">
+    <div class="nav-group"><div class="nav-group-title">Start</div><ul class="nav-list"><li><a href="../../index.html">Manyan</a></li><li><a href="../../get-started/why/index.html">Why Manyan?</a></li><li><a href="../../get-started/install/index.html">Installation</a></li><li><a href="../../get-started/quickstart/index.html">Quick Start</a></li><li><a href="../../manual/building/index.html">Building</a></li><li><a href="../../playground/index.html">Playground</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Check specs</div><ul class="nav-list"><li><a href="../../manual/running/index.html">Running</a></li><li><a href="../../manual/configuration/index.html">Model Configuration</a></li><li><a href="../../manual/checks/index.html">What Is Checked</a></li><li><a href="../../manual/vacuity/index.html">Vacuity</a></li><li><a href="../../manual/simulation/index.html">Simulation</a></li><li><a href="../../manual/trace-validation/index.html">Trace Validation</a></li><li><a href="../../manual/mbt/index.html">Model-Based Testing</a></li><li><a href="../../manual/workers/index.html">Workers</a></li><li><a href="../../manual/distributed/index.html">Workers on Other Machines</a></li><li><a href="../../manual/limits/index.html">Limits</a></li><li><a href="../../manual/exit-statuses/index.html">Exit Statuses</a></li><li><a href="../../manual/strict/index.html">TLA⁺ or TLC: -strict</a></li><li><a href="../../manual/machine-closure/index.html">Machine Closure: -strict -lint</a></li><li><a href="../../manual/hidden-variables/index.html">Hidden Variables: \EE</a></li><li><a href="../../manual/lint-fmt/index.html">Linting and Formatting</a></li><li><a href="../../manual/symbolic/index.html">Symbolic Checking</a></li><li><a href="../../benchmarks/apalache-gaps/index.html">Apalache Gaps</a></li><li><a href="../../manual/typecheck/index.html">Type Checking</a></li><li><a href="../../manual/limitations/index.html">Limitations</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Checkers and packages</div><ul class="nav-list"><li><a href="../../manual/backends/index.html" class="active">Other Checkers: -backend</a></li><li><a href="../../manual/packages/index.html">Packages: tlasm</a></li><li><a href="../../reference/tlasm/index.html">The tlasm Standard</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Semantics and proofs</div><ul class="nav-list"><li><a href="../../reference/manyan-sem/index.html">manyan-sem: Checking a Checker</a></li><li><a href="../../reference/manyanlib/index.html">Manyanlib: the Lean Library</a></li><li><a href="../../proofs/prove/index.html">manyan-sem prove</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Python and embedding</div><ul class="nav-list"><li><a href="../../python/index.html">Python</a></li><li><a href="../../python/pyspec/index.html">pyspec: Specs in Python Syntax</a></li><li><a href="../../javascript/index.html">JavaScript</a></li><li><a href="../../rust/index.html">Rust</a></li><li><a href="../../manual/library/index.html">C Library</a></li><li><a href="../../reference/frontend/index.html">Writing a Frontend for Manyan</a></li><li><a href="../../manual/mcp/index.html">MCP Server</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Reference</div><ul class="nav-list"><li><a href="../../reference/standard/index.html">The Manyan TLA⁺ Standard</a></li><li><a href="../../reference/output/index.html">The Manyan Output Specification</a></li><li><a href="../../reference/types/index.html">The Manyan Type Annotation Standard</a></li><li><a href="../../reference/std/index.html">Standard Modules</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Internals</div><ul class="nav-list"><li><a href="../../manual/testing/index.html">Testing</a></li><li><a href="../../benchmarks/index.html">Benchmark</a></li><li><a href="../../benchmarks/full/index.html">Full Benchmark</a></li><li><a href="../../benchmarks/symbolic/index.html">Symbolic Benchmark</a></li><li><a href="../../benchmarks/etcd/index.html">etcd Trace Validation</a></li><li><a href="../../benchmarks/optimizations/index.html">Optimizations</a></li><li><a href="../../reference/ee-design/index.html">\EE under -strict: Design</a></li><li><a href="../../internals/layout/index.html">Fixed Layouts</a></li><li><a href="../../internals/pairs/index.html">Pair Coverage</a></li><li><a href="../../reference/specular/index.html">Specular Findings</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Project</div><ul class="nav-list"><li><a href="../../users/index.html">Who Uses Manyan</a></li><li><a href="../../roadmap/index.html">Roadmap</a></li><li><a href="../../changelog/index.html">Changelog</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Ecosystem</div><ul class="nav-list"><li><a href="https://temporal-typing.julin.ai/">Temporal Typing &nearr;</a></li><li><a href="https://tanny.julin.ai/">Tanny &nearr;</a></li><li><a href="../../index.html" class="active">Manyan</a></li></ul></div>
+  </nav>
+
+  <main class="content-col">
+    <article class="content-inner">
+      <div class="breadcrumbs">Checkers and packages</div>
+      
+      <h1>Other Checkers: -backend</h1>
+      <p>Manyan can run other TLA+ model checkers. A project that depends only on
+Manyan can still check a spec with TLC, Apalache or a Rust checker, with the
+options it already gives Manyan.</p>
+<p>Manyan does not contain these checkers. It downloads them from
+<a href="https://github.com/soasme/tlaplus-mc-standalone">soasme/tlaplus-mc-standalone</a>,
+which builds each one from its upstream source every week and publishes the
+archives with an <code>index.json</code> (see its
+<a href="https://github.com/soasme/tlaplus-mc-standalone/blob/main/docs/distributions.md">release format</a>).
+The design follows rustup and uv: install a version, pin it per project, keep
+it in a cache.</p>
+<p>This is new in 0.36.0 and its commands can change. It needs <code>curl</code> and <code>tar</code>
+on the path, and a system with <code>fork</code>, so there is no Windows or WebAssembly
+build of it. The archives exist for <code>linux-x86_64</code>, <code>linux-arm64</code>,
+<code>macos-arm64</code> and <code>macos-x86_64</code>.</p>
+<h2 id="use">Use<a class="anchor" href="#use" aria-label="Link to Use">#</a></h2>
+<div class="code-wrap"><div class="code-head"><span class="code-label">bash</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>manyan -backend tlc Spec.tla          <span class="tok-cmt"># installs the latest TLC on first use</span>
+manyan -backend tlc@1.8.0 -workers 4 -config Spec.cfg Spec
+manyan -backend apalache -length 8 -inv Inv Spec
+</code></pre></div>
+<p><code>-backend NAME[@VERSION]</code> is the first argument. The rest is a Manyan command
+line, and the last argument is the module. Manyan translates the options (see
+<a href="#options">Options</a>), runs the checker in the current directory, prints its
+output as it comes, and exits with its status, as Manyan's own
+(<a href="#exit-statuses">Exit statuses</a>). It prints one line of its own on standard
+error first, <code>manyan: running tlc 1.8.0</code>.</p>
+<p>TLC 1.5.6 and 1.5.7 exit 0 even where they find a violation, and the status
+passed on is theirs. Installing, running or pinning a build whose entry says so
+(<code>violation_exit_code</code>) prints <code>manyan: tlc 1.5.7 exits 0 even on a violation:
+read the verdict from its output</code>.</p>
+<table>
+<thead>
+<tr>
+<th>command</th>
+<th>does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-backend-list</code></td>
+<td>list the installed checkers</td>
+</tr>
+<tr>
+<td><code>-backend-list -all</code></td>
+<td>list every version ever released that has a build for this system, newest first within a checker, and which are installed; from <code>registry.json</code>, else <code>versions.json</code>; without either, the latest release's, with a note</td>
+</tr>
+<tr>
+<td><code>-backend-install NAME[@VERSION]</code></td>
+<td>install a checker; without a version, the index's</td>
+</tr>
+<tr>
+<td><code>-backend-remove NAME[@VERSION]</code></td>
+<td>delete a version, or every version of the checker</td>
+</tr>
+<tr>
+<td><code>-backend-pin NAME[@VERSION]</code></td>
+<td>write the version into the project's <code>tlasm.json</code></td>
+</tr>
+</tbody>
+</table>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>$ manyan -backend-install tlc-rs
+manyan: installing tlc-rs 0.4.0 for macos-arm64
+tlc-rs 0.4.0: /Users/me/Library/Application Support/manyan/backends/tlc-rs/0.4.0-macos-arm64
+$ manyan -backend-list
+tlc-rs 0.4.0 macos-arm64 release 20261223
+$ manyan -backend tlc-rs Bad; echo $?
+...
+12
+</code></pre></div>
+<p>The checkers are the ids of the index: <code>tlc</code>, <code>apalache</code>, <code>tlc-rs</code>,
+<code>bbcvc-tla-rs</code>, and about twenty more
+(<a href="https://github.com/soasme/tlaplus-mc-standalone/blob/main/docs/checkers.md">list</a>).</p>
+<h2 id="which-version-runs">Which version runs<a class="anchor" href="#which-version-runs" aria-label="Link to Which version runs">#</a></h2>
+<p>The first that applies:</p>
+<ol>
+<li>the <code>@VERSION</code> on the command line;</li>
+<li>the project's pin;</li>
+<li>the installed version of the latest release;</li>
+<li>the index's version, installed first.</li>
+</ol>
+<p>A version that is installed runs with no network. A version that is not is
+installed from the latest index, else from the registry (see
+<a href="#the-registry">the registry</a>). The index holds one version of each checker
+per release, and a new release is made every week, so a version leaves the
+latest index. The pin therefore records the release that had it, and a version
+the latest index lacks is read from that release's index (see
+<a href="#the-pin">the pin</a>). With no release recorded, Manyan looks the version up in
+<code>versions.json</code>, which the latest release publishes beside its index and which
+lists every version ever released
+(<a href="https://github.com/soasme/tlaplus-mc-standalone/issues/27">tlaplus-mc-standalone#27</a>:
+until a release has it, such a version is refused). A version found nowhere is
+refused with the versions the latest index has and the command that pins one.</p>
+<h3 id="the-registry">The registry<a class="anchor" href="#the-registry" aria-label="Link to The registry">#</a></h3>
+<p><code>registry.json</code>, beside the latest index, lists every build of every checker
+with its SHA-256: an asset of a release of ours, or an upstream's own release
+file. A version the latest index lacks is taken from it: the last build of ours
+that is listed, else the last upstream one, which may lack the licenses and the
+runtime that our archives bundle. A pin's SHA-256 picks any build. A version the
+latest index has is taken from the index, unless the pin names another hash.</p>
+<p>An upstream build installs the program its entry names, from a <code>tar.gz</code> or as
+the bare file, and keeps its arguments in <code>installed.json</code>. Its release is
+recorded as <code>upstream</code>.</p>
+<p>Where <code>registry.json</code> cannot be had, <code>versions.json</code> and the release's index are
+read instead, as above.</p>
+<h3 id="other-registries">Other registries<a class="anchor" href="#other-registries" aria-label="Link to Other registries">#</a></h3>
+<p>A project can name its own registries, private ones too, in <code>tlasm.json</code>
+(<code>"registries": [...]</code>), and a run can override them with
+<code>MANYAN_BACKENDS_REGISTRY</code> or <code>-backend-registry URL</code>.
+<a href="../../backend-registry.md">backend-registry.md</a> says which one answers, what a
+registry serves, and where a password comes from. With registries named,
+<code>MANYAN_BACKENDS_INDEX</code> and <code>MANYAN_BACKENDS_RELEASES</code> are not used.</p>
+<div class="code-wrap"><div class="code-head"><span class="code-label">bash</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>manyan -backend tlc Spec -backend-registry https://example.org/registry/
+</code></pre></div>
+<h3 id="the-pin">The pin<a class="anchor" href="#the-pin" aria-label="Link to The pin">#</a></h3>
+<p><code>-backend-pin tlc@1.8.0</code> writes this into the <code>tlasm.json</code> of the current
+project, and makes one if there is none, as <code>-add</code> does:</p>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>{
+  &quot;tlasm&quot;: 1,
+  &quot;backends&quot;: {
+    &quot;tlc&quot;: {
+      &quot;version&quot;: &quot;1.8.0&quot;,
+      &quot;release&quot;: &quot;20261223&quot;,
+      &quot;sha256&quot;: {&quot;linux-arm64&quot;: &quot;...&quot;, &quot;linux-x86_64&quot;: &quot;...&quot;, &quot;macos-arm64&quot;: &quot;...&quot;}
+    }
+  }
+}
+</code></pre></div>
+<p>A bare <code>-backend-pin NAME</code> takes the version of the latest index, whatever is
+installed or pinned; where the index cannot be read, the newest installed one.</p>
+<p><code>-backend-pin</code> installs the checker if it is not installed, and writes the
+release it was installed from and the SHA-256 of its archive for every system
+that release's index lists, so a pin made on a Mac protects a Linux CI runner.
+Pinning again from the same release fills in what is missing and never changes a
+hash the pin has: if the release's index disagrees with one, <code>tlasm.json</code> is left
+as it was. A pin from another release's archive is replaced whole. Where
+the index cannot be read, only this system's hash is written, and Manyan says
+so. A run or install whose archive has another hash than the pin's is refused,
+so a re-uploaded asset or a changed index entry is noticed.</p>
+<p>A version alone, <code>"tlc": "1.8.0"</code>, written by hand, is also a pin. A run by a
+pin with no release, or no hash for this system, goes on and prints one warning
+with the command that completes it. A system with no hash is not checked. Only
+<code>-backend-pin</code> writes <code>tlasm.json</code>.</p>
+<p>A <code>-backend</code> run finds the project from the module's directory upward, so
+<code>manyan -backend tlc spec/Spec</code> uses the pin from anywhere under the project.
+Other <code>tlasm.json</code> fields stay, and <code>-add</code> keeps the key (<a href="../../reference/tlasm/">tlasm.md</a>).
+<code>tlasm.json</code> holds the hash the pin asks for. <code>-backend-pin</code> also records in
+<code>tlasm.lock</code>, under <code>backends</code>, the pin and the registry the build came from, and
+a pinned install looks there first (<a href="../../backend-registry.md">backend-registry.md</a>);
+<code>-lock</code> and <code>-sync</code> write the key from <code>tlasm.json</code>'s pins, and <code>-sync</code> installs
+them (<a href="../../reference/tlasm/#backends">tlasm.md</a>). Releases before 0.39.0 ignore it, and one that
+rewrites a stale lock drops it: after such a rewrite, pin again with 0.39.0 or
+later. A project that has dependencies and no lock yet gets none from a pin,
+which says so: run <code>manyan -lock</code>, then <code>manyan -backend-pin NAME@VERSION</code>.</p>
+<h2 id="what-is-checked">What is checked<a class="anchor" href="#what-is-checked" aria-label="Link to What is checked">#</a></h2>
+<p>The index lists the SHA-256 of every archive. An install:</p>
+<ol>
+<li>downloads the archive into a scratch directory inside the cache;</li>
+<li>compares its SHA-256 with the index's, and stops on a difference;</li>
+<li>lists the archive, and stops if any entry is outside the checker's own
+   directory, or has a <code>..</code> component;</li>
+<li>unpacks it, and stops if it holds anything but directories, files and
+   links that lead to somewhere inside; checks that the program, <code>NAME/bin/NAME</code>
+   in the index's archives and the entry's <code>path</code> in a registry's, exists
+   and can run;</li>
+<li>writes <code>installed.json</code> (checker, version, target, release, sha256), and
+   only then renames the directory into place.</li>
+</ol>
+<p>A directory without <code>installed.json</code> is not an install and is never run. A
+failed or interrupted install leaves nothing under a checker's name, and
+two installs of the same version at once keep the first. Only
+<code>https://</code> URLs are fetched, with redirects to <code>https://</code> only. <code>file://</code> is
+allowed only when the index itself was read from a <code>file://</code> URL, which is how
+the tests work.</p>
+<p>What this does not give you: the hash comes from the same release as the
+archive, so it guards against a bad download, not against a release that was
+published bad. Without a pin, or for a system a pin has no hash for, an
+archive uploaded again with its index goes unnoticed. Nothing checks an install again once it is made. Archives are not signed. A checker runs with your
+privileges, as any program you download does.</p>
+<h2 id="where-things-are">Where things are<a class="anchor" href="#where-things-are" aria-label="Link to Where things are">#</a></h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>$MANYAN_HOME/backends</code></td>
+<td>if <code>MANYAN_HOME</code> is set</td>
+</tr>
+<tr>
+<td><code>$XDG_DATA_HOME/manyan/backends</code></td>
+<td>else, if <code>XDG_DATA_HOME</code> is set</td>
+</tr>
+<tr>
+<td><code>~/Library/Application Support/manyan/backends</code></td>
+<td>else, on macOS</td>
+</tr>
+<tr>
+<td><code>~/.local/share/manyan/backends</code></td>
+<td>else</td>
+</tr>
+</tbody>
+</table>
+<p>Under it, a checker's versions are <code>NAME/VERSION-TARGET/</code>. Delete a directory,
+or use <code>-backend-remove</code>. <code>MANYAN_BACKENDS_INDEX</code> is the URL of the latest
+index, <code>https://github.com/soasme/tlaplus-mc-standalone/releases/latest/download/index.json</code>
+by default, and the index of release R is <code>$MANYAN_BACKENDS_RELEASES/R/index.json</code>,
+the same site's <code>releases/download</code> by default. Scratch directories are made
+in <code>TMPDIR</code> and in the cache, and removed when the command ends, or a SIGTERM, SIGINT or SIGHUP ends it.</p>
+<h2 id="options">Options<a class="anchor" href="#options" aria-label="Link to Options">#</a></h2>
+<p>A checker has its own command line. Manyan maps what it can and refuses the
+rest: it prints which option has no counterpart, exits 255, and runs nothing.
+To give a checker an option Manyan has no name for, write it after <code>--</code>, before
+the module. Those arguments go to the checker as written, in front of the
+module and after the ones Manyan translated:</p>
+<div class="code-wrap"><div class="code-head"><span class="code-label">bash</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>manyan -backend apalache -length 5 -- --smt-solver=cvc5 Spec
+</code></pre></div>
+<h3 id="tlc-tlc-rs-and-bbcvc-tla-rs">TLC, tlc-rs and bbcvc-tla-rs<a class="anchor" href="#tlc-tlc-rs-and-bbcvc-tla-rs" aria-label="Link to TLC, tlc-rs and bbcvc-tla-rs">#</a></h3>
+<p>These three take TLC's command line, and Manyan's options are TLC's. Every
+option goes through as written, except:</p>
+<ul>
+<li><code>-noTE</code> and <code>-noTEBin</code> are Manyan's names for <code>-noGenerateSpecTE</code> and
+  <code>-noGenerateSpecTEBin</code>;</li>
+<li><code>-metadir</code> is a scratch directory if you gave none, so the run leaves no
+  <code>states/</code> in the current directory;</li>
+<li><code>-Dk=v</code> is refused: TLC takes it before its class name, not after. Set
+  <code>JAVA_TOOL_OPTIONS=-Dk=v</code> for a Java checker;</li>
+<li>these are Manyan's own and refused: <code>-coordinator</code>, <code>-join</code>, <code>-jit</code>,
+  <code>-symbolic</code>, <code>-length</code>, <code>-cinit</code>, <code>-max-error</code>, <code>-run-dir</code>, <code>-typecheck</code>,
+  <code>-lint</code>, <code>-fmt</code>, <code>-allow-io</code>, <code>-vacuity</code>, <code>-strict</code>, <code>-minimize</code>,
+  <code>-stack</code>, <code>-integers</code>, <code>-validateTrace</code>, <code>-mcp</code>, <code>-result</code>, <code>-timeout</code>,
+  <code>-memory</code>.</li>
+</ul>
+<p><code>-backend tlc</code> also puts on TLC's class path, in name order, the <code>.jar</code>
+files of the project's <code>tlasm_modules/</code> (<a href="../../reference/tlasm/">tlasm.md</a>) that come
+from packages its <code>dependencies</code> or <code>devDependencies</code> name, so a package
+two steps away adds no Java code unseen. The jars must be as <code>tlasm.lock</code>
+pins them. They run with your privileges. With jars to add, Manyan starts
+the archive's Java itself, with the flags its <code>tlc</code> script gives.</p>
+<p>Jars go to TLC alone. For the modules of <code>tlasm_modules/</code>, see
+<a href="#installed-modules">Installed modules</a>.</p>
+<p>An option TLC has that Manyan does not is passed on, and the checker answers
+for it. A checker may refuse an option that TLC takes: tlc-rs
+and bbcvc-tla-rs run a part of TLC's, and say so.</p>
+<h3 id="apalache">Apalache<a class="anchor" href="#apalache" aria-label="Link to Apalache">#</a></h3>
+<p>Apalache checks symbolically, as <code>manyan -symbolic</code> does, and takes these:</p>
+<table>
+<thead>
+<tr>
+<th>Manyan</th>
+<th>Apalache</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-config FILE</code></td>
+<td><code>--config=FILE</code>; <code>SPEC.cfg</code>, if it exists, when you give none, as Manyan</td>
+</tr>
+<tr>
+<td><code>-deadlock</code></td>
+<td><code>--no-deadlock</code></td>
+</tr>
+<tr>
+<td><code>-length N</code></td>
+<td><code>--length=N</code></td>
+</tr>
+<tr>
+<td><code>-inv NAMES</code></td>
+<td><code>--inv=NAMES</code>: operator names, as <code>Inv</code> or <code>InvA,InvB</code>; Manyan's <code>-inv</code> also takes an expression, which Apalache cannot</td>
+</tr>
+<tr>
+<td><code>-cinit NAME</code></td>
+<td><code>--cinit=NAME</code></td>
+</tr>
+<tr>
+<td><code>-max-error N</code></td>
+<td><code>--max-error=N</code></td>
+</tr>
+<tr>
+<td><code>-run-dir DIR</code></td>
+<td><code>--run-dir=DIR</code></td>
+</tr>
+<tr>
+<td><code>-symbolic</code></td>
+<td>nothing: it is always symbolic</td>
+</tr>
+</tbody>
+</table>
+<p>Anything else is refused, <code>-workers</code> and <code>-metadir</code> among them. The module
+gets <code>.tla</code> added, as Apalache wants a file name.</p>
+<h3 id="any-other-checker">Any other checker<a class="anchor" href="#any-other-checker" aria-label="Link to Any other checker">#</a></h3>
+<p>The <code>checker.json</code> of each archive has the arguments that check a spec, as
+<code>"run": ["check", "--config={config}", "{module}"]</code>. For a checker Manyan has
+no table for, Manyan runs those, with the module and <code>-config</code> (or <code>SPEC.cfg</code>,
+if it exists; else the config's argument is left out, with the flag before it),
+and refuses every other option.
+The module is <code>SPEC.tla</code> if that file exists, so <code>Spec</code> and <code>Spec.tla</code> check
+the same file; else it goes as written.
+A <code>run</code> with no <code>{module}</code> is refused, as is <code>-config</code> when it has no
+<code>{config}</code>: nothing is run, so nothing passes unchecked.
+This is untested for most of the index: whether it runs depends on the
+checker, and its statuses may not mean what Manyan's do.</p>
+<p><code>stla</code> is one that was tried: sTLA+ 1.0.0, a port of TLC to Blood, with a
+<code>linux-x86_64</code> archive only. <code>manyan -backend stla -config Spec.cfg Spec</code>
+exits 0 on a passing spec and 12 on an invariant violation, as TLC, and
+<code>-workers</code> is refused.</p>
+<h2 id="signals">Signals<a class="anchor" href="#signals" aria-label="Link to Signals">#</a></h2>
+<p>SIGTERM or SIGHUP sent to Manyan is passed on to the checker, which is killed if
+it has not ended in 10 seconds.</p>
+<h2 id="installed-modules">Installed modules<a class="anchor" href="#installed-modules" aria-label="Link to Installed modules">#</a></h2>
+<p>In a project with a <code>tlasm_modules/</code> (<a href="../../reference/tlasm/">tlasm.md</a>), <code>-backend</code> has
+the checker search it, in the way the checker's source, README or <code>--help</code>
+gives. Manyan reads it itself.</p>
+<table>
+<thead>
+<tr>
+<th>checker</th>
+<th>how Manyan gives it <code>tlasm_modules/</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>TLC</td>
+<td><code>-DTLA-Library=</code>, unless <code>JAVA_TOOL_OPTIONS</code> gives a <code>TLA-Library</code></td>
+</tr>
+<tr>
+<td>stla, tlc-static</td>
+<td><code>-DTLA-Library=</code> before <code>tlc</code>, or first, unless <code>JAVA_TOOL_OPTIONS</code> gives a <code>TLA-Library</code></td>
+</tr>
+<tr>
+<td>everystate, tla-ts</td>
+<td><code>-DTLA-Library=</code>, unless <code>JAVA_TOOL_OPTIONS</code> gives a <code>TLA-Library</code></td>
+</tr>
+<tr>
+<td>tlac, tlc-rs</td>
+<td>the variable <code>TLA_LIBRARY</code>, unless you set it</td>
+</tr>
+<tr>
+<td>tlaplusplus</td>
+<td>the variable <code>TLA_LIBRARY_PATH</code>, unless you set it</td>
+</tr>
+<tr>
+<td>irontla</td>
+<td><code>-TLA-Library DIR</code></td>
+</tr>
+<tr>
+<td>bbcvc-tla-rs, diodor</td>
+<td><code>--library DIR</code></td>
+</tr>
+<tr>
+<td>dive</td>
+<td><code>--library-path DIR</code></td>
+</tr>
+<tr>
+<td>taehoon-tla-rs, warpspec</td>
+<td><code>--lib DIR</code></td>
+</tr>
+<tr>
+<td>tla-lean, tlago, tlx</td>
+<td><code>-I DIR</code></td>
+</tr>
+<tr>
+<td>tla-mc</td>
+<td><code>-lib DIR</code></td>
+</tr>
+<tr>
+<td>Apalache, moon-tla, tla-rs</td>
+<td>links, as below</td>
+</tr>
+</tbody>
+</table>
+<p>TLC, stla, tlac and tlc-static search <code>tlasm_modules/</code> only for a module named
+without a directory. For a spec named with one, as <code>manyan -backend tlc
+proj/Spec</code>, Manyan runs the checker in <code>proj/</code> and names the module <code>Spec</code>. A
+path you give (<code>-config</code>, <code>-metadir</code>, <code>-userFile</code>, <code>-recover</code>, <code>-dump</code>) is made
+absolute first, so it means what it meant where you are. What follows <code>--</code> is
+the checker's, as written, and is read from <code>proj/</code>. Files the checker writes
+in its working directory, such as TLC's <code>Spec_TTrace_*.tla</code>, are now beside the
+spec.</p>
+<p>Apalache, moon-tla and tla-rs look for a module in the spec's directory and
+nowhere else. When <code>tlasm_modules/</code> has a module, Manyan makes a scratch
+directory in <code>$TMPDIR</code> with a link to each <code>.tla</code> and <code>.cfg</code> file of the spec's
+directory and to each module of <code>tlasm_modules/</code> that the spec's directory has
+no file of, and gives the checker the spec in it. The links are removed when
+Manyan ends, and Manyan writes nothing in your project. The checker's working
+directory is unchanged, so Apalache's <code>_apalache-out/</code> is where it was. The
+checker's own messages name the scratch directory, not the project. Apalache
+replaces <code>FiniteSetsExt</code> and <code>SequencesExt</code>, among others, with its own
+(<code>StandardLibrary.scala:90</code>), so a link does not change those.</p>
+<p>The table follows each checker's current version. An older build may refuse
+the option, and then says so.</p>
+<p>For any other checker (aemiformal, fasttlc, statehound and any new one), no
+way is known: Manyan says on standard error that the modules are not visible to
+it, and runs it. The sources were read at the commit of the registry's build,
+and each way was run on a spec whose module only <code>tlasm_modules/</code> has.</p>
+<table>
+<thead>
+<tr>
+<th>checker</th>
+<th>what its source does</th>
+<th>where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>tlc-rs 0.9.1</td>
+<td>takes a path list in <code>TLA_LIBRARY</code>; also <code>-I</code>, <code>--lib</code> and <code>-DTLA-Library=</code></td>
+<td><code>tla-cli/src/options/library.rs:3-15</code> and <code>:22-52</code>, read at <code>tla-cli/src/options.rs:326</code></td>
+</tr>
+<tr>
+<td>Apalache 0.63.0</td>
+<td>no variable, option or JVM property: SANY looks in the working directory, the spec's directory, then its own library; <code>-DTLA-Library</code> in <code>JVM_ARGS</code> did not find <code>React</code></td>
+<td><code>tla-parser/src/main/scala/at/forsyte/apalache/tla/imp/SanyImporter.scala:111-141</code>, <code>SanyNameToStream.scala:32</code>, <code>docs/src/apalache/running.md:283-295</code></td>
+</tr>
+<tr>
+<td>tla-rs 0.24.12</td>
+<td>the directory of the importing module only; <code>add_search_path</code> has no caller outside tests</td>
+<td><code>src/modules.rs:106-122</code>, <code>:57</code>, <code>:1092</code></td>
+</tr>
+<tr>
+<td>moon-tla 20261228</td>
+<td>the spec's directory only</td>
+<td><code>cmd/main/main.mbt:101</code> and <code>:110</code></td>
+</tr>
+<tr>
+<td>tlaplusplus 1.2.34</td>
+<td>takes a path list in <code>TLA_LIBRARY_PATH</code>, after the importing module's directory</td>
+<td><code>src/tla/module.rs:151-155</code> and <code>:168-190</code></td>
+</tr>
+<tr>
+<td>irontla 1.6.2</td>
+<td><code>-TLA-Library DIR</code>, or <code>TLA_LIBRARY</code>, after the spec's directory</td>
+<td><code>src/main.ll:469-470</code>, <code>:1538</code>, <code>:2751</code>; <code>research/cli_spec.md:187</code></td>
+</tr>
+<tr>
+<td>tla-ts 0.0.37</td>
+<td><code>-DTLA-Library=</code> before the main class, also for a spec named with a directory</td>
+<td><code>packages/tla-ts/src/cli/java-launch.ts:7</code> and <code>:23-24</code>, <code>packages/tla-ts/src/cli/tlc.ts:375-380</code></td>
+</tr>
+<tr>
+<td>tlc-static 2026.12.24</td>
+<td>TLC's <code>-DTLA-Library=</code>, which a native build takes, and for a module named without a directory only; the TLC is built from tlaplus at the <code>TLA_REV</code> of the Dockerfile (found by running it)</td>
+<td><code>Dockerfile:7</code>, <code>README.md:40-41</code></td>
+</tr>
+<tr>
+<td>aemiformal 1.2.0</td>
+<td>no way: the <code>EXTENDS</code> list is parsed and dropped, so no module is read, from any directory</td>
+<td><code>Sources/TLACore/TLAParser.swift:62-64</code></td>
+</tr>
+<tr>
+<td>fasttlc 0.7.0</td>
+<td><code>-DTLA-Library=</code> only in its <code>java</code> emulation (<code>fasttlc java ...</code>), which Manyan does not run; its own mode is given no library</td>
+<td><code>src/main.rs:13</code> and <code>:30</code>, <code>src/cli.rs:1865-1867</code></td>
+</tr>
+<tr>
+<td>statehound 0.4.2</td>
+<td><code>-I DIR</code> is read and passed to its engine, which exits 1 with "more than one input files" (found by running it)</td>
+<td><code>crates/statehound/src/args.rs:73</code>, <code>crates/statehound/src/main.rs:193-197</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="exit-statuses">Exit statuses<a class="anchor" href="#exit-statuses" aria-label="Link to Exit statuses">#</a></h2>
+<p>Manyan returns the checker's status when it is one of Manyan's: 0, 1, 10 to 14,
+75 to 77, 150, 151 and 255 (<a href="../../manual/exit-statuses/">the list</a>). Any other
+status, and a signal, is 255, and Manyan prints which status the checker gave.
+Manyan never turns a status into 0. These checkers use Manyan's statuses:</p>
+<table>
+<thead>
+<tr>
+<th>checker</th>
+<th>notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>TLC</td>
+<td>the same statuses, by definition</td>
+</tr>
+<tr>
+<td>tlc-rs, bbcvc-tla-rs</td>
+<td>0, 11 and 12 as TLC, as checked; tlc-rs also exits 2 (refused the request), 3 (a defect) and 4 (a limit), which become 255</td>
+</tr>
+<tr>
+<td>Apalache</td>
+<td>0 is no error, 255 an error. It exits 12 for a deadlock as for a violated invariant; Manyan reads <code>The outcome is: Deadlock</code> in its output and exits 11 for that. Other violations stay 12</td>
+</tr>
+</tbody>
+</table>
+<h2 id="gaps">Gaps<a class="anchor" href="#gaps" aria-label="Link to Gaps">#</a></h2>
+<ul>
+<li><strong>Output</strong> is the checker's. Manyan adds one line on standard error and
+  changes nothing else, so <code>-tool</code> and <code>-userFile</code> act as the checker does
+  them. Manyan's <code>-result FILE</code> is refused.</li>
+<li><strong>Apalache is bounded.</strong> It looks for a violation within <code>-length</code> steps
+  (10 if you give none). Status 0 means none was found in that many steps,
+  not that there is none. It also needs type annotations, which TLC and
+  Manyan do not; a spec without them gives 255 there, where <code>-typecheck</code> in
+  Manyan gives 120. It writes <code>_apalache-out/</code> in the current directory.</li>
+<li><strong>Limits.</strong> <code>-timeout</code> and <code>-memory</code> are refused; wrap the run in
+  <code>timeout(1)</code> or give the Java checkers <code>JAVA_TOOL_OPTIONS=-Xmx2g</code>.</li>
+<li><strong>Same name, different checks.</strong> A checker named for TLC is not TLC: tlc-rs
+  and bbcvc-tla-rs implement a part of it, and a spec may pass in one and fail
+  in another.</li>
+<li><strong>Names.</strong> <code>-backend</code> must be the first argument. A checker's id is the
+  name of the archive, so <code>tla-rs</code> is the Rust checker of fabracht, and
+  <code>tlc-rs</code> is another.</li>
+<li><strong>Targets.</strong> There are no Windows builds, and the macOS binaries are not
+  signed; a download by <code>curl</code>, as here, is not quarantined.</li>
+<li><strong>Java.</strong> The archives of TLC and Apalache carry their own Java runtime
+  (50 MB and 240 MB), so the machine needs none, and the checker does not
+  use the one it has.</li>
+<li><strong>No build for a system.</strong> A checker the release has no archive of for
+  this system is refused with the ones it has
+  (<code>no irontla for macos-x86_64 in release 20261223; it has: ...</code>).</li>
+</ul>
+<h2 id="tests">Tests<a class="anchor" href="#tests" aria-label="Link to Tests">#</a></h2>
+<p><code>make test-backends</code> checks named registries with
+<code>tests/backend_registry.py</code>, over local <code>https</code> and <code>http</code> servers, and the
+default one against a fake index of fake checkers over <code>file://</code>: the arguments each checker gets, the statuses, a wrong hash, an
+archive that unpacks outside its directory, an install with no marker, the
+pin, and that <code>-add</code> keeps it. <code>make test-backends-net</code> also runs the real
+release's TLC, Apalache, tlc-rs and bbcvc-tla-rs on a passing, a failing and a
+deadlocking spec, and checks each exits 0, 12 and 11; the gates workflow runs
+it on Linux and macOS.</p>
+      <nav class="page-pager" aria-label="Page pagination">
+        <a class="pager-link" href="../../manual/limitations/index.html">&larr; Limitations</a>
+        <a class="pager-link" href="../../manual/packages/index.html">Packages: tlasm &rarr;</a>
+      </nav>
+    </article>
+  </main>
+
+  <aside class="toc-col" aria-label="On this page"><div class="toc-title">On this page</div><ul class="toc-list"><li><a href="#use">Use</a></li><li><a href="#which-version-runs">Which version runs</a></li><li class="toc-h3"><a href="#the-registry">The registry</a></li><li class="toc-h3"><a href="#other-registries">Other registries</a></li><li class="toc-h3"><a href="#the-pin">The pin</a></li><li><a href="#what-is-checked">What is checked</a></li><li><a href="#where-things-are">Where things are</a></li><li><a href="#options">Options</a></li><li class="toc-h3"><a href="#tlc-tlc-rs-and-bbcvc-tla-rs">TLC, tlc-rs and bbcvc-tla-rs</a></li><li class="toc-h3"><a href="#apalache">Apalache</a></li><li class="toc-h3"><a href="#any-other-checker">Any other checker</a></li><li><a href="#signals">Signals</a></li><li><a href="#installed-modules">Installed modules</a></li><li><a href="#exit-statuses">Exit statuses</a></li><li><a href="#gaps">Gaps</a></li><li><a href="#tests">Tests</a></li></ul></aside>
+</div>
+
+<div class="search-backdrop" id="search-backdrop" role="dialog" aria-modal="true" aria-label="Search documentation">
+  <div class="search-modal">
+    <div class="search-input-wrap">
+      <input class="search-input" id="search-input" type="search" placeholder="Search options, operators, exit statuses..." autocomplete="off">
+    </div>
+    <div class="search-results" id="search-results"></div>
+  </div>
+</div>
+
+<script src="../../assets/docs.js"></script>
+</body>
+</html>
