@@ -1,0 +1,4376 @@
+{
+ "defaults": {
+  "assumptions": "every model of TLAPS's axioms with Fresh model values (Model.Axioms, Model.Fresh); constants as the configuration gives them; premises decided by the compiled evaluator, which runs partial functions the logic cannot unfold",
+  "ci": "make test-sem (lean.yml): lake build of Manyanlib.Ref.Audit, leanchecker, tests/ref, tests/prove"
+ },
+ "entries": [
+  {
+   "fragment": "~ /\\ \\/ => <=> of any values, total as in TLAPS",
+   "group": "values",
+   "id": 1,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "yes",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "name": "connectives",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Correct.lean:2900",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.ev_sound",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "202067509"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Facts.lean:37",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.holds_conj",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "1820133452"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Facts.lean:31",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.holds_not",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "1368291774"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Tla.lean:276",
+     "axioms": [],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.eq_eq_FALSE",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "4164177546"
+    }
+   ]
+  },
+  {
+   "group": "values",
+   "id": 2,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "yes",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "name": "BOOLEAN, TRUE, FALSE",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Correct.lean:2900",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.ev_sound",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "202067509"
+    }
+   ]
+  },
+  {
+   "fragment": "over a set the evaluator enumerates or keeps unevaluated (SetE)",
+   "group": "values",
+   "id": 3,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "yes",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "name": "bounded \\A, \\E",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Correct.lean:2900",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.ev_sound",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "202067509"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Facts.lean:56",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.holds_All",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "513426840"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Facts.lean:49",
+     "axioms": [
+      "propext"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.holds_Ex",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "3071727275"
+    }
+   ]
+  },
+  {
+   "fragment": "the one-point forms `x = e` and `x \\in S`, read as bounded forms",
+   "group": "values",
+   "id": 4,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "partial",
+    "Soundness proved": "partial",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "limits": "every other unbounded quantifier answers unknown, which no theorem covers",
+   "name": "unbounded \\A, \\E",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Liveness.lean:301",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.holds_den_all",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "3479843761"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/ProveFlat.lean:58",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.holds_den_ex",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "639238202"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Unbound.lean:165",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.den_unbind",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "2318696627"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/OnePoint.lean:458",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.den_onePoint",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "1847673413"
+    }
+   ]
+  },
+  {
+   "group": "values",
+   "id": 5,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "yes",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "limits": "a CHOOSE with several values answers unknown unless all are equal",
+   "name": "bounded CHOOSE",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Laws.lean:26",
+     "axioms": [],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.law_choose",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "670047916"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Laws.lean:30",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.law_choose_ext",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "3126302088"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Laws.lean:34",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.law_choose_none",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "2444714498"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Correct.lean:2900",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.ev_sound",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "202067509"
+    }
+   ]
+  },
+  {
+   "fragment": "`CHOOSE x : x = e` and `x \\in S` with one value",
+   "group": "values",
+   "id": 6,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "partial",
+    "Soundness proved": "partial",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "limits": "every other unbounded CHOOSE answers unknown, which no theorem covers",
+   "name": "unbounded CHOOSE",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/OnePoint.lean:458",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.den_onePoint",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "1847673413"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Unbound.lean:165",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.den_unbind",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "2318696627"
+    }
+   ]
+  },
+  {
+   "fragment": "values of the fragment, sets of different sizes",
+   "group": "values",
+   "id": 7,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "yes",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "limits": "values of different kinds: a value the axioms leave open answers undefined; only <<>>[n] has a proof of openness (Spec.apply_open)",
+   "name": "= and #",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Equal.lean:235",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.eq_sound",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "739470510"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Rep.lean:69",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.feq_sound",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "1527928524"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Choice.lean:360",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Ctx.equal_sound",
+     "partialFunctions": [],
+     "statedAgainst": "Ref only",
+     "statementHash": "3299069625"
+    }
+   ]
+  },
+  {
+   "group": "values",
+   "id": 8,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "yes",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "name": "{a, b}",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Sets.lean:93",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.holds_mem_enum",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "1115805267"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Sets.lean:98",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.enum_eq_iff",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "3415478634"
+    }
+   ]
+  },
+  {
+   "group": "values",
+   "id": 9,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "yes",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "name": "\\in, \\notin, \\subseteq",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Equal.lean:245",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.mem_sound",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "2121904828"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Laws.lean:134",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.law_subseteq",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "838343728"
+    }
+   ]
+  },
+  {
+   "fragment": "enumerated and unevaluated sets (Nat, Int, SUBSET, Seq, function sets)",
+   "group": "values",
+   "id": 10,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "yes",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "name": "\\cup, \\cap, set difference",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Lazy.lean:1156",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.cup_setRep",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "1437476208"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Lazy.lean:1175",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.cap_setRep",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "2909257740"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Lazy.lean:1208",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.setminus_setRep",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "1135821832"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Laws.lean:151",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.law_union",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "4070494908"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Laws.lean:153",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.law_inter",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "1676719725"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Laws.lean:155",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.law_diff",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "2763716839"
+    }
+   ]
+  },
+  {
+   "group": "values",
+   "id": 11,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "yes",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "name": "{x \\in S : p}",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Correct.lean:1921",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.memRep_filter",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "3590620633"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Correct.lean:2918",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.ev_set_sound",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "1900584941"
+    }
+   ]
+  },
+  {
+   "group": "values",
+   "id": 12,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "yes",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "name": "{e : x \\in S}",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Correct.lean:2918",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.ev_set_sound",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "1900584941"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Correct.lean:2900",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.ev_sound",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "202067509"
+    }
+   ]
+  },
+  {
+   "group": "values",
+   "id": 13,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "yes",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "name": "SUBSET",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Lazy.lean:1241",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.subset_setRep",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "2629510169"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Laws.lean:158",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.law_SUBSET",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "2432587786"
+    }
+   ]
+  },
+  {
+   "group": "values",
+   "id": 14,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "yes",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "name": "UNION",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Correct.lean:2177",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.union_setE_rep",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "4136162192"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Laws.lean:160",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.law_UNION",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "2050838011"
+    }
+   ]
+  },
+  {
+   "fragment": "functions written out or kept unevaluated over Nat",
+   "group": "values",
+   "id": 15,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "partial",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "limits": "a function over Nat passed to a LET operator is not proved: LET Same(f) == f = f IN Same([i \\in Nat |-> i]) as an invariant (probe of origin/probe/sem-recount-5, not a file of this tree)",
+   "name": "f[x], DOMAIN",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Laws.lean:165",
+     "axioms": [
+      "propext"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.law_app",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "700968642"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Laws.lean:168",
+     "axioms": [
+      "propext"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.law_domain",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "825560484"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/FcnLazy.lean:52",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.fcn_lazyRep",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "3216084784"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/FcnLazy.lean:71",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.fcn_eval_rep",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "2563356842"
+    }
+   ]
+  },
+  {
+   "group": "values",
+   "id": 16,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "yes",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "name": "[x \\in S |-> e]",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/FcnLazy.lean:52",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.fcn_lazyRep",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "3216084784"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/SetVal.lean:62",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.mkFcn_setVal_rep",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "874354108"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Correct.lean:132",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.fcnE_rep",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "2686343095"
+    }
+   ]
+  },
+  {
+   "group": "values",
+   "id": 17,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "yes",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "name": "[S -> T]",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Laws.lean:180",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.law_funcs",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "475041416"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Lazy.lean:1950",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.funSet_setRep",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "2571597860"
+    }
+   ]
+  },
+  {
+   "group": "values",
+   "id": 18,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "yes",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "name": "EXCEPT",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Laws.lean:189",
+     "axioms": [],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.law_except_at",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "2697685887"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Laws.lean:185",
+     "axioms": [],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.law_except_domain",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "1688639194"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Laws.lean:195",
+     "axioms": [],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.law_except_other",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "1927544412"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Laws.lean:202",
+     "axioms": [],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.law_except_path",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "2357866513"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Tla.lean:37",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.update_apply",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "1985452066"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/FcnLazy.lean:460",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.update_lazyFcn",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "248776847"
+    }
+   ]
+  },
+  {
+   "fragment": "over Nat by strong recursion, and two functions that apply each other",
+   "group": "values",
+   "id": 19,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "yes",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "limits": "other recursion shapes answer unknown",
+   "name": "recursive function",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Fragment.lean:3447",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.recfcn_rep",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "2596218807"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Card.lean:285",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.natRec_fix",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "3998726648"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/FixRun.lean:220",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.fixRun_exists",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "2099466870"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Recursive.lean:212",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.mutualNat_exists",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "3473581035"
+    }
+   ]
+  },
+  {
+   "group": "values",
+   "id": 20,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "yes",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "name": "records",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Tla.lean:119",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.record_apply",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "2710246847"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Tla.lean:153",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.record_eq_iff",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "3758039626"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Correct.lean:117",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.record_fapply",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "3297864403"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Tla.lean:96",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.den_record",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "2690204781"
+    }
+   ]
+  },
+  {
+   "group": "values",
+   "id": 21,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "yes",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "name": "record sets",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Lazy.lean:1362",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.recordSet_setRep",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "1437446123"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Tla.lean:211",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.holds_mem_recordSet",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "1049554998"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Tla.lean:100",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.den_recordSet",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "3160107104"
+    }
+   ]
+  },
+  {
+   "group": "values",
+   "id": 22,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "yes",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "name": "tuples",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Laws.lean:216",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.law_tuple",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "1867132478"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Tuples.lean:143",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.tuple_eq",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "2171289605"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Tuples.lean:183",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.tuple_inj",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "2166577351"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Tuples.lean:110",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.Len_seqOf",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "3319277656"
+    }
+   ]
+  },
+  {
+   "group": "values",
+   "id": 23,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "partial",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "limits": "{{x} \\X {1} : x \\in {n, 2}} # {} is not proved (probe of origin/probe/sem-recount-5, not a file of this tree)",
+   "name": "\\X",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Lazy.lean:1286",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.product_setRep",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "2596369054"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Lazy.lean:1138",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.infinite_of_manyProduct",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "2940683181"
+    }
+   ]
+  },
+  {
+   "fragment": "ASCII",
+   "group": "values",
+   "id": 24,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "yes",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "limits": "Model.str gives a character above 255 a nibble outside Nibble; whether the parser admits one is not checked",
+   "name": "strings",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Tuples.lean:187",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.str_inj",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "609079517"
+    }
+   ]
+  },
+  {
+   "fragment": "numerals; Int and Nat chosen with CHOOSE",
+   "group": "values",
+   "id": 25,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "yes",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "name": "integers",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Peano.lean:254",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.peano",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "967907822"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Peano.lean:312",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.ofInt_inj",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "280226890"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Arith.lean:146",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.addint_ofInt",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "1744765842"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Arith.lean:152",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.subint_ofInt",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "258699234"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Arith.lean:155",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.multint_ofInt",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "49961351"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Arith.lean:161",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.leq_ofInt",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "3942111603"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Arith.lean:186",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.div_ofInt",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "2322091283"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Arith.lean:204",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.mod_ofInt",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "106107751"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Lazy.lean:1500",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.pow_rep",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "1238761366"
+    }
+   ]
+  },
+  {
+   "group": "values",
+   "id": 26,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "yes",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "name": "IF",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Laws.lean:122",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.law_if",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "1445856863"
+    }
+   ]
+  },
+  {
+   "group": "values",
+   "id": 27,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "yes",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "limits": "a CASE whose true arms disagree answers unknown",
+   "name": "CASE",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Laws.lean:420",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.law_tCase_agree",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den, tden",
+     "statementHash": "694578448"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Correct.lean:2900",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.ev_sound",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "202067509"
+    }
+   ]
+  },
+  {
+   "group": "values",
+   "id": 28,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "yes",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "name": "LET",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Laws.lean:321",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.law_let_op",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "1012112205"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/OpSubst.lean:162",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.den_lets",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "1527850826"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Uniq.lean:551",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.den_uniq",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "1973227776"
+    }
+   ]
+  },
+  {
+   "group": "actions",
+   "id": 29,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "yes",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "name": "prime",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Laws.lean:234",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.law_prime",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "876182670"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Laws.lean:239",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.law_prime_twice",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "3248202391"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Frame.lean:114",
+     "axioms": [],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.prime_frame",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "3710074615"
+    }
+   ]
+  },
+  {
+   "group": "actions",
+   "id": 30,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "yes",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "name": "[A]_v",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Laws.lean:259",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.law_box",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "2315934496"
+    }
+   ]
+  },
+  {
+   "group": "actions",
+   "id": 31,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "yes",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "name": "<<A>>_v",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Laws.lean:265",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.law_angle",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "1280007131"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Laws.lean:271",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.law_box_angle",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "2278791531"
+    }
+   ]
+  },
+  {
+   "group": "actions",
+   "id": 32,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "yes",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "name": "UNCHANGED",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Laws.lean:254",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.law_unchanged",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "3985532707"
+    }
+   ]
+  },
+  {
+   "fragment": "an action of the fragment, with no universe",
+   "group": "actions",
+   "id": 33,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "partial",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "limits": "an action passed to a recursive operator that takes its ENABLED (tests/ref/recprimed/RecActionArg) is not proved",
+   "name": "ENABLED",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Laws.lean:277",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.law_enabled",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "3412066277"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Complete.lean:2357",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.enabled_iff",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "2961288179"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Complete.lean:2010",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.enabled_rep",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "437171244"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Complete.lean:3520",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.enabledAt_marked",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "935592697"
+    }
+   ]
+  },
+  {
+   "fragment": "A \\cdot B of actions the fragment reads",
+   "group": "actions",
+   "id": 34,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "partial",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "limits": "beside a recursive operator or a LET the model answers and the proof does not (tests/ref/ActCdotBad, lines not proved)",
+   "name": "\\cdot",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Laws.lean:291",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.law_cdot",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "1232024992"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Complete.lean:2059",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.cdot_rep",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "2483080929"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Laws.lean:304",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.law_enabled_cdot",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "3998057362"
+    }
+   ]
+  },
+  {
+   "fragment": "properties tsemOk? covers",
+   "group": "temporal",
+   "id": 35,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "partial",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "limits": "a property outside tsemOk? is proved of Ref.toLtl under Ref.Ltl.Sat, not of tden (21 lines of proofs.out)",
+   "name": "[]",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Laws.lean:446",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.law_tbox",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den, tden",
+     "statementHash": "3739998672"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Liveness.lean:169",
+     "axioms": [
+      "propext",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.box_sat",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den, Ref.Ltl",
+     "statementHash": "2974186231"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/TemporalRun.lean:3416",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.model_property_holds_tsem",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.names",
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den, tden",
+     "statementHash": "1226981054"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/TemporalRun.lean:3450",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.model_property_holds_spec",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.names",
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den, tden",
+     "statementHash": "321062687"
+    }
+   ]
+  },
+  {
+   "fragment": "properties tsemOk? covers",
+   "group": "temporal",
+   "id": 36,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "partial",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "limits": "as []",
+   "name": "<>",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Laws.lean:451",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.law_tdiamond",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den, tden",
+     "statementHash": "2711360091"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/ProveFlat.lean:436",
+     "axioms": [
+      "propext",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.ev_sat",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den, Ref.Ltl",
+     "statementHash": "226921534"
+    }
+   ]
+  },
+  {
+   "fragment": "properties tsemOk? covers",
+   "group": "temporal",
+   "id": 37,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "partial",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "limits": "as []",
+   "name": "~>",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Laws.lean:467",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.law_tleadsto",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den, tden",
+     "statementHash": "2363005567"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Liveness.lean:173",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.leadsTo_sat",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den, Ref.Ltl",
+     "statementHash": "3378196899"
+    }
+   ]
+  },
+  {
+   "fragment": "fairness tsemOk? covers",
+   "group": "temporal",
+   "id": 38,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "partial",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "limits": "as []",
+   "name": "WF",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Laws.lean:477",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.law_twf",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den, tden",
+     "statementHash": "3319373084"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Liveness.lean:188",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.wf_sat",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den, Ref.Ltl",
+     "statementHash": "2598139839"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Liveness.lean:77",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.fair_wf",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "1736897505"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Temporal.lean:48",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.wf_logic",
+     "partialFunctions": [],
+     "statedAgainst": "Ref only",
+     "statementHash": "2097491545"
+    }
+   ]
+  },
+  {
+   "fragment": "fairness tsemOk? covers",
+   "group": "temporal",
+   "id": 39,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "partial",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "limits": "as []",
+   "name": "SF",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Laws.lean:498",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.law_tsf",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den, tden",
+     "statementHash": "4160510959"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Liveness.lean:207",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.sf_sat",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den, Ref.Ltl",
+     "statementHash": "3541307547"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Liveness.lean:84",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.fair_sf",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "3748123887"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Temporal.lean:60",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.sf_logic",
+     "partialFunctions": [],
+     "statedAgainst": "Ref only",
+     "statementHash": "2436310232"
+    }
+   ]
+  },
+  {
+   "fragment": "safety forms where whileOk? holds",
+   "group": "temporal",
+   "id": 40,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "partial",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "limits": "a property of the forms OpenArrow, OpenHolds and OpenConstraint (tests/ref) answers unknown",
+   "name": "-+->",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Laws.lean:682",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.law_tWhile",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den, tden",
+     "statementHash": "1346639958"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/OpenRun.lean:682",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.model_tWhile_holds",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.names",
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den, tden",
+     "statementHash": "3078495027"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/OpenRun.lean:434",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.tWhile_holds_model",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den, tden",
+     "statementHash": "3096082177"
+    }
+   ]
+  },
+  {
+   "fragment": "definitions that mention only earlier ones",
+   "group": "definitions",
+   "id": 43,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "yes",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "name": "operator definition",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Module.lean:977",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.module_sound",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "2932335355"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Fragment.lean:1430",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.den_agree",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "98790629"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Order.lean:148",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.sem_reorder",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "4048638978"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Instance.lean:319",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.modSem_plain",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "3097180894"
+    }
+   ]
+  },
+  {
+   "fragment": "operator arguments of operators that take expressions",
+   "group": "definitions",
+   "id": 44,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "yes",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "name": "higher-order operator, LAMBDA",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Decide.lean:561",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.argsKind?_get",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Ref only",
+     "statementHash": "1600481592"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Fragment.lean:720",
+     "axioms": [
+      "propext",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.OpBody.mk",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Ref only",
+     "statementHash": "182539308"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Fragment.lean:2489",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.EnvRep.zipCall",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "2409915441"
+    }
+   ]
+  },
+  {
+   "fragment": "recursive sets that only grow, and finite expansions",
+   "group": "definitions",
+   "id": 45,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "yes",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "limits": "RecLocal, RecLocalInst answer unknown",
+   "name": "RECURSIVE",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Recursive.lean:135",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.opOf_fixed",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "4132266787"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Recursive.lean:75",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.knotFn_fixed",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "1100607002"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Recursive.lean:66",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.solution_fixed",
+     "partialFunctions": [],
+     "statedAgainst": "Ref only",
+     "statementHash": "1512489775"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Monotone.lean:233",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.Mono.exists",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "2158262776"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Monotone.lean:574",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.scopeRec_fix",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "3655588065"
+    }
+   ]
+  },
+  {
+   "fragment": "constants with values, operator rows, F <- G, model values",
+   "group": "definitions",
+   "id": 46,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "partial",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "limits": "the configuration's reading is Ref.mkWorld, Ref.mkModel: their output is a premise, not a proved function of the file",
+   "name": "CONSTANT, VARIABLE and configuration",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Module.lean:581",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.mkWorld_substs",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.names",
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Ref only",
+     "statementHash": "4134503210"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Consts.lean:58",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.scopeOf_substConsts",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "376726056"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Override.lean:397",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.scopeOf_overConsts",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "3216313409"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Decide.lean:1789",
+     "axioms": [
+      "propext",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.constsOf_eq",
+     "partialFunctions": [],
+     "statedAgainst": "Ref only",
+     "statementHash": "1687830326"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Decide.lean:1807",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.mkModel_ctx",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.names",
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Ref only, Ref.Ltl",
+     "statementHash": "1934707683"
+    }
+   ]
+  },
+  {
+   "group": "definitions",
+   "id": 47,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "yes",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "name": "ASSUME",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Decide.lean:2417",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.model_assume_holds",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.names",
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "1008295954"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Written.lean:494",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.written_assume_holds",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.binds",
+      "Manyanlib.Ref.Expr.names",
+      "Manyanlib.Ref.Expr.predOnly",
+      "Manyanlib.Ref.Expr.rebinds",
+      "Manyanlib.Ref.levelOf"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "53047903"
+    }
+   ]
+  },
+  {
+   "group": "modules",
+   "id": 48,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "yes",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "name": "EXTENDS",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Flatten.lean:750",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.flatten_extends",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.binds",
+      "Manyanlib.Ref.Expr.rebinds",
+      "Manyanlib.Ref.levelOf"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "78410353"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Flatten.lean:730",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.modSem_flat",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "1535565698"
+    }
+   ]
+  },
+  {
+   "fragment": "instances whose flattening flatOk? or nestOk? accepts",
+   "group": "modules",
+   "id": 49,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "partial",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "limits": "tests/ref/BookInstance has 10 lines not proved (I!G(x, FALSE), I!K(x), I!H9 and others); written_* reads substitutions through Ref.flattenParts",
+   "name": "INSTANCE",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Instances.lean:1020",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.flatten_instances",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.binds",
+      "Manyanlib.Ref.Expr.rebinds",
+      "Manyanlib.Ref.levelOf"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "4089305799"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/InstanceFlat.lean:396",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.instance_step",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "1587908404"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Join.lean:289",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.atomIn_eq_modSem",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.binds",
+      "Manyanlib.Ref.Expr.rebinds",
+      "Manyanlib.Ref.levelOf"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "1623870746"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Laws.lean:368",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.law_inst_subst",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "616196919"
+    }
+   ]
+  },
+  {
+   "group": "modules",
+   "id": 50,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "yes",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "name": "parameterized INSTANCE",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/InstParams.lean:318",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": false,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.instance_step_params",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "3817730250"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Instances.lean:1020",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.flatten_instances",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.binds",
+      "Manyanlib.Ref.Expr.rebinds",
+      "Manyanlib.Ref.levelOf"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "4089305799"
+    }
+   ]
+  },
+  {
+   "group": "modules",
+   "id": 51,
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "yes",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "name": "LOCAL",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Instances.lean:246",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.FlatAt.ofPlainL",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.binds",
+      "Manyanlib.Ref.Expr.rebinds",
+      "Manyanlib.Ref.levelOf"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "2647133371"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Instances.lean:281",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.FlatOf.plainL",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.binds",
+      "Manyanlib.Ref.Expr.rebinds",
+      "Manyanlib.Ref.levelOf"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "4183209797"
+    }
+   ]
+  },
+  {
+   "fragment": "Logic.lean ports the axioms of PredicateLogic.thy, SetTheory.thy, Functions.thy, Integers.thy, IntegerArithmetic.thy, IntegerDivision.thy, Tuples.thy, Strings.thy and CaseExpressions.thy by reading. Nothing compares the two mechanically.",
+   "group": "subsystem",
+   "id": "foundations",
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "no",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "yes",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "partial"
+   },
+   "limits": "consistency is relative to Lean's kernel with Classical.choice and propext",
+   "name": "The trusted logic and its models",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Models.lean:256",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.consistent",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "952364774"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Fresh.lean:116",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.fresh_exists",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "3886999443"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Undefined.lean:59",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.apply_open",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "1529103059"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/PtlBox.lean:23",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.box_open",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "1764103997"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Peano.lean:254",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.peano",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "967907822"
+    }
+   ]
+  },
+  {
+   "fragment": "Ref/Parse.lean is partial. tests/ref_sany.py compares with SANY; manyan-sem print reads its own printing back.",
+   "group": "subsystem",
+   "id": "parser",
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "yes",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "no",
+    "Specified": "partial",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "limits": "no theorem relates source text to a tree",
+   "name": "Parser, from source text to the syntax tree",
+   "theorems": []
+  },
+  {
+   "fragment": "Val.show is partial. tests/ref/exprs and make fuzz-sem compare with what Manyan prints.",
+   "group": "subsystem",
+   "id": "printer",
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "yes",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "no",
+    "Specified": "no",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "limits": "no theorem says a printed value is the value",
+   "name": "Value printing, as TLC prints",
+   "theorems": []
+  },
+  {
+   "fragment": "Ref/Trace.lean is partial. mkModel splits SPECIFICATION as TLC does (Ref/Check.lean, mkModel).",
+   "group": "subsystem",
+   "id": "config",
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "yes",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "partial",
+    "Specified": "partial",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "limits": "no theorem says a SPECIFICATION's behaviors are md.init and md.box's",
+   "name": "Configuration, trace and ITF reading",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/TemporalRun.lean:3386",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": false,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.mkModel_spec",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.names",
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Ref only, Ref.Ltl",
+     "statementHash": "142177616"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Decide.lean:1807",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.mkModel_ctx",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.names",
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Ref only, Ref.Ltl",
+     "statementHash": "1934707683"
+    }
+   ]
+  },
+  {
+   "fragment": "Ref-level iff theorems, and Spec-level bridges for the fragment.",
+   "group": "subsystem",
+   "id": "enumeration",
+   "levels": {
+    "Completeness proved under explicit assumptions": "yes",
+    "Differentially tested": "yes",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "yes",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "limits": "Gen runs under fuel; no theorem bounds it",
+   "name": "Initial and successor state enumeration",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/GenComplete.lean:1287",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.states_complete",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Ref only",
+     "statementHash": "4045780605"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/GenComplete.lean:1692",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.genStates_complete",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Ref only",
+     "statementHash": "1017527672"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/GenComplete.lean:2171",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Model.initStates_iff",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Ref only, Ref.Ltl",
+     "statementHash": "399816661"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/GenComplete.lean:2122",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Model.steps_iff",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Ref only, Ref.Ltl",
+     "statementHash": "2969807297"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/GenComplete.lean:2141",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Model.moves_iff",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Ref only, Ref.Ltl",
+     "statementHash": "2146872303"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Complete.lean:1461",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.genStates_M",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "2912137421"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Complete.lean:1410",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.states_M",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "1865401910"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Complete.lean:1859",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.genStates_ok",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "1406084330"
+    }
+   ]
+  },
+  {
+   "fragment": "explore_* are stated of Ref.Sys; run_sound and behavior_reached bridge to models.",
+   "group": "subsystem",
+   "id": "reachability",
+   "levels": {
+    "Completeness proved under explicit assumptions": "yes",
+    "Differentially tested": "yes",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "yes",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "limits": "no termination theorem: the search is cut by a budget and then answers unknown",
+   "name": "Reachable states and their depths",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Behavior.lean:394",
+     "axioms": [
+      "propext",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.explore_sound",
+     "partialFunctions": [],
+     "statedAgainst": "Ref only, Ref.Ltl",
+     "statementHash": "2153763360"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Behavior.lean:408",
+     "axioms": [
+      "propext",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.explore_complete",
+     "partialFunctions": [],
+     "statedAgainst": "Ref only, Ref.Ltl",
+     "statementHash": "138078967"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Behavior.lean:431",
+     "axioms": [
+      "propext",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.explore_least",
+     "partialFunctions": [],
+     "statedAgainst": "Ref only, Ref.Ltl",
+     "statementHash": "2142122091"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Graph.lean:131",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Model.states_exact",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Ref only, Ref.Ltl",
+     "statementHash": "1603172512"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Behavior.lean:83",
+     "axioms": [
+      "propext",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Sys.behaves_iff",
+     "partialFunctions": [],
+     "statedAgainst": "Ref only, Ref.Ltl",
+     "statementHash": "1000343076"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Complete.lean:2798",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.run_sound",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den, Ref.Ltl",
+     "statementHash": "521674466"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Complete.lean:3228",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.behavior_reached",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den, Ref.Ltl",
+     "statementHash": "1823094302"
+    }
+   ]
+  },
+  {
+   "fragment": "Statements quantify over behaviors of mkModel's init and box (modelInit, modelStep).",
+   "group": "subsystem",
+   "id": "invariants",
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "yes",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "partial",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "limits": "see the roadmap, finding F1",
+   "name": "Invariant verdicts",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Decide.lean:1914",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.model_invariant_holds",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.names",
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den, Ref.Ltl",
+     "statementHash": "888742883"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Decide.lean:1877",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.model_invariant_violated",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.names",
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den, Ref.Ltl",
+     "statementHash": "3332117801"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Written.lean:157",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.written_invariant_holds",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.binds",
+      "Manyanlib.Ref.Expr.names",
+      "Manyanlib.Ref.Expr.predOnly",
+      "Manyanlib.Ref.Expr.rebinds",
+      "Manyanlib.Ref.levelOf"
+     ],
+     "statedAgainst": "Spec.Model.den, Ref.Ltl",
+     "statementHash": "2968794966"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Written.lean:199",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.written_invariant_violated",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.binds",
+      "Manyanlib.Ref.Expr.names",
+      "Manyanlib.Ref.Expr.predOnly",
+      "Manyanlib.Ref.Expr.rebinds",
+      "Manyanlib.Ref.levelOf"
+     ],
+     "statedAgainst": "Spec.Model.den, Ref.Ltl",
+     "statementHash": "2268756745"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Graph.lean:462",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Model.check_invariant_holds",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Ref only, Ref.Ltl",
+     "statementHash": "2956117384"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Graph.lean:418",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Model.check_invariant_witness",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Ref only, Ref.Ltl",
+     "statementHash": "3484570505"
+    }
+   ]
+  },
+  {
+   "fragment": "as invariants",
+   "group": "subsystem",
+   "id": "deadlock",
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "yes",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "partial",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "limits": "as invariants",
+   "name": "Deadlock verdicts",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Decide.lean:2045",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.model_deadlock_free",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.names",
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den, Ref.Ltl",
+     "statementHash": "4041260378"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Decide.lean:2017",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.model_deadlock_reached",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.names",
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den, Ref.Ltl",
+     "statementHash": "512602408"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Written.lean:280",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.written_deadlock_free",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.binds",
+      "Manyanlib.Ref.Expr.names",
+      "Manyanlib.Ref.Expr.predOnly",
+      "Manyanlib.Ref.Expr.rebinds",
+      "Manyanlib.Ref.levelOf"
+     ],
+     "statedAgainst": "Spec.Model.den, Ref.Ltl",
+     "statementHash": "1857754844"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Written.lean:240",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.written_deadlock_reached",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.binds",
+      "Manyanlib.Ref.Expr.names",
+      "Manyanlib.Ref.Expr.predOnly",
+      "Manyanlib.Ref.Expr.rebinds",
+      "Manyanlib.Ref.levelOf"
+     ],
+     "statedAgainst": "Spec.Model.den, Ref.Ltl",
+     "statementHash": "2495236575"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Graph.lean:570",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Model.check_deadlock",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Ref only, Ref.Ltl",
+     "statementHash": "3667984716"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Graph.lean:510",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Model.check_no_deadlock",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Ref only, Ref.Ltl",
+     "statementHash": "1770020515"
+    }
+   ]
+  },
+  {
+   "fragment": "A line marked (tsem) is stated against tden; an unmarked line is stated against Ref.Ltl.Sat of toLtl's formula.",
+   "group": "subsystem",
+   "id": "properties",
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "yes",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "partial",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "limits": "see the roadmap, finding F2",
+   "name": "Temporal properties through the tableau",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Tableau.lean:608",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.tableau_none",
+     "partialFunctions": [],
+     "statedAgainst": "Ref only, Ref.Ltl",
+     "statementHash": "2356167102"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Tableau.lean:782",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.satisfiable_none",
+     "partialFunctions": [],
+     "statedAgainst": "Ref only, Ref.Ltl",
+     "statementHash": "1904760773"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Graph.lean:785",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Model.check_prop",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Ref only, Ref.Ltl",
+     "statementHash": "479054048"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Graph.lean:913",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Model.check_holds",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Ref only, Ref.Ltl",
+     "statementHash": "935470481"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Decide.lean:2074",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.model_property_holds_model",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.names",
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den, Ref.Ltl",
+     "statementHash": "4073555845"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/TemporalRun.lean:3416",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.model_property_holds_tsem",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.names",
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den, tden",
+     "statementHash": "1226981054"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/TemporalRun.lean:3450",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.model_property_holds_spec",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.names",
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den, tden",
+     "statementHash": "321062687"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/TemporalRun.lean:3490",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.model_property_violated_tsem",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.names",
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den, tden",
+     "statementHash": "3039113525"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/TemporalRun.lean:3532",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.model_property_violated_spec",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.names",
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den, tden",
+     "statementHash": "3800479020"
+    }
+   ]
+  },
+  {
+   "fragment": "A reported violation is a behavior of the model; a trace verdict is stated of the states read.",
+   "group": "subsystem",
+   "id": "counterexamples",
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "yes",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "yes",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "limits": "the trace text is read by a partial function",
+   "name": "Counterexample and trace checking",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Check.lean:2590",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Model.validate_sound",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Ref only, Ref.Ltl",
+     "statementHash": "28650522"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Graph.lean:1222",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Model.check_violated",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Ref only, Ref.Ltl",
+     "statementHash": "1131474014"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Decide.lean:2442",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.model_trace_behaves",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.names",
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den, Ref.Ltl",
+     "statementHash": "757866799"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Decide.lean:2469",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.model_trace_wrong",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.names",
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den, Ref.Ltl",
+     "statementHash": "3286487733"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Decide.lean:2499",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.model_trace_invariant",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.names",
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den, Ref.Ltl",
+     "statementHash": "3477660340"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Decide.lean:2530",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.model_trace_lasso",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.names",
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den, Ref.Ltl",
+     "statementHash": "1875380113"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Decide.lean:2560",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.model_trace_sat",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.names",
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den, Ref.Ltl",
+     "statementHash": "3476634657"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Decide.lean:2621",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.model_validate_follows",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.names",
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den, Ref.Ltl",
+     "statementHash": "231294486"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Decide.lean:2743",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.model_next_all",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.names",
+      "Manyanlib.Ref.Expr.predOnly"
+     ],
+     "statedAgainst": "Spec.Model.den, Ref.Ltl",
+     "statementHash": "2281196385"
+    }
+   ]
+  },
+  {
+   "fragment": "CONSTRAINT enters modelInit and modelStep. SYMMETRY and VIEW are read and dropped (Ref/Parse.lean:1449-1495): the search is of the unreduced graph and proof says proved as written of it (issue 2202).",
+   "group": "subsystem",
+   "id": "reductions",
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "yes",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "no",
+    "Specified": "partial",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "limits": "no theorem for a reduction",
+   "name": "SYMMETRY, VIEW, CONSTRAINT",
+   "theorems": []
+  },
+  {
+   "fragment": "Main.lean prints from Verdict and Answer values. The proof report builds each line with claim (Spec/Report.lean).",
+   "group": "subsystem",
+   "id": "cli",
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "yes",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "no",
+    "Specified": "partial",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "limits": "no theorem relates a printed line to a verdict",
+   "name": "What manyan-sem prints",
+   "theorems": []
+  },
+  {
+   "fragment": "tests/prove/check.sh builds the generated files; the kernel checks them.",
+   "group": "subsystem",
+   "id": "prove",
+   "levels": {
+    "Completeness proved under explicit assumptions": "no",
+    "Differentially tested": "partial",
+    "End-to-end verified": "no",
+    "Implemented": "yes",
+    "Soundness proved": "yes",
+    "Specified": "yes",
+    "Termination proved": "no",
+    "Tested": "yes"
+   },
+   "limits": "a step the tactics do not reach stays sorry",
+   "name": "manyan-sem prove, Lean files that state a module's theorems",
+   "theorems": [
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Induction.lean:580",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.inv_rule",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "3988032967"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Liveness.lean:92",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.wf1_rule",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "1256311956"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Liveness.lean:265",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.Spec.Model.refine_rule",
+     "partialFunctions": [],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "3882417696"
+    },
+    {
+     "at": "lean/Manyanlib/Ref/Spec/Flatten.lean:79",
+     "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+     ],
+     "inAudit": true,
+     "kind": "theorem",
+     "name": "Manyanlib.Ref.flattenParts_unchecked",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.binds",
+      "Manyanlib.Ref.Expr.rebinds",
+      "Manyanlib.Ref.levelOf"
+     ],
+     "statedAgainst": "Ref only",
+     "statementHash": "2936290676"
+    }
+   ]
+  }
+ ],
+ "lean": "leanprover/lean4:v4.34.1",
+ "levelCounts": {
+  "constructs": {
+   "Completeness proved under explicit assumptions": {
+    "no": 49,
+    "partial": 0,
+    "yes": 0
+   },
+   "Differentially tested": {
+    "no": 0,
+    "partial": 49,
+    "yes": 0
+   },
+   "End-to-end verified": {
+    "no": 49,
+    "partial": 0,
+    "yes": 0
+   },
+   "Implemented": {
+    "no": 0,
+    "partial": 2,
+    "yes": 47
+   },
+   "Soundness proved": {
+    "no": 0,
+    "partial": 14,
+    "yes": 35
+   },
+   "Specified": {
+    "no": 0,
+    "partial": 0,
+    "yes": 49
+   },
+   "Termination proved": {
+    "no": 49,
+    "partial": 0,
+    "yes": 0
+   },
+   "Tested": {
+    "no": 0,
+    "partial": 0,
+    "yes": 49
+   }
+  },
+  "subsystems": {
+   "Completeness proved under explicit assumptions": {
+    "no": 11,
+    "partial": 0,
+    "yes": 2
+   },
+   "Differentially tested": {
+    "no": 1,
+    "partial": 1,
+    "yes": 11
+   },
+   "End-to-end verified": {
+    "no": 13,
+    "partial": 0,
+    "yes": 0
+   },
+   "Implemented": {
+    "no": 0,
+    "partial": 0,
+    "yes": 13
+   },
+   "Soundness proved": {
+    "no": 4,
+    "partial": 4,
+    "yes": 5
+   },
+   "Specified": {
+    "no": 1,
+    "partial": 4,
+    "yes": 8
+   },
+   "Termination proved": {
+    "no": 13,
+    "partial": 0,
+    "yes": 0
+   },
+   "Tested": {
+    "no": 0,
+    "partial": 1,
+    "yes": 12
+   }
+  }
+ },
+ "levels": [
+  "Specified",
+  "Implemented",
+  "Tested",
+  "Differentially tested",
+  "Soundness proved",
+  "Completeness proved under explicit assumptions",
+  "Termination proved",
+  "End-to-end verified"
+ ],
+ "library": {
+  "auditNames": 802,
+  "auditTheorems": 802,
+  "axioms": [
+   "Classical.choice",
+   "Quot.sound",
+   "propext"
+  ],
+  "constants": 26098,
+  "theorems": 14852
+ },
+ "proofsOut": {
+  "error": 22,
+  "not proved": 53,
+  "of the proved lines, properties against tden (tsem)": 171,
+  "of the proved lines, properties against toLtl and Ref.Ltl.Sat": 21,
+  "proved as written": 634,
+  "proved of the flattened or rewritten module": 219,
+  "undefined": 35,
+  "unknown": 17
+ },
+ "trustedFiles": [
+  {
+   "lines": 227,
+   "path": "lean/Manyanlib/Ref/Spec/Logic.lean",
+   "role": "TLAPS's object logic: model, axioms, derived operators",
+   "sha256": "7c79573f18bb689bf4526bcc963b1b25e2280f9218b34e32b6a91265fac1b2f1"
+  },
+  {
+   "lines": 486,
+   "path": "lean/Manyanlib/Ref/Spec/Den.lean",
+   "role": "meaning of an expression; the standard modules' operators (preludeSrc)",
+   "sha256": "0a9cdebe87e603d55d8da36d57778a311959e509ee58b438c49567bb37b230ad"
+  },
+  {
+   "lines": 434,
+   "path": "lean/Manyanlib/Ref/Spec/Temporal.lean",
+   "role": "meaning of a temporal formula (tden)",
+   "sha256": "738231e44a59cf93e8068e6f6232b2449da55e5994a472c7f1ad27d845e338c0"
+  },
+  {
+   "lines": 331,
+   "path": "lean/Manyanlib/Ref/Spec/Instance.lean",
+   "role": "meaning of a module, EXTENDS and INSTANCE (modSem)",
+   "sha256": "4c8028ad901b8cc0f65211c617aab49eacda44790f1b90923bf72c793a8a8f5e"
+  },
+  {
+   "lines": 614,
+   "path": "lean/Manyanlib/Ref/Syntax.lean",
+   "role": "the syntax tree (Expr)",
+   "sha256": "192e70843ae920dc77f1c28ee2b80ee2fd73d590704b6a82e05dc209f96e9f4b"
+  },
+  {
+   "lines": 74,
+   "path": "lean/Manyanlib/Ref/Open.lean",
+   "role": "Hidden and WhilePlus, read by tden",
+   "sha256": "eecf487a8caee2a741657380b9dd891c1b7e5a7b841867733f0862380374130a"
+  },
+  {
+   "lines": 318,
+   "path": "lean/Manyanlib/Ref/Temporal.lean",
+   "role": "lemmas about toLtl's formulas and the conjuncts of a specification",
+   "sha256": "6e1a7cd84c1e81dea037743e05123402c502656dd91740442619bb32f4e69b5e"
+  },
+  {
+   "lines": 46,
+   "path": "lean/Manyanlib/Syntax.lean",
+   "role": "the library's names for the syntax",
+   "sha256": "bbeab9951661b1b7166886f6776348abb067f95a81d39b2d7c2131f69c78c392"
+  },
+  {
+   "lines": 24,
+   "path": "lean/Manyanlib/Semantics.lean",
+   "role": "the library's names for the meaning",
+   "sha256": "b3c963e42c92bfd85bf509b33a4e6779a25d2cf40cc5a63d430c5d86fd12e338"
+  }
+ ],
+ "values": {
+  "no": "nothing covers it",
+  "partial": "covered for part of the construct, or by a suite and not per construct",
+  "yes": "a theorem or a suite covers it, on the listed fragment"
+ }
+}
