@@ -32441,7 +32441,6 @@ static int cr_slot_of(void *l, int id) { return ly_slot_of(l, id); }
 static int cr_dom_list(void *x, int **ids) { return ly_dom_list(x, ids); }
 static int cr_elements(void *x, int64_t *ids) { return ly_elements(x, ids, LY_SLOTS_MAX); }
 static int cr_next_passing(void *q, uint64_t *w, int64_t at, int r) { return ly_next_passing(q, (LyPlace){w, at}, r); }
-static void cr_assign_to(void *s, uint64_t *w) { ly_assign_to(s, w); }
 static int cr_assign_holds(void *s) { return ly_assign_holds(s); }
 static int cr_formula(void *s, int by_gen) { return ly_formula_by(s, by_gen); }
 static int64_t cr_dot(void *x, int id) { return ly_dot(x, id); }
@@ -32462,7 +32461,7 @@ static void cr_gen(void *s, int nk, void *const *ks, const int *is) {   /* k: ks
 typedef struct { MANYAN_COMP_API_FIELDS } ManyanCompApi;
 static ManyanCompApi ly_api = {&ly_cur, &ly_next, &ly_frame, &ly_assigned, &ly_nassigned, &lid_cls, &wide_ints,
                                cr_fail, cr_id, cr_b, ly_ids_equal, cr_rid, cr_value_id, cr_slot_of, cr_dom_list, cr_elements,
-                               cr_next_passing, ly_found, cr_assign_to, cr_assign_holds, cr_formula, ly_bool_id, ly_int_id,
+                               cr_next_passing, ly_found, cr_assign_holds, cr_formula, ly_bool_id, ly_int_id,
                                cr_dot, cr_toint_rank, cr_rank_id, cr_rank_put, cr_write, cr_write_int, cr_place, cr_gen, cr_count, cr_eval, cr_read,
                                ly_begin, ly_init_pass};
 
@@ -32480,6 +32479,7 @@ static int ly_comp_node(ManyanCompNode **all, int *n, int *cap, Ln *x) {
     if (l) {
         c->layout = l, c->bits = l->bits, c->atom = l->kind == LY_ATOM;
         if (l->kind == LY_SUBSET) c->nelems = l->n, c->sub = l->sub[0];
+        if (l->kind == LY_SEQ) c->nelems = l->n, c->sub = l->sub[0], c->cellatom = l->sub[0]->kind == LY_ATOM;
     }
     if (x->op == SN_FORALL) c->plain = ly_plain(x->a[1]) ? 1 : ly_assign_free(x->a[1]) ? 2 : 0;
     if (x->op == LN_FILTER) {   /* words kept while what it reads is the same: the checker's to make */

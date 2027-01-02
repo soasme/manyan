@@ -385,6 +385,34 @@ static int fn_end(ManyanCompUnit *u, Text *_Empties body, int fn) {
     return found < 0 ? fn : found;
 }
 
+/* The bits of the length of the sequence place q. */
+static int seq_len_bits(const ManyanCompNode *q) {
+    int b = 0;
+    while ((1LL << b) < (long long)q->nelems + 1) b++;
+    return b;
+}
+
+static void write_value(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompNode *l, const char *w, const char *at, const ManyanCompNode *x);
+
+/* v, Append(q, e) or Tail(q), written on the sequence at w + at, whose layout q holds (ly_seq_step). */
+static void seq_step(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompNode *v, const ManyanCompNode *q, const char *w, const char *at) {
+    int lb = seq_len_bits(q);
+    long long eb = q->nelems ? ((long long)q->bits - lb) / q->nelems : 0;
+    put(t, "{ int64_t len = (int64_t)GET(%s, %s, %d), cells = %s + %d;\n", w, at, lb, at, lb);
+    if (v->op == LN_APPEND) {
+        char cell[64];
+        ManyanCompNode c = {0};
+        c.atom = q->cellatom, c.layout = q->sub;
+        snprintf(cell, sizeof cell, "cells + len * %lld", eb);
+        put(t, "if (len == %d) A->fail();\n", q->nelems);
+        write_value(u, tr, t, &c, w, cell, arg(tr, v, 1));
+        put(t, "len++;\n");
+    } else {
+        put(t, "if (!len) A->fail();\nfor (int64_t j = 1; j < len; j++) COPY(%s, cells + (j - 1) * %lld, %s, cells + j * %lld, %lld);\nlen--;\n", w, eb, w, eb, eb);
+    }
+    put(t, "CLEAR(%s, %s, %d);\nPUT(%s, %s, %d, (uint64_t)len); }\n", w, at, lb, w, at, lb);
+}
+
 /* x's place, in w and at. */
 static void place(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompNode *x) {
     switch (x->op) {
@@ -405,6 +433,15 @@ static void place(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompNo
     case LN_TARGET:
         put(t, "w = NXT(%lld), at = 0;\n", (long long)x->k);
         return;
+    case LN_SEQAT: {   /* out of 1..Len: the engine's error */
+        int lb = seq_len_bits(arg(tr, x, 0));
+        place(u, tr, t, arg(tr, x, 0));
+        put(t, "{ int64_t len = (int64_t)GET(w, at, %d), i = ", lb);
+        if (x->n > 1) expr_id(u, tr, t, arg(tr, x, 1));
+        else put(t, "1");
+        put(t, ";\nif (i < 1 || i > len) A->fail();\nat += %d + (i - 1) * %lld; }\n", lb, (long long)x->bits);
+        return;
+    }
     case LN_FILTER: {   /* of the successor: a[0]'s bits whose element passes a[1], in words of the node's own; its elements' ids kept by rank */
         if (!x->plain) break;   /* else the checker's, which keeps them while the state and the slots it reads are the same */
         int k = tnum(u, x->ln), n = x->nelems;
@@ -438,6 +475,12 @@ static void w_eval(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompN
         put(t, ";\n");
     }
     put(t, "return A->eval(T[%d], key);\n", tnum(u, x->ln));
+}
+
+static void w_len(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompNode *x) {
+    put(t, "uint64_t *w; int64_t at;\n");
+    place(u, tr, t, arg(tr, x, 0));
+    put(t, "return (int64_t)GET(w, at, %d);\n", seq_len_bits(arg(tr, x, 0)));
 }
 
 static void w_int(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompNode *x) {
@@ -553,11 +596,12 @@ static void w_kept(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompN
 static void helper(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompNode *x) {
     int fn = u->nfn++;
     Text body = {0};
-    if (x->op == LN_INT || x->op == LN_DOT || x->op == LN_TOINT || x->op == LN_EVAL || (x->op == LN_READ && !x->atom)) fn_start(&body, "int64_t", 'e', fn);
+    if (x->op == LN_INT || x->op == LN_DOT || x->op == LN_TOINT || x->op == LN_EVAL || x->op == LN_SEQLEN || (x->op == LN_READ && !x->atom)) fn_start(&body, "int64_t", 'e', fn);
     else fn_start(&body, "int", 'e', fn);
     switch (x->op) {
     case LN_READ: w_read(u, tr, &body, x); break;
     case LN_INT: w_int(u, tr, &body, x); break;
+    case LN_SEQLEN: w_len(u, tr, &body, x); break;
     case LN_EQ: case LN_NEQ: w_eq(u, tr, &body, x); break;
     case LN_EQUIV: w_equiv(u, tr, &body, x); break;
     case LN_EXISTS: case LN_FORALL: w_quant(u, tr, &body, x); break;
@@ -607,7 +651,7 @@ static void expr_id(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanComp
         if (x->atom) { put(t, "(int64_t)"); helper(u, tr, t, x); return; }
         if (arg(tr, x, 0)->op != LN_VAR && x->n <= 15) { helper(u, tr, t, x); return; }   /* a variable's: the checker keeps its id for the state */
         break;
-    case LN_INT: helper(u, tr, t, x); return;
+    case LN_INT: case LN_SEQLEN: helper(u, tr, t, x); return;
     case LN_IF: put(t, "("); expr_b(u, tr, t, arg(tr, x, 0)); put(t, " ? "); expr_id(u, tr, t, arg(tr, x, 1)); put(t, " : "); expr_id(u, tr, t, arg(tr, x, 2)); put(t, ")"); return;
     case LN_DOT: helper(u, tr, t, x); return;
     case LN_TOINT:
@@ -654,13 +698,12 @@ static int assign_fn(ManyanCompUnit *u, const Tree *tr, const ManyanCompNode *s)
     int fn = u->nfn++;
     Text b = {0};
     put(&b, "static void a%d(uint64_t *d) {\n", fn);
-    int step = r->op == LN_APPEND || r->op == LN_TAIL;   /* a sequence's Append or Tail: the checker's, in place */
-    for (int i = 1; r->op == LN_EXCEPT && i < r->n; i += 2) step |= arg(tr, r, i + 1)->op == LN_APPEND || arg(tr, r, i + 1)->op == LN_TAIL;
-    if (step) put(&b, "A->assign_to(T[%d], d);\n", tnum(u, s->ln));
-    else if (r->op == LN_EXCEPT || is_step(r) || r->t == LT_P) {
+    int seq = r->op == LN_APPEND || r->op == LN_TAIL;   /* a sequence's Append or Tail, of the variable's */
+    if (r->op == LN_EXCEPT || is_step(r) || seq || r->t == LT_P) {
         put(&b, "uint64_t *w; int64_t at;\n");
         const ManyanCompNode *root = r;
         while (is_step(root)) root = arg(tr, root, 0);
+        if (seq) root = arg(tr, r, 0);
         if (r->op == LN_EXCEPT) place(u, tr, &b, arg(tr, r, 0));
         else place(u, tr, &b, root);
         put(&b, "if (at) { for (int j = 0; j < %lld; j++) d[j] = 0; COPY(d, 0, w, at, %lld); }\nelse for (int j = 0; j < %lld; j++) d[j] = w[j];\n",
@@ -678,13 +721,14 @@ static int assign_fn(ManyanCompUnit *u, const Tree *tr, const ManyanCompNode *s)
                         value_id(u, tr, &b, arg(tr, v, k));
                         put(&b, ");\nif (rk < 0) A->fail();\nint64_t q = at + 1 + rk;\nw[q >> 6] |= (uint64_t)1 << (q & 63); }\n");
                     }
-                } else write_value(u, tr, &b, arg(tr, r, i), "w", "at", v);
+                } else if (v->op == LN_APPEND || v->op == LN_TAIL) seq_step(u, tr, &b, v, v, "w", "at");
+                else write_value(u, tr, &b, arg(tr, r, i), "w", "at", v);
                 put(&b, "}\n");
             }
         else if (is_step(r)) {
             put(&b, "if (d[0] & 1) A->fail();\n");
             steps(u, tr, &b, s, r);
-        }
+        } else if (seq) seq_step(u, tr, &b, r, s, "d", "0");
     } else {
         put(&b, "for (int j = 0; j < %lld; j++) d[j] = 0;\n", nw);
         write_value(u, tr, &b, s, "d", "0", r);
