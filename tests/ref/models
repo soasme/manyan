@@ -351,3 +351,5 @@ ExceptPart
 CfgRowsSubstWins
 FragSetCase
 FragSetOpArg
+ChooseSelf
+ChooseOpen

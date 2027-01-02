@@ -126,8 +126,8 @@ def lazyArg? (Ls : List (_root_.String × _root_.Nat)) : Expr → Bool
 fragment, or of a tuple or a record of elements `lazyB?` reads at depth `d` (`tupleAt?`, `recordAt?`), or of a function literal over a set of the fragment whose body `lazyB?` reads at depth `d` (`fcnAt?`); `[f EXCEPT ![k1]..[kn] = c, ...]` of a function at depth `d`, keys of the fragment and `c` of the fragment, a literal or a name but `@`;
 `LET x == b IN body` of a `b` `lazyB?` reads at depth `1` or `2` and a `body` it reads where `x` is of that depth, no name of the fragment
 (`x` is in `R` there);
-`=` and `#` of two expressions it reads written out, or at depth `1` or `2`, or of a function literal, a tuple, a record or a name and itself
-(ref answers `e = e`, whatever `e` is), or of an expression `hasE?` accepts and `{}`; `~` of one it reads written out; `a \in b` and `a \notin b` of an `a` of the fragment and a `b` read at depth `1`, and `DOMAIN f` of a function at
+`=` and `#` of two expressions it reads written out, or at depth `1` or `2`, or of an expression and itself
+(ref answers `e = e`, whatever `e` is: `CHOOSE x : TRUE` too), or of an expression `hasE?` accepts and `{}`; `~` of one it reads written out; `a \in b` and `a \notin b` of an `a` of the fragment and a `b` read at depth `1`, and `DOMAIN f` of a function at
 depth `1` or `2`, at a depth of at least `1`; a call of an operator of `Os`, of its value's depth `d`, each argument of the fragment where the
 operator reads it as `0`, else an expression read at the depth one less. -/
 def lazyE? (θ : Kinds) (O R : List _root_.String) (Ls : List (_root_.String × _root_.Nat)) (Os : List OpL)
@@ -150,7 +150,7 @@ def lazyE? (θ : Kinds) (O R : List _root_.String) (Ls : List (_root_.String × 
         keyedAt? θ O R Ls d a b
       else if o == "/\\" || o == "\\/" || o == "=>" then lazyE? θ O R Ls Os 0 a && lazyE? θ O R Ls Os 0 b
       else if o == "\\in" || o == "\\notin" then core? θ O R a && lazyE? θ O R Ls Os 1 b
-      else (o == "=" || o == "#") && ((a.same b && selfEq a) || (lazyE? θ O R Ls Os 0 a && lazyE? θ O R Ls Os 0 b) ||
+      else (o == "=" || o == "#") && (a.same b || (lazyE? θ O R Ls Os 0 a && lazyE? θ O R Ls Os 0 b) ||
         ((lazyE? θ O R Ls Os 1 a || lazyE? θ O R Ls Os 2 a) && (lazyE? θ O R Ls Os 1 b || lazyE? θ O R Ls Os 2 b)) ||
         ((kOp? θ O R Ls 1 a || kOp? θ O R Ls 2 a) && (kOp? θ O R Ls 1 b || kOp? θ O R Ls 2 b)) ||
         ((hasE? a && emptyE b) || (emptyE a && hasE? b)))
@@ -1384,7 +1384,7 @@ theorem lazyE_rep (h : M.Axioms) (hι : M.Fresh ι) {Ls : List (_root_.String ×
             · show Rep M ι _ (M.not (M.eq _ _)); rw [M.refl, not, cond_pos rfl]; exact rep_ofBool (by simp)
           rename_i hns
           replace e5 := predicate_ok e5
-          rcases hab with (((⟨hs', -⟩ | ⟨ha, hb⟩) | ⟨ha, hb⟩) | ⟨ha, hb⟩) | hse
+          rcases hab with (((hs' | ⟨ha, hb⟩) | ⟨ha, hb⟩) | ⟨ha, hb⟩) | hse
           · exact absurd hs' hns
           rotate_left
           · -- two functions read at depth `1` or `2`, kept unevaluated or not

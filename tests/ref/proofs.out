@@ -1330,3 +1330,17 @@ assumption 2 proved as written
 invariant Arg1 proved as written
 invariant Arg2 proved as written
 invariant Arg3 proved as written
+ChooseSelf
+assumption 1 proved
+invariant Self proved
+invariant Not proved
+invariant Conj proved
+invariant Imp proved
+invariant Tup proved
+invariant Rec proved
+invariant Nest proved
+ChooseOpen
+assumption 1 not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+assumption 2 not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+assumption 3 not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+assumption 4 not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values

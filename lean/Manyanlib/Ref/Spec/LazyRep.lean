@@ -657,16 +657,6 @@ theorem lit_lrep (h : M.Axioms) (hι : M.Fresh ι) {θ : Kinds} {n K N d : _root
 
 end Walk
 
-/-- An expression ref answers `e = e` of, whatever it is, that the walk reads: a function literal `[x \in S |-> e]`, a tuple or a
-record (which ref writes out with such a function in it), or a name (an operator's parameter, which may be a function kept
-unevaluated). -/
-def selfEq : Expr → Bool
-  | .bind .fcn .. => true
-  | .op "<<>>" _ => true
-  | .record _ => true
-  | .name _ => true
-  | _ => false
-
 /-- Whether `e` is of the fragment, or a function `[x \in Nat |-> e']` (or over `Int`) of one a level less:
 the body of a function ref keeps unevaluated, at depth `d`. -/
 def lazyB? (θ : Kinds) (O R : List _root_.String) : _root_.Nat → Expr → Bool
