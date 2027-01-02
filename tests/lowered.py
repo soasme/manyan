@@ -17,7 +17,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-ACTION = re.compile(r"^layout action (\d+): lowered( and compiled)?, (\d+) ran, (\d+) given up \(last at (\d+)\)$", re.M)
+ACTION = re.compile(r"^layout action (\d+): lowered( and compiled)?, (\d+) ran, (\d+) given up \(last at (\d+)\), \d+ skipped$", re.M)
 
 
 def failures(engine, path):

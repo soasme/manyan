@@ -30869,7 +30869,7 @@ typedef struct LyAct {
     int fword, fshift;
     int fcross;        /* first: its bits go on into the next word */
     int nslots;
-    long ran, gave_up;
+    long ran, gave_up, skipped;   /* the times it was asked for, given up, and done at once: its first guard failed */
     int why;   /* where it last gave up */
 } LyAct;
 
@@ -30939,7 +30939,8 @@ static LyAct *ly_lower_action(Action *a) {
         Ln *root = ly_fold_consts(ly_stmt(a->e, a->c, NULL));
         r = xcalloc(1, sizeof *r);
         r->root = root, r->nslots = ly_nslots;
-        Ln *g = root->op == SN_AND && root->n ? root->a[0] : root;
+        Ln *g = root;
+        while (g->op == SN_AND && g->n) g = g->a[0];   /* the first conjunct, of a conjunction of conjunctions too */
         if (g->op == SN_GUARD && g->a[0]->op == LN_RANK && g->a[0]->a[0]->a[0]->op == LN_FIELD
             && g->a[0]->a[0]->a[0]->a[0]->op == LN_VAR && !g->a[0]->a[0]->a[0]->a[0]->next)
             r->first = g->a[0];
@@ -32373,7 +32374,7 @@ static inline int ly_expand(StateId idx, int a) {
     int tested = ly_acts && ly_loaded == idx && (la = ly_acts[a]);
     if (tested && ly_guard_false(la)) {
         if (ly_building()) ly_build_step();
-        la->ran++;
+        la->ran++, la->skipped++;
         return 1;
     }
     return ly_expand_run(idx, a, tested);
@@ -32387,7 +32388,7 @@ static int ly_expand_run(StateId idx, int a, int tested) {
     LyAct *la = ly_acts[a];
     if (!la || !(ly_loaded == idx || ly_load(idx))) return 0;
     if (ly_building()) ly_build_step();
-    if (!tested && ly_guard_false(la)) { la->ran++; return 1; }
+    if (!tested && ly_guard_false(la)) { la->ran++, la->skipped++; return 1; }
     if (ly_capframe < la->nslots) ly_capframe = la->nslots, ly_frame = xrealloc(ly_frame, sizeof(int64_t) * (size_t)ly_capframe);
     ly_nframe = la->nslots;
     sigjmp_buf here, *was = ly_fail_to;
@@ -32664,7 +32665,7 @@ static void ly_comp_load(int wait) {
 static void layout_lower_report(void) {
     if (!ly_acts) return;
     for (int a = 0; a < nactions; a++)
-        if (ly_acts[a]) fprintf(stderr, "layout action %d: lowered%s, %ld ran, %ld given up (last at %d)\n", a, ly_acts[a]->code ? " and compiled" : "", ly_acts[a]->ran, ly_acts[a]->gave_up, ly_acts[a]->why);
+        if (ly_acts[a]) fprintf(stderr, "layout action %d: lowered%s, %ld ran, %ld given up (last at %d), %ld skipped\n", a, ly_acts[a]->code ? " and compiled" : "", ly_acts[a]->ran, ly_acts[a]->gave_up, ly_acts[a]->why, ly_acts[a]->skipped);
         else fprintf(stderr, "layout action %d: not lowered (at %d, kind %d)\n", a, ly_why[a], ly_why[nactions + a]);
     fprintf(stderr, "layout successors: %ld found before, %ld added, %ld outside, %ld to the engine\n", ly_nknown, ly_nadded, ly_noutside_found, ly_nengine);
     if (ly_ninit_cands) fprintf(stderr, "layout init: %ld candidates counted, %ld initial states added as words\n", ly_ninit_cands, ly_ninit_packed);
@@ -35271,7 +35272,7 @@ static int expand_one(StateId idx) {
     for (int a = 0, ready = 0; a < nactions; a++) {
         if (loaded && ly_guard_false(ly_acts[a])) {
             if (ly_building()) ly_build_step();
-            ly_acts[a]->ran++;
+            ly_acts[a]->ran++, ly_acts[a]->skipped++;
             if (a == ready) ready = a + 1;
             continue;
         }

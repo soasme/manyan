@@ -22,7 +22,7 @@ LABELS = 24
 
 def spec():
     acts = "\n".join(
-        f"A{l}(p) == /\\ pc[p] = {l} /\\ v' = [v EXCEPT ![p] = (@ + {l % 3 + 1}) % 4] /\\ pc' = [pc EXCEPT ![p] = {(l + 1) % LABELS}]"
+        f"A{l}(p) == /\\ pc[p] = {l} /\\ \\E k \\in 1..3 : v' = [v EXCEPT ![p] = (@ + k) % 4] /\\ pc' = [pc EXCEPT ![p] = {(l + 1) % LABELS}]"
         for l in range(LABELS))
     nxt = " \\/ ".join(f"A{l}(p)" for l in range(LABELS))
     return f"""---- MODULE parts ----
@@ -40,7 +40,7 @@ INVARIANT TypeOK
 
 
 COUNTS = re.compile(r"^\d+ states generated, \d+ distinct states found, \d+ states left on queue\.$", re.M)
-ACTION = re.compile(r"^layout action \d+: lowered and compiled, ", re.M)
+ACTION = re.compile(r"^layout action \d+: lowered and compiled, (\d+) ran, \d+ given up \(last at \d+\), (\d+) skipped$", re.M)
 
 
 def run(engine, d, args, env):
@@ -63,8 +63,12 @@ def main():
         bad = []
         if code != base[0] or COUNTS.findall(out) != COUNTS.findall(base[1]) or not COUNTS.findall(out):
             bad.append(f"-jit ended with {code}, {COUNTS.findall(out)}; the engine with {base[0]}, {COUNTS.findall(base[1])}")
-        if len(ACTION.findall(err)) != 2 * LABELS:   # each action once for each p
-            bad.append(f"{len(ACTION.findall(err))} of {2 * LABELS} actions compiled")
+        actions = ACTION.findall(err)
+        if len(actions) != 2 * LABELS:   # each action once for each p
+            bad.append(f"{len(actions)} of {2 * LABELS} actions compiled")
+        ran, skipped = sum(int(r) for r, _ in actions), sum(int(s) for _, s in actions)
+        if skipped * 10 < ran * 9:   # each state has one label to each process: all but two of the 48 fail their first guard, an integer test
+            bad.append(f"{skipped} of {ran} runs of an action skipped for its first guard")
         builds = sorted((d / "jit").glob("manyan-jit-*"))
         parts = sorted((sorted(b.glob("jit-*.c")) for b in builds), key=len)
         if not builds:
