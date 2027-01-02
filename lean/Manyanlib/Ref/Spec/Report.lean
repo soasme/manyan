@@ -1,5 +1,6 @@
 import Manyanlib.Ref.Spec.Written
 import Manyanlib.Ref.Spec.TemporalRun
+import Manyanlib.Ref.Spec.Bridge
 import Manyanlib.Ref.Spec.OpenRun
 import Manyanlib.Ref.Spec.LazyWalk
 import Manyanlib.Ref.Spec.LazyFcn
@@ -196,6 +197,18 @@ def answeredOnly (why : Option _root_.String) (subject line : _root_.String) : _
   | some why => if line.startsWith (subject ++ " proved") || line.endsWith " is not of the fragment" then s!"{subject} not proved: {why}" else line
   | none => line
 
+/-- The `SPECIFICATION` of a configuration whose verdicts are also of its behaviors as `tsem` reads it
+(`Bridge.lean`): `tsemOk?` covers it, and `initPlain?` and `initStateOk?` hold of the model. -/
+def behaviorsOf (θ : Kinds) (O Rs : List _root_.String) (defs : List (_root_.String × List _root_.String × Expr))
+    (cfg : Config) (md : Ref.Model) :
+    Option {s : _root_.String // cfg.spec = some s ∧ tsemOk? md.c θ O Rs defs true (.name s) = true ∧
+      initPlain? md = true ∧ initStateOk? defs md = true} :=
+  match cfg.spec with
+  | some s =>
+    if h : tsemOk? md.c θ O Rs defs true (.name s) = true ∧ initPlain? md = true ∧ initStateOk? defs md = true
+    then some ⟨s, rfl, h⟩ else none
+  | none => none
+
 /-- Of each assumption of `m`, whether a theorem says `ref model` is
 right of it, TRUE or FALSE (`model_assume_holds`, as written
 `written_assume_holds`; or, of functions kept unevaluated, `model_assume_lazy`), one line each. -/
@@ -356,22 +369,35 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
       if hinv : invOk? θ O' Rs defs e then
         let hinv' : ∀ e', (x, e') ∈ md.invariants → invOk? θ O' Rs defs e' = true := fun e' he' => by
           rw [hinvs x e' he', ← hinvs x e hxe]; exact hinv
-        let line := claim (P := _ ∧ _)
-          ⟨fun r h hx => model_invariant_holds.{0} hsub hw hmd hord hok hspec (r := r) h hxe hinv hx,
-           fun d h => model_invariant_violated.{0} hsub hw hmd hord hok hspec (d := d) h hinv'⟩
-          s!"invariant {x} proved"
+        let hold := fun r h hx => model_invariant_holds.{0} hsub hw hmd hord hok hspec (r := r) h hxe hinv hx
+        let viol := fun d h => model_invariant_violated.{0} hsub hw hmd hord hok hspec (d := d) h hinv'
+        -- of a `SPECIFICATION` `tsemOk?` covers, the verdicts are also of its behaviors as `tsem` reads it
+        let line := match behaviorsOf θ O' Rs defs cfg md with
+          | some ⟨sp, hs, hS, hp, hi⟩ =>
+            claim (P := (_ ∧ _) ∧ (_ ∧ _))
+              ⟨⟨hold, viol⟩,
+               ⟨fun r h hx => model_invariant_holds_spec.{0} hsub hw hmd hord hok hspec (r := r) h hxe hinv hx hs hS hp hi,
+                fun d h => model_invariant_violated_prefix.{0} hsub hw hmd hord hok hspec (d := d) h hinv' hs hp hi⟩⟩
+              s!"invariant {x} proved"
+          | none => claim (P := _ ∧ _) ⟨hold, viol⟩ s!"invariant {x} proved"
         match W? with
         | some W =>
           if hwr : wok W [e] then
             let hwr' : ∀ e', (x, e') ∈ md.invariants → (e' :: modelExprs md).all
                 (writtenOkL? mods₀ m₀ W.fm W.D'' ((Γ ++ W.vs).map (·.1)) (W.ops.map (·.1)) O) = true := fun e' he' => by
               rw [hinvs x e' he', ← hinvs x e hxe]; exact hwr
-            claim (P := _ ∧ _)
-              ⟨fun r h hx => written_invariant_holds.{0} (θ := θ) (vs := W.vs) (D' := W.D') W.hfl hsub hw hmd hord
-                W.hcs W.hops W.hob W.hlb hok hspec (r := r) h hxe hinv hx (by exact hwr),
-               fun d h => written_invariant_violated.{0} (θ := θ) (vs := W.vs) (D' := W.D') W.hfl hsub hw hmd hord
-                W.hcs W.hops W.hob W.hlb hok hspec (d := d) h hinv' (by exact hwr')⟩
-              s!"{line} as written"
+            let whold := fun r h hx => written_invariant_holds.{0} (θ := θ) (vs := W.vs) (D' := W.D') W.hfl hsub hw hmd hord
+                W.hcs W.hops W.hob W.hlb hok hspec (r := r) h hxe hinv hx (by exact hwr)
+            let wviol := fun d h => written_invariant_violated.{0} (θ := θ) (vs := W.vs) (D' := W.D') W.hfl hsub hw hmd hord
+                W.hcs W.hops W.hob W.hlb hok hspec (d := d) h hinv' (by exact hwr')
+            match behaviorsOf θ O' Rs defs cfg md with
+            | some ⟨sp, hs, hS, hp, hi⟩ =>
+              claim (P := (_ ∧ _) ∧ _)
+                ⟨⟨whold, wviol⟩,
+                 fun r h hx => written_invariant_holds_spec.{0} (θ := θ) (vs := W.vs) (D' := W.D') W.hfl hsub hw hmd hord
+                   W.hcs W.hops W.hob W.hlb hok hspec (r := r) h hxe hinv hx (by exact hwr) hs hS hp hi⟩
+                s!"{line} as written"
+            | none => claim (P := _ ∧ _) ⟨whold, wviol⟩ s!"{line} as written"
           else line
         | none => line
       else if hl : invL? θ O' Rs (lazyDefs θ O' Rs defs) defs e then
@@ -403,22 +429,34 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
       | none => "deadlock not proved: there is no next-state action"
       | some a =>
         if hn : nextOk? θ O' Rs md then
-          let line := claim (P := _ ∧ _)
-            ⟨fun d h => model_deadlock_reached.{0} hsub hw hmd hord hok hspec hn (d := d) h,
-             fun r h hd => model_deadlock_free.{0} hsub hw hmd hord hok hspec hn hdl (r := r) h hd hna⟩
-            "deadlock proved"
+          let reach := fun d h => model_deadlock_reached.{0} hsub hw hmd hord hok hspec hn (d := d) h
+          let free := fun r h hd => model_deadlock_free.{0} hsub hw hmd hord hok hspec hn hdl (r := r) h hd hna
+          let line := match behaviorsOf θ O' Rs defs cfg md with
+            | some ⟨sp, hs, hS, hp, hi⟩ =>
+              claim (P := (_ ∧ _) ∧ (_ ∧ _))
+                ⟨⟨reach, free⟩,
+                 ⟨fun d h => model_deadlock_reached_prefix.{0} hsub hw hmd hord hok hspec hn (d := d) h hs hp hi,
+                  fun r h hd => model_deadlock_free_spec.{0} hsub hw hmd hord hok hspec hn hdl (r := r) h hd hna hs hS hp hi⟩⟩
+                "deadlock proved"
+            | none => claim (P := _ ∧ _) ⟨reach, free⟩ "deadlock proved"
           match W? with
           | some W =>
             if hwr : wok W [a.1] then
               let hwr' : ∀ a', md.next = some a' → (a'.1 :: modelExprs md).all
                   (writtenOkL? mods₀ m₀ W.fm W.D'' ((Γ ++ W.vs).map (·.1)) (W.ops.map (·.1)) O) = true := fun a' ha' => by
                 rw [hna, Option.some.injEq] at ha'; subst ha'; exact hwr
-              claim (P := _ ∧ _)
-                ⟨fun d h => written_deadlock_reached.{0} (θ := θ) (vs := W.vs) (D' := W.D') W.hfl hsub hw hmd hord
-                  W.hcs W.hops W.hob W.hlb hok hspec hn (d := d) h (by exact hwr'),
-                 fun r h hd => written_deadlock_free.{0} (θ := θ) (vs := W.vs) (D' := W.D') W.hfl hsub hw hmd hord
-                  W.hcs W.hops W.hob W.hlb hok hspec hn hdl (r := r) h hd hna (by exact hwr')⟩
-                s!"{line} as written"
+              let wreach := fun d h => written_deadlock_reached.{0} (θ := θ) (vs := W.vs) (D' := W.D') W.hfl hsub hw hmd hord
+                  W.hcs W.hops W.hob W.hlb hok hspec hn (d := d) h (by exact hwr')
+              let wfree := fun r h hd => written_deadlock_free.{0} (θ := θ) (vs := W.vs) (D' := W.D') W.hfl hsub hw hmd hord
+                  W.hcs W.hops W.hob W.hlb hok hspec hn hdl (r := r) h hd hna (by exact hwr')
+              match behaviorsOf θ O' Rs defs cfg md with
+              | some ⟨sp, hs, hS, hp, hi⟩ =>
+                claim (P := (_ ∧ _) ∧ _)
+                  ⟨⟨wreach, wfree⟩,
+                   fun r h hd => written_deadlock_free_spec.{0} (θ := θ) (vs := W.vs) (D' := W.D') W.hfl hsub hw hmd hord
+                     W.hcs W.hops W.hob W.hlb hok hspec hn hdl (r := r) h hd hna (by exact hwr') hs hS hp hi⟩
+                  s!"{line} as written"
+              | none => claim (P := _ ∧ _) ⟨wreach, wfree⟩ s!"{line} as written"
             else line
           | none => line
         else if a.2.isEmpty then s!"deadlock not proved: {shortly (coreWhy θ defs O' Rs a.1)} is not of the fragment"
@@ -453,25 +491,54 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
                 writtenAtomOk? mods₀ m₀ W.fm W.D'' ((Γ ++ W.vs).map (·.1)) (W.ops.map (·.1)) O a = true) (written_property_holds_model.{0} (θ := θ) (vs := W.vs) (D' := W.D') W.hfl hsub
               hw hmd hord W.hcs W.hops W.hob W.hlb hok hspec (r := r) (x := x) h hx
               (by exact all_right (Bool.and_eq_true _ _ ▸ hwr).1)) hu hf (by exact haW W hwr)
+          -- of the behaviors of the specification as `tsem` reads it, where `behaviorsOf` finds it
+          let wspec (W : Written mods₀ m₀ Ns O cfg.allSubsts (worldVal? θ O' Rs w fuel) defs Γ) (hwr : aok W = true)
+              {sp : _root_.String} (hs : cfg.spec = some sp)
+              (hS : tsemOk? md.c θ O' Rs defs true (.name sp) = true) (hp : initPlain? md = true)
+              (hi : initStateOk? defs md = true) :=
+            fun r h hx => pick_calm (A := fun f' => (md.fairness.foldl .and f').All fun a => valsOk? Rs a.2 = true ∧
+                propAtomOk? θ O' Rs m.vars defs a.2 a.1 = true ∧
+                writtenAtomOk? mods₀ m₀ W.fm W.D'' ((Γ ++ W.vs).map (·.1)) (W.ops.map (·.1)) O a = true)
+              (written_property_holds_model_spec.{0} (θ := θ) (vs := W.vs) (D' := W.D') W.hfl hsub hw hmd hord W.hcs W.hops W.hob W.hlb
+                hok hspec (r := r) (x := x) h hx hs hS hp hi) hu hf (by exact haW W hwr)
           let out := if hc : md.constraints.isEmpty ∧ md.actionConstraints.isEmpty then
-            let line := claim (P := _ ∧ _) ⟨holds, fun r h hx => pick_violated (A := A₀) (model_property_violated_model.{0}
+            let viol := fun r h hx => pick_violated (A := A₀) (model_property_violated_model.{0}
               (hcon := List.isEmpty_iff.1 hc.1) (hacon := List.isEmpty_iff.1 hc.2) hsub hw hmd hord hok hspec
-              (r := r) (x := x) h hx) hu hf ha⟩ s!"property {x} proved"
+              (r := r) (x := x) h hx) hu hf ha
+            let line := match behaviorsOf θ O' Rs defs cfg md with
+              | some ⟨sp, hs, hS, hp, hi⟩ =>
+                claim (P := (_ ∧ _) ∧ _) ⟨⟨holds, viol⟩, fun r h hx => pick_calm (A := A₀)
+                  (model_property_holds_model_spec.{0} hsub hw hmd hord hok hspec (r := r) (x := x) h hx hs hS hp hi) hu hf ha⟩
+                  s!"property {x} proved"
+              | none => claim (P := _ ∧ _) ⟨holds, viol⟩ s!"property {x} proved"
             match W? with
             | some W =>
               if hwr : aok W = true then
-                claim (P := _ ∧ _) ⟨wholds W hwr, fun r h hx => pick_violated (A := fun f' => (md.fairness.foldl .and f').All fun a => valsOk? Rs a.2 = true ∧
+                let wviol := fun r h hx => pick_violated (A := fun f' => (md.fairness.foldl .and f').All fun a => valsOk? Rs a.2 = true ∧
                 propAtomOk? θ O' Rs m.vars defs a.2 a.1 = true ∧
                 writtenAtomOk? mods₀ m₀ W.fm W.D'' ((Γ ++ W.vs).map (·.1)) (W.ops.map (·.1)) O a = true) (written_property_violated_model.{0}
                   (θ := θ) (vs := W.vs) (D' := W.D') (hcon := List.isEmpty_iff.1 hc.1)
                   (hacon := List.isEmpty_iff.1 hc.2) W.hfl hsub hw hmd hord W.hcs W.hops W.hob W.hlb hok hspec (r := r) (x := x) h hx
-                  (by exact all_right (Bool.and_eq_true _ _ ▸ hwr).1)) hu hf (by exact haW W hwr)⟩ s!"{line} as written"
+                  (by exact all_right (Bool.and_eq_true _ _ ▸ hwr).1)) hu hf (by exact haW W hwr)
+                match behaviorsOf θ O' Rs defs cfg md with
+                | some ⟨sp, hs, hS, hp, hi⟩ =>
+                  claim (P := (_ ∧ _) ∧ _) ⟨⟨wholds W hwr, wviol⟩, wspec W hwr hs hS hp hi⟩ s!"{line} as written"
+                | none => claim (P := _ ∧ _) ⟨wholds W hwr, wviol⟩ s!"{line} as written"
               else line
             | none => line
           else
-            let line := claim holds s!"property {x} proved"
+            let line := match behaviorsOf θ O' Rs defs cfg md with
+              | some ⟨sp, hs, hS, hp, hi⟩ =>
+                claim (P := _ ∧ _) ⟨holds, fun r h hx => pick_calm (A := A₀)
+                  (model_property_holds_model_spec.{0} hsub hw hmd hord hok hspec (r := r) (x := x) h hx hs hS hp hi) hu hf ha⟩
+                  s!"property {x} proved"
+              | none => claim holds s!"property {x} proved"
             let line := match W? with
-              | some W => if hwr : aok W = true then claim (wholds W hwr) s!"{line} as written" else line
+              | some W => if hwr : aok W = true then
+                  match behaviorsOf θ O' Rs defs cfg md with
+                  | some ⟨sp, hs, hS, hp, hi⟩ => claim (P := _ ∧ _) ⟨wholds W hwr, wspec W hwr hs hS hp hi⟩ s!"{line} as written"
+                  | none => claim (wholds W hwr) s!"{line} as written"
+                else line
               | none => line
             s!"{line} where it holds"
           -- of the property's meaning, where `tsemOk?` covers it; and of the
@@ -489,13 +556,21 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
               if hS : tsemOk? md.c θ O' Rs defs true (.name sp) then
                 let sholds := fun r h hx => pick_holds (A := A₀) (model_property_holds_spec.{0} hsub hw hmd hord hok hspec
                   (r := r) (x := x) h hx hs) hu hf ha ht hS
+                -- and of the behaviors of the specification as `tsem` reads it, where `behaviorsOf` finds it
+                let tsholds := fun r h hx => fun (hp : initPlain? md = true) (hi : initStateOk? defs md = true) =>
+                  pick_holds (A := A₀) (model_property_holds_tsem_spec.{0} hsub hw hmd hord hok hspec (r := r) (x := x) h hx hs hS hp hi) hu hf ha ht
                 if hc : md.constraints.isEmpty ∧ md.actionConstraints.isEmpty then
                   if hi : initPlain? md then
-                    claim (P := _ ∧ _) ⟨sholds, fun r h hx => lasso_of (lasso_of (lasso_of (pick_violated (A := A₀)
+                    let viol := fun r h hx => lasso_of (lasso_of (lasso_of (pick_violated (A := A₀)
                       (model_property_violated_spec.{0} (hcon := List.isEmpty_iff.1 hc.1)
                         (hacon := List.isEmpty_iff.1 hc.2) hsub hw hmd hord hok hspec (r := r) (x := x) h hx hs)
-                      hu hf ha) ht) hS) hi⟩ s!"{out} (tsem, spec)"
+                      hu hf ha) ht) hS) hi
+                    if hg : initStateOk? defs md then
+                      claim (P := (_ ∧ _) ∧ _) ⟨⟨sholds, viol⟩, fun r h hx => tsholds r h hx hi hg⟩ s!"{out} (tsem, spec)"
+                    else claim (P := _ ∧ _) ⟨sholds, viol⟩ s!"{out} (tsem, spec)"
                   else line
+                else if hg : initPlain? md = true ∧ initStateOk? defs md = true then
+                  claim (P := _ ∧ _) ⟨sholds, fun r h hx => tsholds r h hx hg.1 hg.2⟩ s!"{out} (tsem, spec)"
                 else claim sholds s!"{out} (tsem, spec)"
               else line
             | none => line

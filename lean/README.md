@@ -1231,6 +1231,19 @@ gives `x` the value the model gives `e`, and `x' \in S` one of `S`'s
 values, one of which the model's is. So a behavior in any model is one
 of `manyan-sem`'s states, each reached.
 
+Of a configuration with a `SPECIFICATION`, those theorems are of the behaviors of `mkModel`'s parts
+of it, its initial atoms, actions and fairness. `spec_behavior_model` (`Manyanlib/Ref/Spec/Bridge.lean`) says
+a behavior of the specification, as `tsem` reads it, whose states are of the module's variables and in the
+configuration's constraints, is a behavior of those parts, where `tsemOk?` covers the specification, the
+initial atoms and actions have no `ENABLED` of an action an instance marks (`initPlain?`), and the initial
+atoms are state predicates (`initStateOk?`). `model_invariant_holds_spec`, `model_deadlock_free_spec`,
+`model_property_holds_model_spec`, `model_property_holds_tsem_spec` and the `written_` twins say the verdicts of
+those behaviors. A violated invariant or a deadlock is a run that, its last state repeated forever, is a
+behavior of the specification's safety part, its initial atoms and actions without fairness
+(`model_invariant_violated_prefix`, `model_deadlock_reached_prefix`), where that state repeated satisfies
+the actions, as `[A]_v` does. `manyan-sem proof` says the theorems of both where it finds the premises, and
+prints the same line.
+
 `model_deadlock_reached` and `model_deadlock_free`: a deadlock `manyan-sem
 model` reports is a state a run reaches from which no model allows the
 next-state action a step, to any state; where it reports none, each

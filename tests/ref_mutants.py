@@ -18,6 +18,10 @@ T = str(root / 'tests' / 'ref')
 R = str(root / '.lake' / 'build' / 'bin' / 'manyan-sem')
 
 MUTANTS = [
+    ("the initial atoms of a specification read as state predicates where a definition mentions one made after it", 'Manyanlib/Ref/Spec/InitState.lean',
+     '  laterOk? defs && md.init.all', '  md.init.all'),
+    ("the initial atoms of a specification read as state predicates where they mention an operator of actions", 'Manyanlib/Ref/Spec/InitState.lean',
+     '    | .atom (e, _) _ => stateOkR? defs.reverse e', '    | .atom (e, _) _ => true'),
     ("the chunks of the names after a long definition start one name late", 'Manyanlib/Ref/Proof.lean',
      '(List.range ((n + c - 1) / c)).map (· * c)', '(List.range ((n + c - 1) / c)).map (· * c + 1)'),
     ("a kernel check of ten times the budget", 'Manyanlib/Ref/Proof.lean',
