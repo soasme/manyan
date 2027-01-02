@@ -161,7 +161,7 @@ Where the steps stand ([Use](#use), [After](#after)):
 
 | step | now |
 |---|---|
-| 1. The two modules | Built in for the explicit check (#2165). `-backend tlc`, `tlc-rs` and `bbcvc-tla-rs` run a spec that names `Apalache` or `Variants`, and has no file of the name, on links to its directory with Manyan's two as files beside them (`tests/backends.py`, `builtin`). The by-hand counts above are as measured, before this: not measured again. |
+| 1. The two modules | Built in for the explicit check (#2165). `-backend tlc`, `tlc-rs` and `bbcvc-tla-rs` run a spec that names `Apalache` or `Variants`, and has no file of the name, on links to its directory with Manyan's two as files beside them (`tests/backends.py`, `builtin`). The by-hand counts above are as measured, before this. Measured again on 11 rows of this page's models, the TLA⁺ and `.cfg` that Quint gives TLC recorded as under [Measure again](#measure-again), run `-deadlock -config M.cfg M` with no module file beside them: main 0 of 11 for each of `manyan`, `tlc`, `tlc-rs` and `bbcvc-tla-rs`, this branch 11 of 11. |
 | 2. Quint's Apalache endpoint | Done: `manyan -quint-server`, reflection, `CHECK` for any checker, every other command to Apalache. |
 | 3. `quint verify --backend manyan` | Not started: a change in Quint's repository, to ask its maintainers about first. |
 | 4. A flag map | Done in the server, for what a request holds: `length`, `init`, `next`, `inv`, `temporal`, `no-deadlock`, `search.simulation`; any other key is refused. `--inductive-invariant` is Quint's three `CHECK`s, so it needs nothing more. |
