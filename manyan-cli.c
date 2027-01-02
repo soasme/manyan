@@ -4851,8 +4851,10 @@ static void bk_give_library(const char *name, const char *dir, char *own, BkArgs
     int i = 0, n = (int)(sizeof bk_libraries / sizeof *bk_libraries);
     while (i < n && strcmp(bk_libraries[i].checker, name)) i++;
     if (i == n) {
-        if (!bk_in(bk_linked, name))
-            fprintf(stderr, "manyan: %s has no library path: %s not visible to it\n", name, own ? "Apalache, Variants and the modules of tlasm_modules are" : "the modules of tlasm_modules are");
+        int linked = bk_in(bk_linked, name);   /* given the project's modules by links; Apalache has the two of its own */
+        if (own ? strcmp(name, "apalache") : !linked)
+            fprintf(stderr, "manyan: %s has no library path: %s not visible to it\n", name,
+                    !own ? "the modules of tlasm_modules are" : linked ? "Apalache and Variants are" : "Apalache, Variants and the modules of tlasm_modules are");
         return;
     }
     const char *flag = bk_libraries[i].flag, *variable = bk_libraries[i].variable;

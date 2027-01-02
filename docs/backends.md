@@ -309,6 +309,18 @@ gives. Manyan reads it itself.
 | tla-mc | `-lib DIR` |
 | Apalache, moon-tla, tla-rs | links, as below |
 
+A spec that names `Apalache` or `Variants`, which Manyan has built in
+([manual.md](manual.md)) and a checker has not, gets the checker a scratch
+directory in `$TMPDIR` in place of `tlasm_modules/`: a link to each module of
+`tlasm_modules/`, and the text of each of the two that it has none of. A file of
+either name in the spec's directory is the checker's first, so none is written.
+TLC, stla, tlac, tlc-static and the others of the table take it as they take
+`tlasm_modules/`. Apalache has both of its own; moon-tla and tla-rs, which look
+in the spec's directory only, are not given them, and Manyan says so on
+standard error. An upstream's build of TLC takes no
+library, so with such a spec Manyan stops, as it does for `tlasm_modules/`.
+Manyan writes nothing in your project.
+
 TLC, stla, tlac and tlc-static search `tlasm_modules/` only for a module named
 without a directory. For a spec named with one, as `manyan -backend tlc
 proj/Spec`, Manyan runs the checker in `proj/` and names the module `Spec`. A
@@ -334,7 +346,7 @@ the option, and then says so.
 
 For any other checker (aemiformal, fasttlc, statehound and any new one), no
 way is known: Manyan says on standard error that the modules are not visible to
-it, and runs it. The sources were read at the commit of the registry's build,
+it (Apalache and Variants too, for a spec that names one), and runs it. The sources were read at the commit of the registry's build,
 and each way was run on a spec whose module only `tlasm_modules/` has.
 
 | checker | what its source does | where |

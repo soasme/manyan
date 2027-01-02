@@ -299,7 +299,7 @@ def builtin(m):
     a checker has not, gives a checker that takes a library one of the
     project's tlasm_modules and those modules' text, unless a file of the spec's
     directory or of tlasm_modules has the module."""
-    names = ["diodor", "tlac", "tlc", "aemiformal"]
+    names = ["diodor", "tlac", "tlc", "aemiformal", "apalache", "tla-rs", "moon-tla"]
     m.index(*(archive(m.base, name, "1.0.0") for name in names))
     for name in names:
         m.run("-backend-install", name)
@@ -347,6 +347,9 @@ def builtin(m):
     # a checker with no way to take a library is told
     (p / "Spec.tla").write_text("---- MODULE Spec ----\nEXTENDS Variants\n====\n")
     m.run("-backend", "aemiformal", "Spec.tla", cwd=p, says=["has no library path: Apalache, Variants and the modules of tlasm_modules are not visible to it"])
+    for name in "tla-rs", "moon-tla":
+        m.run("-backend", name, "Spec.tla", cwd=p, says=["has no library path: Apalache and Variants are not visible to it"])
+    check("has no library path" not in m.run("-backend", "apalache", "Spec.tla", cwd=p), "Apalache has both of its own")
     check(not m.leftovers(), m.leftovers())
 
 
