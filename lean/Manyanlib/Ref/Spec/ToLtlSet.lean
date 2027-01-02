@@ -65,7 +65,6 @@ theorem den_set_of_ev (h : M.Axioms) (hι : M.Fresh ι) {θ : Kinds} {Γ : List 
     M.den (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) D) s m = M.ofVal ι (.set vs) := by
   have mo := modOk?_sound h_ok
   have hr := EnvRep.nil (w := modWorld Γ (timeless T D) vars) (mo.defsRep (N := n + θ.shift (modWorld Γ (timeless T D) vars)) (mo.wf (M := M) h hι))
-    (mo.modClean (mo.wf (M := M) h hι) h)
   -- a primed state of nothing stands for every moment
   have hs : StRep M ι (.mk [] none true) m := by
     refine ⟨fun _ => rfl, fun x v hv => ?_, fun hp => ?_⟩

@@ -669,7 +669,7 @@ theorem callEnv (hw : w.defs = Δ) {K N n : _root_.Nat} {Om Rm : List _root_.Str
     (hb : EnvRep M ι θ Δ w N Om Rm [] Δ₀) {O R : List _root_.String} {ρ : Env} {ρ' : Scope U}
     (hr : EnvRep M ι θ Δ w N O R ρ ρ') :
     ∀ (ps : List _root_.String) (ds : List _root_.Nat) (args : List Expr), ps.Nodup → ps.length = ds.length →
-      args.length = ds.length → (∀ p ∈ ps, p ∉ reserved ∧ p ∉ Om ∧ p ∉ Rm) → (∀ p ∈ ps, θ.Free p) →
+      args.length = ds.length → (∀ p ∈ ps, p ∉ reserved ∧ p ∉ Om ∧ p ∉ Rm) →
       (∀ p ∈ args.zip ds, ArgLRep M ι θ Δ w K N O R ρ ρ' p.1 p.2) →
       EnvRep M ι θ Δ w N Om ((lazyPs ps ds).map (·.1) ++ Rm) (ps.zip (args.map ((tie Oracle.exec w n).arg ρ)) ++ [])
         (M.bindParams ps (M.denArgs ρ' args) ++ Δ₀) ∧
@@ -681,12 +681,12 @@ theorem callEnv (hw : w.defs = Δ) {K N n : _root_.Nat} {Om Rm : List _root_.Str
   intro ps
   induction ps with
   | nil =>
-    intro ds args _ hl1 hl2 _ _ _
+    intro ds args _ hl1 hl2 _ _
     obtain rfl : ds = [] := List.length_eq_zero_iff.1 hl1.symm
     obtain rfl : args = [] := List.length_eq_zero_iff.1 hl2
     exact ⟨by simpa [lazyPs, bindParams, denArgs] using hb, fun x _ => by simp [bindParams, denArgs], by simp [lazyPs]⟩
   | cons p ps ih =>
-    intro ds args hnd hl1 hl2 hp hfr ha
+    intro ds args hnd hl1 hl2 hp ha
     obtain ⟨d, ds, rfl⟩ : ∃ d ds', ds = d :: ds' := by
       cases ds with
       | nil => simp at hl1
@@ -697,7 +697,7 @@ theorem callEnv (hw : w.defs = Δ) {K N n : _root_.Nat} {Om Rm : List _root_.Str
       | cons a args => exact ⟨a, args, rfl⟩
     obtain ⟨hpn, hnd'⟩ := List.nodup_cons.1 hnd
     obtain ⟨hrt, hlk, hlz⟩ := ih ds args hnd' (by simpa using hl1) (by simpa using hl2)
-      (fun q hq => hp q (.tail _ hq)) (fun q hq => hfr q (.tail _ hq)) (fun t ht => ha t (.tail _ ht))
+      (fun q hq => hp q (.tail _ hq)) (fun t ht => ha t (.tail _ ht))
     have hA := ha (a, d) (List.mem_cons_self ..)
     obtain ⟨hp0, hpO, hpR⟩ := hp p (.head _)
     have lazy_mem : ∀ t ∈ lazyPs ps ds, t.1 ∈ ps := fun t ht => lazyPs_mem ht
@@ -713,7 +713,7 @@ theorem callEnv (hw : w.defs = Δ) {K N n : _root_.Nat} {Om Rm : List _root_.Str
         bindParams_cons_exp]
       have hz : lazyPs (p :: ps) (0 :: ds) = lazyPs ps ds := by simp [lazyPs]
       rw [hz]
-      refine ⟨.expr hp0 hpR' hc hr hrt (hfr p (.head _)), fun x hx => ?_, fun t ht => ?_⟩
+      refine ⟨.expr hp0 hpR' hc hr hrt, fun x hx => ?_, fun t ht => ?_⟩
       · have hne : (x == p) = false := by rw [beq_eq_false_iff_ne]; rintro rfl; exact hx (List.mem_cons_self ..)
         have := hlk x (fun h => hx (.tail _ h))
         simpa [List.lookup, hne] using this
@@ -1627,7 +1627,7 @@ theorem opsLRep_of_check {θ : Kinds} {Γ : List (_root_.String × Val)}
     obtain ⟨hlkΔ, G, hlkΔ₀, hG⟩ := mo.lookup_op (M := M) hmem hps hrec (M.constScope ι Γ ++ M.preludeScope)
     have hlkw : w.defs.lookup q1 = some (.op ps body []) := by rw [hwd, hlkΔ]
     have hΔ := (mo.defsRep (M := M) (ι := ι) hΓw (N := N + θ.shift w)).congr fun x => (hwd x).symm
-    have hb := EnvRep.nil (w := w) hΔ fun hc => (mo.modClean hΓw h hc).congr fun x => (hwd x).symm
+    have hb := EnvRep.nil (w := w) hΔ
     have hops : ∀ x ∈ opsOf defs S, x ∈ defs.map (·.1) := fun x hx => by
       obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hx; exact List.mem_map_of_mem (List.mem_filter.1 hq).1
     have hpar : ∀ p ∈ ps, p ∉ reserved ∧ p ∉ opsOf defs S ∧ p ∉ Rs := fun p hp =>
@@ -1636,7 +1636,7 @@ theorem opsLRep_of_check {θ : Kinds} {Γ : List (_root_.String × Val)}
     obtain ⟨j, v₀, rfl, e5, rfl⟩ := ev_eval ev
     refine LRep.canon h ?_
     obtain ⟨hrb, hlkb, hlzb⟩ := callEnv (K := K) (n := j) (w := w) (M := M) (ι := ι) (θ := θ) rfl hb hr ps ds args hnd
-      (by simpa using hpl) hlen hpar (mo.param_free hmem) hargs
+      (by simpa using hpl) hlen hpar hargs
     simp only [Ctx.eval] at e5
     have hlkc : (tie Oracle.exec w j).lookup ρ q1 = some (.op ps body []) := by
       rw [lookup_eq, h1]; simpa using hlkw
@@ -1749,7 +1749,7 @@ theorem defsKRep_of_check {θ : Kinds} {Γ : List (_root_.String × Val)}
   have hmem : (q1, [], q3) ∈ defs := hq
   obtain ⟨hl0, Δ₀, hl', ag⟩ := mo.lookup_def (M := M) hmem (M.constScope ι Γ ++ M.preludeScope)
   have hD0 := (mo.defsRep hw (N := K + θ.shift w)).congr fun x => (hwd x).symm
-  have hr := EnvRep.nil (w := w) hD0 fun hc => (mo.modClean hw h hc).congr fun x => (hwd x).symm
+  have hr := EnvRep.nil (w := w) hD0
   have hv' : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING", "$any"], x ∉ w.vars := by rw [hwv]; exact mo.hv
   obtain ⟨j, v₀, rfl, e5, rfl⟩ := ev_eval ev
   have hlk : (tie Oracle.exec w j).lookup [] q1 = some (.expr q3 []) := by
