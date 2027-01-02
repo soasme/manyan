@@ -569,7 +569,9 @@ class Recursive(Gen):
 
     @staticmethod
     def recursive_twin(f):
-        return f"(LET h[k \\in DOMAIN {f}] == {f}[k] IN h)"
+        """f is in the body too, and SANY refuses a name bound again in scope: h and k take the number of twins in f."""
+        n = f.count("LET h")
+        return f"(LET h{n}[k{n} \\in DOMAIN {f}] == {f}[k{n}] IN h{n})"
 
 
 def standard(rng, n, gen=Gen):
