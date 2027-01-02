@@ -1,0 +1,15 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Invariant Inv is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+h = <<>>
+
+State 2: <Next line 9, col 53 to line 9, col 100 of module lower_eval_kept_bad>
+h = <<[op |-> "w", obj |-> 3, val |-> 1]>>
+
+State 3: <Next line 9, col 53 to line 9, col 100 of module lower_eval_kept_bad>
+h = <<[op |-> "w", obj |-> 3, val |-> 1], [op |-> "w", obj |-> 3, val |-> 2]>>
+
+43 states generated, 43 distinct states found, 38 states left on queue.
+The depth of the complete state graph search is 3.
+exit 12

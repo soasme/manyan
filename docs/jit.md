@@ -24,12 +24,17 @@ name, is the same and will go.
 - What does not lower is the JIT's: once the check has run about twice as
   long as compiling would take, it compiles the checks, guards and actions
   of the engine's trees, the check going on meanwhile, in the workers too.
-- What the packed search keeps to save work is held to 128 MiB all together,
-  as the engine's table of successors outside the model is: the hashes of a
-  value by its bits, which under SYMMETRY are a table for each permutation,
-  and the results of evaluations it leaves to the engine. Past that a result
-  is found again each time, and the counts are the same. The values it
-  interns for those evaluations share the parts they have in common.
+- The hashes of a value by its bits, which under SYMMETRY are a table for
+  each permutation, are held to 128 MiB all together: past that a layout
+  walks its values each time.
+- What the lowered code leaves to the engine is computed once for what it
+  reads: an expression that reads only the state, once for each state,
+  whatever loop it is in; one that reads a quantifier's name, once for each
+  value of the name in a row, and for a quantifier over a constant set, once
+  for each element. The engine computes the rest each time it is asked, so
+  a value that many states share is computed again for each. The values it
+  interns for the results share the parts they have in common. A successor
+  outside the model has its invariants checked each time it is found.
 - One worker only for the packed search; with `-workers`, `-simulate`,
   `-coordinator`, `-partitions` or a temporal property (whose check would
   unpack each state again) the packed search is off, and the JIT runs alone.
