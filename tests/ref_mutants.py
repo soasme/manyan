@@ -499,7 +499,7 @@ MUTANTS = [
     ("an expression's quantifier over all values not written as its bounded form before it is evaluated", 'Main.lean',
      'answer (Val.show <$> evalE e.rewriteForms)', 'answer (Val.show <$> evalE e)'),
     ("a module's assumptions not read with a quantifier over all values written as its bounded form", 'Manyanlib/Ref/Spec/OnePoint.lean',
-     'assumes := m.assumes.map Expr.rewriteForms', 'assumes := m.assumes'),
+     'assumes := m.assumes.map (·.rewriteForms T)', 'assumes := m.assumes'),
     ("an assumption written another way proved as written", 'Manyanlib/Ref/Spec/Report.lean',
      'if (m₀.assumes ++ mods₀.flatMap (·.assumes)).any (·.same a) then', 'if true then'),
     ("an invariant outside the fragment, which ref model answers nothing of, not said unknown", 'Manyanlib/Ref/Spec/Report.lean',
