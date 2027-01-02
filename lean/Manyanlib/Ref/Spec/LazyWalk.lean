@@ -575,7 +575,7 @@ def opL? (θ : Kinds) (O R : List _root_.String) (defs : List (_root_.String × 
 def opsL? (θ : Kinds) (O R : List _root_.String) (defs : List (_root_.String × List _root_.String × Expr))
     (Ls : List (_root_.String × _root_.Nat)) : List OpL → Bool
   | [] => true
-  | q :: rest => opL? θ O R defs Ls rest q && !θ.recs q.1 && opsL? θ O R defs Ls rest
+  | q :: rest => opL? θ O R defs Ls rest q && !θ.recursive q.1 && opsL? θ O R defs Ls rest
 
 /-- Every list of `n` codes of `0` (an argument of the fragment) or `k + 1` (an argument read at depth `k`, of `0`, `1` or `2`). -/
 def depthsFor : _root_.Nat → List (List _root_.Nat)
@@ -592,7 +592,7 @@ needs it and it is not recursive. -/
 def addOps (θ : Kinds) (O R : List _root_.String) (defs : List (_root_.String × List _root_.String × Expr))
     (Ls : List (_root_.String × _root_.Nat)) (needed : List _root_.String) (Os : List OpL)
     (q : _root_.String × List _root_.String × Expr) : List OpL :=
-  if q.2.1.length ≤ 3 && needed.contains q.1 && !θ.recs q.1 then
+  if q.2.1.length ≤ 3 && needed.contains q.1 && !θ.recursive q.1 then
     ((depthsFor q.2.1.length).flatMap fun ds => [0, 1, 2].map fun rd => (q.1, ds, rd)).foldl
       (fun acc c => if opL? θ O R defs Ls acc c then c :: acc else acc) Os
   else Os
@@ -605,7 +605,7 @@ def lazyOps (θ : Kinds) (O R : List _root_.String) (defs : List (_root_.String 
 
 theorem opsL?_lazyOps (θ : Kinds) (O R : List _root_.String) (defs : List (_root_.String × List _root_.String × Expr))
     (Ls : List (_root_.String × _root_.Nat)) (a : Expr) : opsL? θ O R defs Ls (lazyOps θ O R defs Ls a) = true := by
-  have step : ∀ (cs : List OpL), (∀ c ∈ cs, (!θ.recs c.1) = true) → ∀ (acc : List OpL), opsL? θ O R defs Ls acc = true →
+  have step : ∀ (cs : List OpL), (∀ c ∈ cs, (!θ.recursive c.1) = true) → ∀ (acc : List OpL), opsL? θ O R defs Ls acc = true →
       opsL? θ O R defs Ls (cs.foldl (fun acc c => if opL? θ O R defs Ls acc c then c :: acc else acc) acc) = true := by
     intro cs
     induction cs with

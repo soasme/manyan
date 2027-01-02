@@ -1138,18 +1138,18 @@ theorem eval_rep {n N : _root_.Nat}
     simp only [Ctx.eval, List.isEmpty_nil, ↓reduceIte] at ev
     rw [den]; simp only [List.isEmpty_nil, ↓reduceIte]
     exact ih σ m hs _ _ body v (.setExpr hx hxR cd hr hr) cb ev
-  | enabled hfl ce => exact hE.1 hfl hs hr ce ev
+  | enabled hse ce => exact hE.1 hse hs hr ce ev
   | cdot hen ca cb => exact hE.2 hs hen hr ca cb ev
   | letFcn hx hfc hxR hy hyk hyR cs cd hself cb =>
     rename_i x y s' e' body
     simp only [Ctx.eval, List.isEmpty_nil, ↓reduceIte] at ev
     rw [den]; simp only [List.isEmpty_nil, ↓reduceIte]
     exact ih σ m hs _ _ body v (.fcnLit hx hfc hxR ⟨hy, hyk, hyR, cs, cd, hself⟩ hr hr) cb ev
-  | letRecNat hf hfc hx hxR hxf cI pa pb cb hfl =>
+  | letRecNat hf hfc hx hxR hxf cI pa pb cb =>
     rename_i f x a b body
     simp only [Ctx.eval, List.isEmpty_nil, ↓reduceIte] at ev
     rw [den]; simp only [List.isEmpty_nil, ↓reduceIte]
-    exact ih σ m hs _ _ body v (.recNat ⟨hf, hfc, hfl, hx, hxR, hxf, cI, pa, pb⟩ hr hr) cb ev
+    exact ih σ m hs _ _ body v (.recNat ⟨hf, hfc, hx, hxR, hxf, cI, pa, pb⟩ hr hr) cb ev
   | record cf =>
     rename_i fs
     generalize hc : tie Oracle.exec w n = c at ih ev
@@ -1539,7 +1539,7 @@ theorem eval_rep {n N : _root_.Nat}
         show M.holds (M.not (M.eq _ _)) ↔ _
         rw [holds_not, holds_of_rep re]; cases r <;> simp
     · rw [e2] at ev; cases ev
-  | @recfcn _ _ x f s b hx hxR hf hfc cs cb hfl =>
+  | @recfcn _ _ x f s b hx hxR hf hfc cs cb =>
     simp only [Ctx.eval] at ev
     obtain ⟨S, eS, ev⟩ := bind_ok ev
     obtain ⟨S₀, es, ef⟩ := bind_ok eS
@@ -1561,13 +1561,13 @@ theorem eval_rep {n N : _root_.Nat}
         cases eL
         cases cS with
         | set hcl _ =>
-          exact recfcn_rep h hι ihLow hs hr (by omega) hx hxR hf hfc hfl cb (fun u hu => ⟨gl u hu, wf_set.1 wS u hu⟩) hcl ev
+          exact recfcn_rep h hι ihLow hs hr (by omega) hx hxR hf hfc cb (fun u hu => ⟨gl u hu, wf_set.1 wS u hu⟩) hcl ev
       · rename_i hp
         cases cS with
         | set hcl _ =>
-          exact recfcn_rep h hι ihLow (hs.cur (by simpa using hp)) hr (by omega) hx hxR hf hfc hfl cb (fun u hu => ⟨gl u hu, wf_set.1 wS u hu⟩) hcl ev
+          exact recfcn_rep h hι ihLow (hs.cur (by simpa using hp)) hr (by omega) hx hxR hf hfc cb (fun u hu => ⟨gl u hu, wf_set.1 wS u hu⟩) hcl ev
     | _ => simp [Ctx.binder, unknown, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at ev
-  | @recfcnSet _ _ x f s b hx hxR hf hfc cs hbp cb hfl =>
+  | @recfcnSet _ _ x f s b hx hxR hf hfc cs hbp cb =>
     simp only [Ctx.eval] at ev
     obtain ⟨S, eS, ev⟩ := bind_ok ev
     obtain ⟨S₀, es, ef⟩ := bind_ok eS
@@ -1589,11 +1589,11 @@ theorem eval_rep {n N : _root_.Nat}
           cases eL
           cases cS with
           | set hcl _ =>
-            exact recfcn_rep h hι ihLow hs hr (by omega) hx hxR hf hfc hfl cb (fun u hu => ⟨gl u hu, wf_set.1 wS u hu⟩) hcl ev
+            exact recfcn_rep h hι ihLow hs hr (by omega) hx hxR hf hfc cb (fun u hu => ⟨gl u hu, wf_set.1 wS u hu⟩) hcl ev
         · rename_i hp
           cases cS with
           | set hcl _ =>
-            exact recfcn_rep h hι ihLow (hs.cur (by simpa using hp)) hr (by omega) hx hxR hf hfc hfl cb (fun u hu => ⟨gl u hu, wf_set.1 wS u hu⟩) hcl ev
+            exact recfcn_rep h hι ihLow (hs.cur (by simpa using hp)) hr (by omega) hx hxR hf hfc cb (fun u hu => ⟨gl u hu, wf_set.1 wS u hu⟩) hcl ev
       | _ => simp [Ctx.binder, unknown, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at ev
     · unfold Ctx.binder at ev
       simp only at ev
@@ -1642,7 +1642,7 @@ theorem eval_rep {n N : _root_.Nat}
       subst hvf
       show Rep M ι v (M.fapply _ _)
       rw [den, h2]
-      exact natRec_rep h hι ihLow hs r0 (Nat.le_of_lt hN) hn.hx hn.hxR hn.hf hn.hfc hn.flat hn.core rfl hn.hxf hn.pa hn.pb
+      exact natRec_rep h hι ihLow hs r0 (Nat.le_of_lt hN) hn.hx hn.hxR hn.hf hn.hfc hn.core rfl hn.hxf hn.pa hn.pb
         (Nat.le_refl _) (ev_canon ea) ra e4
     · obtain ⟨ps, hps, h1⟩ := hJ hfO
       cases ps with

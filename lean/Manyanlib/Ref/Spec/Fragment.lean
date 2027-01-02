@@ -20,45 +20,28 @@ unevaluated (`sets`), applied only where a set may be. -/
 structure Kinds where
   params : _root_.String → List Bool
   sets : _root_.String → Bool := fun _ => false
-  /-- The recursive operators (`Kinds.recs`). -/
+  /-- The recursive operators (`Kinds.recursive`). -/
   recursive : _root_.String → Bool := fun _ => false
   /-- The definitions `f == [x \in S |-> e]`: functions ref keeps unevaluated, named only where
   they are applied, under `DOMAIN`, `EXCEPT`ed and compared (`FcnE`). -/
   fcns : _root_.String → Bool := fun _ => false
-  /-- The module has an `ENABLED` (or an `A \cdot B`) and no recursive function: no recursive function's depth of
-  evaluation matters to what a name stands for. `ENABLED` is then of the fragment (`Core.enabled`), as ref answers it
-  from a search at a depth of its own; so is `A \cdot B` (`Core.cdot`), and where no operator is recursive either (`enab`) a
-  recursive function is carried to that depth. -/
-  flat : Bool := false
-  /-- The depth of that search (`enabledOk_oracle`), at least: where the module is `flat` with a recursive operator, and a
-  world answers `ENABLED`, names stand for what an environment of that depth beneath the evaluation's gives them
-  (`Kinds.shift`). -/
+  /-- The module has an `ENABLED` (or an `A \cdot B`): `ENABLED` is then of the fragment (`Core.enabled`), as ref answers it
+  from a search at a depth of its own; so is `A \cdot B` (`Core.cdot`). -/
+  search : Bool := false
+  /-- The depth of that search (`enabledOk_oracle`), at least: where the module is a `search` and a world answers `ENABLED`,
+  names stand for what an environment of that depth beneath the evaluation's gives them (`Kinds.shift`). -/
   depth : _root_.Nat := 11000
-  /-- The module has no recursive operator, and an `ENABLED` (or `\cdot`) is read: `ENABLED` is then of the fragment
-  (`Core.enabled`) beside recursive functions too, which `EnvRep.raiseFcn` carries to the search's depth. -/
-  enab : Bool := false
   /-- The operator parameters (`kindAt`) a set-valued operator may be passed for (`LAMBDA a : SUBSET a`, `F(SUBSET)`):
   the parameter's own name is then a set (`sets`), and its calls are set expressions. -/
   setPar : _root_.String → List Bool := fun _ => []
 
 instance : CoeFun Kinds (fun _ => _root_.String → List Bool) := ⟨Kinds.params⟩
 
-/-- The recursive operators: none where the module has none (`enab`). -/
-def Kinds.recs (θ : Kinds) (x : _root_.String) : Bool := !θ.enab && θ.recursive x
-
-theorem Kinds.recs_enab {θ : Kinds} (h : θ.enab = true) (x : _root_.String) : θ.recs x = false := by
-  simp [Kinds.recs, h]
-
-/-- How much deeper than the evaluation's an environment's names stand for: where the module is `flat` beside a recursive
-operator (no `enab`) and a world answers `ENABLED`, the search's depth (`Kinds.depth`), so that no environment of the
-evaluation is shallower than the search (`enabledOk_oracle`); else none. Where no operator is recursive, `EnvRep.raise` and
-`EnvRep.raiseFcn` carry an environment to the search's depth instead. -/
+/-- How much deeper than the evaluation's an environment's names stand for: where the module is a `search` and a world
+answers `ENABLED`, the search's depth (`Kinds.depth`), so that no environment of the evaluation is shallower than the
+search (`enabledOk_oracle`); else none. -/
 def Kinds.shift (θ : Kinds) (w : World) : _root_.Nat :=
-  if θ.flat && !θ.enab && w.enabled.isSome then θ.depth else 0
-
-theorem Kinds.shift_nonflat {θ : Kinds} (h : θ.flat = false) (w : World) : θ.shift w = 0 := by simp [Kinds.shift, h]
-
-theorem Kinds.shift_enab {θ : Kinds} (h : θ.enab = true) (w : World) : θ.shift w = 0 := by simp [Kinds.shift, h]
+  if θ.search && w.enabled.isSome then θ.depth else 0
 
 theorem Kinds.shift_blind {θ : Kinds} {w : World} (h : w.enabled = none) : θ.shift w = 0 := by simp [Kinds.shift, h]
 
@@ -503,9 +486,9 @@ inductive Core (θ : Kinds) : List _root_.String → List _root_.String → Expr
       y ∉ exceptNames → y ∉ R → SetE θ O R s → Core θ O R e → ¬ Mentions "$self" e → Core θ (x :: O) (x :: R) body →
       Core θ O R (.letIn x [] (.bind .fcn y s e) body)
   | prime {O R e} : Core θ O R e → Core θ O R (.op "'" [e])
-  | enabled {O R y} : (θ.enab = true ∨ θ.flat = true) → Core θ O R y → Core θ O R (.op "ENABLED" [y])
+  | enabled {O R y} : θ.search = true → Core θ O R y → Core θ O R (.op "ENABLED" [y])
   | unchanged {O R e} : Core θ O R e → Core θ O R (.op "UNCHANGED" [e])
-  | cdot {O R a b} : (θ.enab = true ∨ θ.flat = true) → Core θ O R a → Core θ O R b → Core θ O R (.op "\\cdot" [a, b])
+  | cdot {O R a b} : θ.search = true → Core θ O R a → Core θ O R b → Core θ O R (.op "\\cdot" [a, b])
   | boxAct {O R a v} : Core θ O R a → Core θ O R v → Core θ O R (.op "[A]_" [a, v])
   | angleAct {O R a v} : Core θ O R a → Core θ O R v → Core θ O R (.op "<<A>>_" [a, v])
   | boxSet {O R a x} : Core θ O R a → x ∈ ["Nat", "Int", "STRING"] → Core θ O R (.op "[A]_" [a, .name x])
@@ -517,8 +500,8 @@ inductive Core (θ : Kinds) : List _root_.String → List _root_.String → Expr
   | preSet {O R o a} : (o = "Cardinality" ∨ o = "IsFiniteSet" ∨ o = "PrintT") → SetE θ O R a → Core θ O R (.op o [a])
   | letOp {O R} {x : _root_.String} {ps : List _root_.String} {d body : Expr} : x ∉ reserved → ps ≠ [] →
       (∀ p ∈ ps, p ∉ reserved) → (∀ p ∈ ps, p ∉ R) → (∀ p ∈ opsIn ps (θ x), ∀ j, kindAt θ p j = false) →
-      (∀ j p, ps[j]? = some p → setAt θ x j = true → θ.sets p = true ∧ θ.recs p = false) →
-      (θ.sets x = false → Core θ (opsIn ps (θ x) ++ O) R d) → (θ.sets x = true → θ.recs x = false) →
+      (∀ j p, ps[j]? = some p → setAt θ x j = true → θ.sets p = true ∧ θ.recursive p = false) →
+      (θ.sets x = false → Core θ (opsIn ps (θ x) ++ O) R d) → (θ.sets x = true → θ.recursive x = false) →
       (θ.sets x = true → SetE θ (opsIn ps (θ x) ++ O) R d) → Core θ (x :: O) R body → Core θ O R (.letIn x ps d body)
   | record {O R} {fs : List (_root_.String × Expr)} : (∀ fe ∈ fs, Core θ O R fe.2) → Core θ O R (.record fs)
   | except {O R} {f : Expr} {us : List (List Expr × Expr)} : "@" ∉ R → Core θ O R f → (∀ q ∈ us, ∀ k ∈ q.1, Core θ O R k) →
@@ -526,10 +509,10 @@ inductive Core (θ : Kinds) : List _root_.String → List _root_.String → Expr
   | case {O R} {arms : List (Expr × Expr)} {other : Option Expr} : (∀ a ∈ arms, Core θ O R a.1) →
       (∀ a ∈ arms, Core θ O R a.2) → (∀ o ∈ other, Core θ O R o) → Core θ O R (.case arms other)
   | recfcn {O R} {x f : _root_.String} {s b : Expr} : x ∉ reserved → x ∉ R → f ∉ reserved → θ.fcns f = false → Core θ O R s →
-      Core θ (f :: O) (f :: R) b → θ.flat = false → Core θ O R (.bind .recfcn x s (.letIn f [] (.name "$self") b))
+      Core θ (f :: O) (f :: R) b → Core θ O R (.bind .recfcn x s (.letIn f [] (.name "$self") b))
   | recfcnSet {O R} {x f : _root_.String} {s b : Expr} : x ∉ reserved → x ∉ R → f ∉ reserved → θ.fcns f = false → SetE θ O R s →
       (Expr.letIn f [] (.name "$self") b).byPred x = false →
-      Core θ (f :: O) (f :: R) b → θ.flat = false → Core θ O R (.bind .recfcn x s (.letIn f [] (.name "$self") b))
+      Core θ (f :: O) (f :: R) b → Core θ O R (.bind .recfcn x s (.letIn f [] (.name "$self") b))
   | appSelf {O R f a} : f ∈ O → f ∈ R → θ.fcns f = false → Core θ O R a → Core θ O R (.op "app" [.name f, a])
   | appFcn {O R f a} : FcnE θ O R f → Core θ O R a → Core θ O R (.op "app" [f, a])
   | eqFcn {O R o a b} : (o = "=" ∨ o = "#") → FcnE θ O R a → FcnE θ O R b → Core θ O R (.op o [a, b])
@@ -542,7 +525,7 @@ inductive Core (θ : Kinds) : List _root_.String → List _root_.String → Expr
   | letRecNat {O R} {f x : _root_.String} {γ : NatGuard} {a b body : Expr} : f ∉ reserved → θ.fcns f = false → x ∉ reserved →
       x ∉ R → x ≠ f →
       Core θ (f :: O) (f :: R) (natIf x γ a b) → PredOnly f x 0 a → PredOnly f x γ.bound b →
-      Core θ (f :: O) (f :: R) body → θ.flat = false → Core θ O R (.letIn f [] (natRec f x γ a b) body)
+      Core θ (f :: O) (f :: R) body → Core θ O R (.letIn f [] (natRec f x γ a b) body)
 
 /-- The functions ref may keep unevaluated, of the fragment: one `Core` gives, a definition
 `f == [x \in S |-> e]` (`θ.fcns`), or one of them `EXCEPT`ed. Where ref answers, the function is
@@ -568,8 +551,8 @@ inductive PartE (θ : Kinds) : List _root_.String → List _root_.String → Exp
       PartE θ O R (.except f [([k], c)])
   | letOp {O R} {x : _root_.String} {ps : List _root_.String} {d body : Expr} : x ∉ reserved → ps ≠ [] →
       (∀ p ∈ ps, p ∉ reserved) → (∀ p ∈ ps, p ∉ R) → (∀ p ∈ opsIn ps (θ x), ∀ j, kindAt θ p j = false) →
-      (∀ j p, ps[j]? = some p → setAt θ x j = true → θ.sets p = true ∧ θ.recs p = false) →
-      (θ.sets x = false → Core θ (opsIn ps (θ x) ++ O) R d) → (θ.sets x = true → θ.recs x = false) →
+      (∀ j p, ps[j]? = some p → setAt θ x j = true → θ.sets p = true ∧ θ.recursive p = false) →
+      (θ.sets x = false → Core θ (opsIn ps (θ x) ++ O) R d) → (θ.sets x = true → θ.recursive x = false) →
       (θ.sets x = true → SetE θ (opsIn ps (θ x) ++ O) R d) → PartE θ (x :: O) R body → PartE θ O R (.letIn x ps d body)
   /-- `[f EXCEPT ![k] = @]`: the function again. -/
   | exceptAt {O R} {f k : Expr} : PartE θ O R f → Core θ O R k → PartE θ O R (.except f [([k], .name "@")])
@@ -667,8 +650,8 @@ inductive SetE (θ : Kinds) : List _root_.String → List _root_.String → Expr
       SetE θ (x :: O) R body → SetE θ O R (.letIn x [] d body)
   | letOp {O R} {x : _root_.String} {ps : List _root_.String} {d body : Expr} : x ∉ reserved → ps ≠ [] →
       (∀ p ∈ ps, p ∉ reserved) → (∀ p ∈ ps, p ∉ R) → (∀ p ∈ opsIn ps (θ x), ∀ j, kindAt θ p j = false) →
-      (∀ j p, ps[j]? = some p → setAt θ x j = true → θ.sets p = true ∧ θ.recs p = false) →
-      (θ.sets x = false → Core θ (opsIn ps (θ x) ++ O) R d) → (θ.sets x = true → θ.recs x = false) →
+      (∀ j p, ps[j]? = some p → setAt θ x j = true → θ.sets p = true ∧ θ.recursive p = false) →
+      (θ.sets x = false → Core θ (opsIn ps (θ x) ++ O) R d) → (θ.sets x = true → θ.recursive x = false) →
       (θ.sets x = true → SetE θ (opsIn ps (θ x) ++ O) R d) → SetE θ (x :: O) R body → SetE θ O R (.letIn x ps d body)
 end
 
@@ -707,7 +690,7 @@ inductive FinSet (θ : Kinds) : List _root_.String → List _root_.String → Ex
   | call {O R o} {args : List Expr} : o ∈ O → (∀ a ∈ args, opArgLike O a = false → Core θ O R a) →
       (∀ j, j < args.length → setAt θ o j = false) → (∀ a ∈ args, ∀ ps b, a = .lambda ps b → Core θ O R b) →
       (∀ j a, args[j]? = some a → opArgLike O a = true → kindAt θ o j = true ∧ OpArgOk θ R a) → o ∉ R →
-      θ.sets o = true → θ.recs o = true → FinSet θ O R (.op o args)
+      θ.sets o = true → θ.recursive o = true → FinSet θ O R (.op o args)
 
 omit h in
 theorem FinSet.setE {θ O R e} : FinSet θ O R e → SetE θ O R e
@@ -724,7 +707,7 @@ theorem FinSet.setE {θ O R e} : FinSet θ O R e → SetE θ O R e
 /-- An operator `x`'s body `d` of the fragment: a set expression where `θ`
 has `x` a set, `FinSet` where it is recursive too, else `Core`. -/
 def OpBody (θ : Kinds) (x : _root_.String) (O R : List _root_.String) (d : Expr) : Prop :=
-  if θ.sets x then SetE θ O R d ∧ (θ.recs x = true → FinSet θ O R d) else Core θ O R d
+  if θ.sets x then SetE θ O R d ∧ (θ.recursive x = true → FinSet θ O R d) else Core θ O R d
 
 omit h in
 theorem OpBody.of_core {θ x O R d} (c : Core θ O R d) : OpBody θ x O R d := by
@@ -738,7 +721,7 @@ theorem OpBody.core {θ x O R d} (c : OpBody θ x O R d) (hx : θ.sets x = false
 
 omit h in
 /-- A body that is `Core` where the operator is no set, and a set expression where it is one (no recursive). -/
-theorem OpBody.mk {θ x O R d} (hc : θ.sets x = false → Core θ O R d) (hr : θ.sets x = true → θ.recs x = false)
+theorem OpBody.mk {θ x O R d} (hc : θ.sets x = false → Core θ O R d) (hr : θ.sets x = true → θ.recursive x = false)
     (hs : θ.sets x = true → SetE θ O R d) : OpBody θ x O R d := by
   unfold OpBody
   cases hx : θ.sets x
@@ -752,12 +735,12 @@ theorem OpBody.setE {θ x O R d} (c : OpBody θ x O R d) : SetE θ O R d := by
   · exact .core c
 
 omit h in
-theorem OpBody.fin {θ x O R d} (c : OpBody θ x O R d) (hs : θ.sets x = true) (hr : θ.recs x = true) :
+theorem OpBody.fin {θ x O R d} (c : OpBody θ x O R d) (hs : θ.sets x = true) (hr : θ.recursive x = true) :
     FinSet θ O R d := by
   unfold OpBody at c; simp only [hs, ↓reduceIte] at c; exact c.2 hr
 
 omit h in
-theorem OpBody.finSet {θ x O R d} (c : OpBody θ x O R d) (hr : θ.recs x = true) : FinSet θ O R d := by
+theorem OpBody.finSet {θ x O R d} (c : OpBody θ x O R d) (hr : θ.recursive x = true) : FinSet θ O R d := by
   cases hs : θ.sets x
   · exact .core (c.core hs)
   · exact c.fin hs hr
@@ -776,7 +759,6 @@ theorem SetE.builtin {θ O R x} (hx : x ∈ ["Nat", "Int", "STRING"]) : SetE θ 
 structure NatRecOk (θ : Kinds) (O R : List _root_.String) (f x : _root_.String) (γ : NatGuard) (a b : Expr) : Prop where
   hf : f ∉ reserved
   hfc : θ.fcns f = false
-  flat : θ.flat = false
   hx : x ∉ reserved
   hxR : x ∉ R
   hxf : x ≠ f
@@ -815,7 +797,7 @@ def DefsRep (M : Model U) (ι : _root_.String → U) (θ : Kinds) (Δ : Env) (N 
     (∃ d, Δ.lookup x = some (.expr d []) ∧ Δ'.lookup x = some (.exp (M.den Δ' d)) ∧ Core θ OD RD d ∧ x ∉ RD) ∨
     (∃ ps d G, Δ.lookup x = some (.op ps d []) ∧ Δ'.lookup x = some (.op G) ∧
       ((∀ as, G as = M.den (M.bindParams ps as ++ Δ') d) ∨
-        ((θ.recs x = true ∧ cyclic? Δ x = true) ∧
+        ((θ.recursive x = true ∧ cyclic? Δ x = true) ∧
           ∃ (i : _root_.Nat) (T : (_root_.Nat × List (Arg U) × Moment U → U) → _root_.Nat × List (Arg U) × Moment U → U) (H : _root_.Nat × List (Arg U) × Moment U → U),
           (∀ a, G a.1 a.2 = H (i, a)) ∧
           (∀ a, M.den (M.bindParams ps a.1 ++ Δ') d a.2 = T H (i, a)) ∧
@@ -824,7 +806,7 @@ def DefsRep (M : Model U) (ι : _root_.String → U) (θ : Kinds) (Δ : Env) (N 
             ∃ Δ'', DefsRep M ι θ Δ j Δ'' OD RD ∧ ∀ a, M.den (M.bindParams ps a.1 ++ Δ'') d a.2 = T H' (i, a))) ∧
       ps ≠ [] ∧
       (∀ p ∈ ps, p ∉ reserved) ∧ (∀ p ∈ ps, p ∉ RD) ∧ (∀ p ∈ opsIn ps (θ x), ∀ j, kindAt θ p j = false) ∧
-      (∀ j p, ps[j]? = some p → setAt θ x j = true → θ.sets p = true ∧ θ.recs p = false) ∧
+      (∀ j p, ps[j]? = some p → setAt θ x j = true → θ.sets p = true ∧ θ.recursive p = false) ∧
       OpBody θ x (opsIn ps (θ x) ++ OD) RD d ∧ x ∈ OD) ∨
     (∃ d, Δ.lookup x = some (.expr d []) ∧ Δ'.lookup x = some (.exp (M.den Δ' d)) ∧ SetE θ OD RD d ∧ x ∈ OD ∧
       x ∉ RD) ∨
@@ -900,7 +882,7 @@ def OpMeans (M : Model U) (ι : _root_.String → U) (θ : Kinds) (Δ : Env) (N 
     (ps : List _root_.String) (ks : List Bool) (d : Expr) (OB : List _root_.String) (ρ₀ : Env) (ρ₀' : Scope U)
     (O₀ R₀ : List _root_.String) (G : List (Arg U) → Exp U) : Prop :=
   (∀ as, Fits ks as → G as = M.den (M.bindParams ps as ++ ρ₀') d) ∨
-    (ρ₀ = [] ∧ (∃ y, θ.recs y = true ∧ cyclic? Δ y = true ∧ Δ.lookup y = some (.op ps d [])) ∧ FinSet θ OB R₀ d ∧
+    (ρ₀ = [] ∧ (∃ y, θ.recursive y = true ∧ cyclic? Δ y = true ∧ Δ.lookup y = some (.op ps d [])) ∧ FinSet θ OB R₀ d ∧
       ∃ (i : _root_.Nat) (T : (_root_.Nat × List (Arg U) × Moment U → U) → _root_.Nat × List (Arg U) × Moment U → U) (H : _root_.Nat × List (Arg U) × Moment U → U),
       (∀ a, Fits ks a.1 → G a.1 a.2 = H (i, a)) ∧
       (∀ a, M.den (M.bindParams ps a.1 ++ ρ₀') d a.2 = T H (i, a)) ∧
@@ -933,7 +915,7 @@ inductive EnvRep (M : Model U) (ι : _root_.String → U) (θ : Kinds) (Δ : Env
       (∀ p ∈ ps, p ∉ reserved) → (∀ p ∈ ps, p ∉ R₀) →
       (∀ j, kindAt θ x j = true → ks.getD j false = true ∧ kf.getD j false = true) →
       (∀ p ∈ opsIn ps ks, ∀ j, kindAt θ p j = false) →
-      (∀ j p, ps[j]? = some p → setAt θ x j = true → θ.sets p = true ∧ θ.recs p = false) →
+      (∀ j p, ps[j]? = some p → setAt θ x j = true → θ.sets p = true ∧ θ.recursive p = false) →
       OpMeans M ι θ Δ (N + θ.shift w) ps kf d (opsIn ps ks ++ O₀) ρ₀ ρ₀' O₀ R₀ G →
       OpBody θ x (opsIn ps ks ++ O₀) R₀ d → EnvRep M ι θ Δ w N O₀ R₀ ρ₀ ρ₀' → EnvRep M ι θ Δ w N O R ρ ρ' →
       EnvRep M ι θ Δ w N (x :: O) R ((x, .op ps d ρ₀) :: ρ) ((x, .op G) :: ρ')
@@ -946,7 +928,7 @@ inductive EnvRep (M : Model U) (ι : _root_.String → U) (θ : Kinds) (Δ : Env
   and `F` come from, as `recfcn_app` has them: `L` is the function written `f[x \in S] == b` in a closure `ρc` (its
   scope `ρc'`, at the same depth `N`), state `σc` (`mc`), and `F` is a fixed point of the body's meaning there: `hF`,
   the hypothesis `recfcn_app` asks of `F`. `FcnRep.raise` needs it to move `FcnRep` to a greater depth. -/
-  | fcn {O R f L F ρ₀ ρ ρ' S x b ρc ρc' σc mc} : f ∉ reserved → θ.fcns f = false → θ.flat = false →
+  | fcn {O R f L F ρ₀ ρ ρ' S x b ρc ρc' σc mc} : f ∉ reserved → θ.fcns f = false →
       ρ₀.lookup "$self" = some (.val L) → L.canon = L → FcnRep M ι w N L F →
       x ∉ reserved → x ∉ R → Core θ (f :: O) (f :: R) b → StRep M ι σc mc →
       L = .lazy (.fcn S x (.letIn f [] (.name "$self") b) ρc σc) →
@@ -984,7 +966,7 @@ def OpBound (M : Model U) (ι : _root_.String → U) (θ : Kinds) (Δ : Env)
     (G : List (Arg U) → Exp U) : Prop :=
   ∃ O₀ R₀ ks kf ρ₀', ps ≠ [] ∧ (∀ p ∈ ps, p ∉ reserved) ∧ (∀ p ∈ ps, p ∉ R₀) ∧
     (∀ j, kindAt θ x j = true → ks.getD j false = true ∧ kf.getD j false = true) ∧
-    (∀ p ∈ opsIn ps ks, ∀ j, kindAt θ p j = false) ∧ (∀ j p, ps[j]? = some p → setAt θ x j = true → θ.sets p = true ∧ θ.recs p = false) ∧
+    (∀ p ∈ opsIn ps ks, ∀ j, kindAt θ p j = false) ∧ (∀ j p, ps[j]? = some p → setAt θ x j = true → θ.sets p = true ∧ θ.recursive p = false) ∧
     OpMeans M ι θ Δ (N + θ.shift w) ps kf d (opsIn ps ks ++ O₀) ρ₀ ρ₀' O₀ R₀ G ∧
     OpBody θ x (opsIn ps ks ++ O₀) R₀ d ∧ EnvRep M ι θ Δ w N O₀ R₀ ρ₀ ρ₀'
 
@@ -998,82 +980,23 @@ theorem EnvRep.mono {w N N' O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ
   | op hx hps hp hpR hks hfo hsl hG cd _ _ ih0 ih => exact .op hx hps hp hpR hks hfo hsl (hG.mono (by omega)) cd ih0 ih
   | setExpr hx hR cd _ _ ih0 ih => exact .setExpr hx hR cd ih0 ih
   | self _ ih => exact .self ih
-  | fcn hf hfc hfl hL hc hF hx hxR cb hs hLe hFix _ _ ihc ih => exact .fcn hf hfc hfl hL hc (hF.mono hN) hx hxR cb hs hLe hFix ihc ih
+  | fcn hf hfc hL hc hF hx hxR cb hs hLe hFix _ _ ihc ih => exact .fcn hf hfc hL hc (hF.mono hN) hx hxR cb hs hLe hFix ihc ih
   | recNat hn _ _ ih0 ih => exact .recNat hn ih0 ih
   | fcnLit hf hfc hR hl _ _ ih0 ih => exact .fcnLit hf hfc hR hl ih0 ih
   | hide hx hO _ ih => exact .hide hx hO ih
   | hideVal hx hO _ ih => exact .hideVal hx hO ih
-
-omit h in
-/-- Where no operator is recursive, an operator's meaning does not depend on the depth. -/
-theorem OpMeans.raise (hrec : ∀ x, θ.recs x = false) {N N' ps ks d OB ρ₀ ρ₀' O₀ R₀} {G : List (Arg U) → Exp U}
-    (hm : OpMeans M ι θ Δ N ps ks d OB ρ₀ ρ₀' O₀ R₀ G) : OpMeans M ι θ Δ N' ps ks d OB ρ₀ ρ₀' O₀ R₀ G :=
-  hm.imp id fun hh => by obtain ⟨y, hy, -⟩ := hh.2.1; simp [hrec] at hy
-
-omit h in
-/-- `DefsRep` to a depth holds to a greater one, where no operator is recursive. -/
-theorem DefsRep.raise (hrec : ∀ x, θ.recs x = false) {N N' : _root_.Nat} {Δ' : Scope U} {OD RD : List _root_.String}
-    (hD : DefsRep M ι θ Δ N Δ' OD RD) : DefsRep M ι θ Δ N' Δ' OD RD := by
-  rw [DefsRep.eq_1] at hD ⊢
-  refine ⟨hD.1, hD.2.1, fun x hx => ?_⟩
-  rcases hD.2.2 x hx with h0 | h0 | h0 | ⟨ps, d, G, h1, h2, hG, rest⟩ | h0 | h0 | h0 | h0
-  · exact .inl h0
-  · exact .inr (.inl h0)
-  · exact .inr (.inr (.inl h0))
-  · exact .inr (.inr (.inr (.inl ⟨ps, d, G, h1, h2, hG.imp id fun hh => absurd hh.1.1 (by simp [hrec]), rest⟩)))
-  · exact .inr (.inr (.inr (.inr (.inl h0))))
-  · exact .inr (.inr (.inr (.inr (.inr (.inl h0)))))
-  · exact .inr (.inr (.inr (.inr (.inr (.inr (.inl h0))))))
-  · exact .inr (.inr (.inr (.inr (.inr (.inr (.inr h0))))))
-
-omit h in
-/-- Where an environment reads its depth: a recursive operator's meaning (`DefsRep`, `OpMeans`), and a function ref keeps
-unevaluated (`FcnRep`). Nothing else of `EnvRep` mentions `N`. What each of them gives at a depth `N'`, given at `N`. -/
-structure Raisable (M : Model U) (ι : _root_.String → U) (θ : Kinds) (Δ : Env) (w : World) (N N' : _root_.Nat) : Prop where
-  defs : ∀ {Δ' : Scope U} {OD RD : List _root_.String},
-    DefsRep M ι θ Δ (N + θ.shift w) Δ' OD RD → DefsRep M ι θ Δ (N' + θ.shift w) Δ' OD RD
-  op : ∀ {ps ks d OB ρ₀ ρ₀' O₀ R₀} {G : List (Arg U) → Exp U},
-    OpMeans M ι θ Δ (N + θ.shift w) ps ks d OB ρ₀ ρ₀' O₀ R₀ G → OpMeans M ι θ Δ (N' + θ.shift w) ps ks d OB ρ₀ ρ₀' O₀ R₀ G
-  fcn : θ.flat = false → ∀ {L F}, FcnRep M ι w N L F → FcnRep M ι w N' L F
-
-omit h in
-/-- What names stand for at a depth `N` they stand for at `N'`, where each place that reads the depth is raised
-(`Raisable`). -/
-theorem EnvRep.raise_of {w N N' O R} (hz : Raisable M ι θ Δ w N N') {ρ : Env} {ρ' : Scope U}
-    (hr : EnvRep M ι θ Δ w N O R ρ ρ') : EnvRep M ι θ Δ w N' O R ρ ρ' := by
-  induction hr with
-  | nil hD => exact .nil (hz.defs hD)
-  | val hx hR r _ ih => exact .val hx hR r ih
-  | expr hx hR cd _ _ ih0 ih => exact .expr hx hR cd ih0 ih
-  | op hx hps hp hpR hks hfo hsl hG cd _ _ ih0 ih => exact .op hx hps hp hpR hks hfo hsl (hz.op hG) cd ih0 ih
-  | setExpr hx hR cd _ _ ih0 ih => exact .setExpr hx hR cd ih0 ih
-  | self _ ih => exact .self ih
-  | fcn hf hfc hfl hL hc hN hx hxR cb hs hLe hFix _ _ ihc ih =>
-    exact .fcn hf hfc hfl hL hc (hz.fcn hfl hN) hx hxR cb hs hLe hFix ihc ih
-  | recNat hn _ _ ih0 ih => exact .recNat hn ih0 ih
-  | fcnLit hf hfc hR hl _ _ ih0 ih => exact .fcnLit hf hfc hR hl ih0 ih
-  | hide hx hO _ ih => exact .hide hx hO ih
-  | hideVal hx hO _ ih => exact .hideVal hx hO ih
-
-omit h in
-/-- Where the module has no recursive function or operator (`Kinds.flat`, `Kinds.enab`), what names stand for does not depend on
-the depth. -/
-theorem EnvRep.raise (hflat : θ.flat = true) (henab : θ.enab = true) {w N O R} {ρ : Env} {ρ' : Scope U}
-    (hr : EnvRep M ι θ Δ w N O R ρ ρ') (N' : _root_.Nat) : EnvRep M ι θ Δ w N' O R ρ ρ' :=
-  hr.raise_of ⟨fun hD => hD.raise (θ.recs_enab henab), fun hm => hm.raise (θ.recs_enab henab),
-    fun hfl => absurd hfl (by simp [hflat])⟩
 
 omit h in
 /-- Where ref answers `ENABLED A` or `A \cdot B` of actions of the fragment, the world answers as every model does. Ref's
 answer is the search of a world with no answer of its own, at a depth of its own (`enabledAt`, `cdotBy`): not one
 `eval_rep`'s induction on depth reaches, so `eval_rep` asks it of the world (`enabledOk_oracle`). -/
 def EnabledOk (M : Model U) (ι : _root_.String → U) (θ : Kinds) (Δ : Env) (w : World) : Prop :=
-  ((θ.enab = true ∨ θ.flat = true) → ∀ {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U},
+  (θ.search = true → ∀ {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U},
     StRep M ι σ m → ∀ {ρ : Env} {ρ' : Scope U} {A : Expr} {v : Val}, EnvRep M ι θ Δ w N O R ρ ρ' → Core θ O R A →
     (tie Oracle.exec w n).eval σ ρ (.op "ENABLED" [A]) = .ok v → Rep M ι v (M.den ρ' (.op "ENABLED" [A]) m)) ∧
   (∀ {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U},
     StRep M ι σ m → ∀ {ρ : Env} {ρ' : Scope U} {A B : Expr} {v : Val},
-    (θ.enab = true ∨ θ.flat = true) →
+    θ.search = true →
     EnvRep M ι θ Δ w N O R ρ ρ' → Core θ O R A →
     Core θ O R B → (tie Oracle.exec w n).eval σ ρ (.op "\\cdot" [A, B]) = .ok v →
     Rep M ι v (M.den ρ' (.op "\\cdot" [A, B]) m))
@@ -1188,7 +1111,7 @@ theorem EnvRep.lookup {w N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ 
   | self _ ih =>
     have : (x == "$self") = false := by simp; rintro rfl; exact hx (by simp [reserved])
     simp only [List.lookup, this]; exact ih
-  | @fcn O R f L F ρ₀ ρ ρ' _ _ _ _ _ _ _ _ hfc _ hL hc hF _ _ _ _ _ _ _ _ _ ih =>
+  | @fcn O R f L F ρ₀ ρ ρ' _ _ _ _ _ _ _ _ hfc hL hc hF _ _ _ _ _ _ _ _ _ ih =>
     simp only [List.lookup]
     by_cases e : x = f
     · subst e; exact .inr (.inr (.inr (.inr (.inr (.inl ⟨L, F, ρ₀, by simp, hL, hc, by simp, hF, .head _, .head _, hfc⟩)))))
@@ -1313,7 +1236,7 @@ theorem EnvRep.lookup_prelude {w N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep 
   | self _ ih =>
     have : (o == "$self") = false := by simpa using hs
     simp only [List.lookup, this]; exact ih
-  | @fcn _ _ y _ _ _ _ _ _ _ _ _ _ _ _ hy _ _ _ _ _ _ _ _ _ _ _ _ _ _ ih =>
+  | @fcn _ _ y _ _ _ _ _ _ _ _ _ _ _ _ hy _ _ _ _ _ _ _ _ _ _ _ _ _ ih =>
     have : (o == y) = false := by simp; rintro rfl; exact hy ho
     simp only [List.lookup, this]; exact ih
   | @recNat _ _ _ _ y _ _ _ _ _ _ _ _ hn _ _ _ ih =>
@@ -1392,7 +1315,7 @@ theorem EnvRep.ops {w N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ 
     · exact hx
     · exact ih y hy
   | self _ ih => exact ih
-  | fcn hx _ _ _ _ _ _ _ _ _ _ _ _ _ _ ih =>
+  | fcn hx _ _ _ _ _ _ _ _ _ _ _ _ _ ih =>
     intro y hy
     rcases List.mem_cons.1 hy with rfl | hy
     · exact hx
@@ -1912,7 +1835,7 @@ theorem den_pred {O R : List _root_.String} {e : Expr} (ce : Core θ O R e) {k f
       rw [List.map_congr_left fun k' hk' => den_pred (ck q hq k' hk') (hk q hq k' hk') a]
       congr 1; funext old
       rw [den_pred (cv q hq) (hv q hq) (a.cons _ h1 h2 (by decide) (by decide))]
-  | @Core.recfcn _ _ _ y g s b hy _ hg _ cs cb _ =>
+  | @Core.recfcn _ _ _ y g s b hy _ hg _ cs cb =>
     cases hp with
     | bind _ _ _ hb => cases hb with | letIn _ _ _ _ hd _ => cases hd with | name _ h => exact absurd rfl h
     | recfcn h1 h2 h3 h4 hs hb =>
@@ -1930,7 +1853,7 @@ theorem den_pred {O R : List _root_.String} {e : Expr} (ce : Core θ O R e) {k f
           (ne_of_reserved a.hx (by simp [reserved])).symm (by decide) (by decide)).cons _ h1 h2 (nr hy).1 (nr hy).2).cons
           _ h3 h4 (nr hg).1 (nr hg).2)
       rw [den, den]; simp only [hS, hB]
-  | @Core.recfcnSet _ _ _ y g s b hy _ hg _ cs _ cb _ =>
+  | @Core.recfcnSet _ _ _ y g s b hy _ hg _ cs _ cb =>
     cases hp with
     | bind _ _ _ hb => cases hb with | letIn _ _ _ _ hd _ => cases hd with | name _ h => exact absurd rfl h
     | recfcn h1 h2 h3 h4 hs hb =>
@@ -1948,7 +1871,7 @@ theorem den_pred {O R : List _root_.String} {e : Expr} (ce : Core θ O R e) {k f
           (ne_of_reserved a.hx (by simp [reserved])).symm (by decide) (by decide)).cons _ h1 h2 (nr hy).1 (nr hy).2).cons
           _ h3 h4 (nr hg).1 (nr hg).2)
       rw [den, den]; simp only [hS, hB]
-  | @Core.letRecNat _ _ _ g y γ a' b' body hg _ hy _ _ cI _ _ cb _ =>
+  | @Core.letRecNat _ _ _ g y γ a' b' body hg _ hy _ _ cI _ _ cb =>
     cases hp with
     | letIn h1 h2 _ _ hd hb =>
       unfold natRec at hd
@@ -2539,7 +2462,7 @@ theorem EnvRep.zipCall {O' w n N} {O R O₀ R₀ : List _root_.String} {ρ ρ₀
     (∀ a ∈ args, ∀ g, a = .name g → opArgLike O a = false → g ∉ ["Nat", "Int", "STRING"] → Core θ O R a) →
     (∀ j qs b, args[j]? = some (.lambda qs b) → sa j = false → Core θ O R b) →
     (∀ j qs b, args[j]? = some (.lambda qs b) → sa j = true → SetE θ O R b) →
-    (∀ j p, ps[j]? = some p → sa j = true → θ.sets p = true ∧ θ.recs p = false) →
+    (∀ j p, ps[j]? = some p → sa j = true → θ.sets p = true ∧ θ.recursive p = false) →
     (∀ j a, args[j]? = some a → opArgLike O a = true → ks.getD j false = true ∧ OpArgOk θ R a) →
     EnvRep M ι θ Δ w N (opsIn ps ks ++ O₀) R₀ (ps.zip (args.map ((tie O' w n).arg ρ)) ++ ρ₀)
       (M.bindParams ps (M.denArgs ρ' args) ++ ρ₀')
@@ -2635,7 +2558,7 @@ theorem EnvRep.callBound {O' w n N O R o} {args : List Expr} {ρ : Env} {ρ' : S
     (hl : ps.length = args.length) :
     ∃ O₁ R₁ σ', OpBody θ o O₁ R₁ d ∧ EnvRep M ι θ Δ w N O₁ R₁ (ps.zip (args.map ((tie O' w n).arg ρ)) ++ ρ₀) σ' ∧
       (M.den ρ' (.op o args) = M.den σ' d ∨
-        (ρ₀ = [] ∧ (∃ y, θ.recs y = true ∧ cyclic? Δ y = true ∧ Δ.lookup y = some (.op ps d [])) ∧ FinSet θ O₁ R₁ d ∧
+        (ρ₀ = [] ∧ (∃ y, θ.recursive y = true ∧ cyclic? Δ y = true ∧ Δ.lookup y = some (.op ps d [])) ∧ FinSet θ O₁ R₁ d ∧
           ∃ (i : _root_.Nat) (T : (_root_.Nat × List (Arg U) × Moment U → U) → _root_.Nat × List (Arg U) × Moment U → U) (H : _root_.Nat × List (Arg U) × Moment U → U),
           (∀ m, M.den ρ' (.op o args) m = H (i, M.denArgs ρ' args, m)) ∧
           (∀ b v, fixedAt T (N + θ.shift w) b = some v → H b = v) ∧
@@ -3438,9 +3361,9 @@ variable {n N : _root_.Nat}
     EnvRep M ι θ Δ w N' O R ρ ρ' → Core θ O R e → (tie Oracle.exec w j).ev σ ρ e = .ok v → Rep M ι v (M.den ρ' e m))
   {O R : List _root_.String} {σ : St} {m : Moment U} (hs : StRep M ι σ m) {ρ : Env} {ρ' : Scope U}
   (hr : EnvRep M ι θ Δ w N O R ρ ρ') (hN : n ≤ N) {x f : _root_.String} {b : Expr}
-  (hx : x ∉ reserved) (hxR : x ∉ R) (hf : f ∉ reserved) (hfc : θ.fcns f = false) (hfl : θ.flat = false)
+  (hx : x ∉ reserved) (hxR : x ∉ R) (hf : f ∉ reserved) (hfc : θ.fcns f = false)
   (cb : Core θ (f :: O) (f :: R) b)
-include ihLow hs hr hN hx hxR hf hfc hfl cb
+include ihLow hs hr hN hx hxR hf hfc cb
 
 omit hι hw hv in
 /-- Where ref applies a recursive function it keeps unevaluated, it gives
@@ -3479,7 +3402,7 @@ theorem recfcn_app {S : Val} (F : U)
         simp [den, List.lookup, hsx]
       rw [hd]
       refine ihLow i (by omega) i (Nat.le_refl _) σ m hs _ _ b r₀ ?_ cb e1
-      refine .fcn hf hfc hfl (by simp [List.lookup, hsx]) (by unfold Val.canon; rfl)
+      refine .fcn hf hfc (by simp [List.lookup, hsx]) (by unfold Val.canon; rfl)
         (fun k' hk' a' A' r' ca' ra' ev' => hF k' a' A' r' ca' ra' ev' (IH k' (by omega) (by omega) a' A' r' ca' ra' ev'))
         hx hxR cb hs rfl hF (hr.mono (by omega)) ?_
       exact .val hx hxR ra (.self (hr.mono (by omega)))
@@ -3494,7 +3417,7 @@ theorem recfcn_rep {l : List Val} (hl : ∀ u ∈ l, Ground u ∧ M.Wf ι u) (hc
       M.den ((x, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ') (.letIn f [] (.name "$self") b) m)) := by
   unfold Ctx.force at ev
   dsimp only at ev
-  have app := recfcn_app h ihLow hs hr hN hx hxR hf hfc hfl cb (S := .set l)
+  have app := recfcn_app h ihLow hs hr hN hx hxR hf hfc cb (S := .set l)
   generalize hL : Val.lazy (.fcn (.set l) x (.letIn f [] (.name "$self") b) ρ σ) = L at ev app
   obtain ⟨g, eg, e⟩ := bind_ok ev
   obtain ⟨hgl, hgv⟩ := mapM_pair eg
@@ -3660,7 +3583,7 @@ theorem natRec_rep {γ : NatGuard} {a' b' : Expr} (hb : b = natIf x γ a' b') (h
       obtain ⟨em, -⟩ := app_lazy_ok ek
       have hA : M.holds (M.mem A M.Nat) := by rw [ra.2.2]; exact (memRep_nat h hι (K := j) j (Nat.le_refl _) a true ra.1 ra.2.1 em).1 rfl
       rw [fix, Fcn_apply h hA]; exact rb
-  exact hF k va A r ca ra ev (recfcn_app h ihLow hs hr hN hx hxR hf hfc hfl cb F hF k hk va A r ca ra ev)
+  exact hF k va A r ca ra ev (recfcn_app h ihLow hs hr hN hx hxR hf hfc cb F hF k hk va A r ca ra ev)
 
 end recfcn
 
@@ -3674,7 +3597,7 @@ theorem FcnRep.raise
     (ihLow : ∀ j N', j ≤ N' → ∀ {O R} σ m, StRep M ι σ m → ∀ ρ ρ' e v,
       EnvRep M ι θ Δ w N' O R ρ ρ' → Core θ O R e → (tie Oracle.exec w j).ev σ ρ e = .ok v → Rep M ι v (M.den ρ' e m))
     {O R : List _root_.String} {S : Val} {x f : _root_.String} {b : Expr} {ρc : Env} {ρc' : Scope U} {σc : St} {mc : Moment U}
-    {L : Val} {F : U} (hx : x ∉ reserved) (hxR : x ∉ R) (hf : f ∉ reserved) (hfc : θ.fcns f = false) (hfl : θ.flat = false)
+    {L : Val} {F : U} (hx : x ∉ reserved) (hxR : x ∉ R) (hf : f ∉ reserved) (hfc : θ.fcns f = false)
     (cb : Core θ (f :: O) (f :: R) b) (hs : StRep M ι σc mc)
     (hLe : L = .lazy (.fcn S x (.letIn f [] (.name "$self") b) ρc σc))
     (hF : ∀ k a A r, Canon a → Rep M ι a A → (tie Oracle.exec w k).app L a = .ok r →
@@ -3688,34 +3611,7 @@ theorem FcnRep.raise
   · exact hN k hkN a A r ca ra ev
   · exact hF k a A r ca ra ev
       (recfcn_app h (n := k) (fun j hj N' hj' {_ _} σ m hs ρ ρ' e v hr ce ev => ihLow j N' hj' σ m hs ρ ρ' e v hr ce ev)
-        hs hrK (by omega) hx hxR hf hfc hfl cb F hF k (Nat.le_refl _) a A r ca ra ev)
-
-omit hι hw hv in
-/-- **`EnvRep.raise` beside recursive functions.** Where no operator is recursive (`θ.recs`), an environment holding
-recursive functions too stands for what it stands for at any depth: the function's closure is raised, being smaller
-(`EnvRep.fcn` keeps it), then `FcnRep.raise`. `EnvRep.raise` is this where the module is `Kinds.flat`, with no recursive
-function to raise. -/
-theorem EnvRep.raiseFcn (hrec : ∀ x, θ.recs x = false)
-    (ihLow : ∀ j N', j ≤ N' → ∀ {O R} σ m, StRep M ι σ m → ∀ ρ ρ' e v,
-      EnvRep M ι θ Δ w N' O R ρ ρ' → Core θ O R e → (tie Oracle.exec w j).ev σ ρ e = .ok v → Rep M ι v (M.den ρ' e m))
-    {N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ w N O R ρ ρ') (K : _root_.Nat) :
-    EnvRep M ι θ Δ w K O R ρ ρ' := by
-  induction hr with
-  | nil hD => exact .nil (hD.raise hrec)
-  | val hx hR r _ ih => exact .val hx hR r ih
-  | expr hx hR cd _ _ ih0 ih => exact .expr hx hR cd ih0 ih
-  | op hx hps hp hpR hks hfo hsl hG cd _ _ ih0 ih => exact .op hx hps hp hpR hks hfo hsl (hG.raise hrec) cd ih0 ih
-  | setExpr hx hR cd _ _ ih0 ih => exact .setExpr hx hR cd ih0 ih
-  | self _ ih => exact .self ih
-  | fcn hf hfc hfl hL hc hN hx hxR cb hs hLe hFix _ _ ihc ih =>
-    refine .fcn hf hfc hfl hL hc ?_ hx hxR cb hs hLe hFix ihc ih
-    by_cases hNK : N ≤ K
-    · exact FcnRep.raise h ihLow hx hxR hf hfc hfl cb hs hLe hFix hNK hN ihc
-    · exact hN.mono (by omega)
-  | recNat hn _ _ ih0 ih => exact .recNat hn ih0 ih
-  | fcnLit hf hfc hR hl _ _ ih0 ih => exact .fcnLit hf hfc hR hl ih0 ih
-  | hide hx hO _ ih => exact .hide hx hO ih
-  | hideVal hx hO _ ih => exact .hideVal hx hO ih
+        hs hrK (by omega) hx hxR hf hfc cb F hF k (Nat.le_refl _) a A r ca ra ev)
 
 omit hw hv in
 /-- A binder over a set with nothing kept unevaluated, of its body's values. -/

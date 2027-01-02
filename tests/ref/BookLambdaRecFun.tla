@@ -1,6 +1,6 @@
 ---- MODULE BookLambdaRecFun ----
 \* BookLambdaRec beside a recursive function that is read too (Count, by Next), where \cdot is read beside a recursive operator:
-\* the function is not of the fragment there, so the module is not proved.
+\* manyan-sem proof covers it, as it does BookLambdaRec.
 EXTENDS Naturals
 -------- MODULE N --------
 VARIABLES u, v

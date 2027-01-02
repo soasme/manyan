@@ -4,8 +4,8 @@ import Manyanlib.Ref.Spec.Fragment
 # Depth of a recursive function's representation: what is asked, stated before any proof
 
 `EnvRep.fcn` carries `FcnRep M ι w N L F` (Fragment.lean), which covers applications below depth `N` only.
-`EnvRep.raise` moves an environment to the deeper depth the ENABLED search uses, and is missing for an
-environment that holds a recursive function (`PrimedEnabledRecIn`, `PrimedEnabledRecCall`).
+`EnvRep.blind` moves an environment to the deeper depth the ENABLED search uses, raising each recursive function it holds
+(`FcnRep.raise`; `PrimedEnabledRecIn`, `PrimedEnabledRecCall`).
 
 Route A asked for depth monotonicity upward. The statements are below, as `Prop`s; `FcnRep.monoUp_vacuous`
 shows the first of them cannot be proved, since it would make every `FcnRep` true.

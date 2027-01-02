@@ -208,11 +208,11 @@ theorem quantB_eq : ∀ {b : Binder}, quantB b = true → b = .all ∨ b = .ex �
 /-- Whether each parameter of `ps` that `x` may be passed a set-valued operator for is a set (`setAt`). -/
 def parSets? (θ : Kinds) (x : _root_.String) (ps : List _root_.String) : Bool :=
   (List.range ps.length).all fun j => match ps[j]? with
-    | some p => !setAt θ x j || (θ.sets p && !θ.recs p)
+    | some p => !setAt θ x j || (θ.sets p && !θ.recursive p)
     | none => true
 
 theorem parSets?_sound {θ : Kinds} {x : _root_.String} {ps : List _root_.String} (h : parSets? θ x ps = true) :
-    ∀ j p, ps[j]? = some p → setAt θ x j = true → θ.sets p = true ∧ θ.recs p = false := by
+    ∀ j p, ps[j]? = some p → setAt θ x j = true → θ.sets p = true ∧ θ.recursive p = false := by
   intro j p hp hs
   simp only [parSets?, List.all_eq_true, List.mem_range] at h
   have := h j (List.getElem?_eq_some_iff.1 hp).1
@@ -320,7 +320,7 @@ def core? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
     (decide (o ∈ O) && !decide (o ∈ R) && !θ.sets o && kindsFit? θ O R o args && argsKind? θ O R o 0 args &&
       (args.attach.all fun ⟨a, _⟩ => opArgLike O a || setE? θ O R a) && lamsOk? θ O R o 0 args) ||
     match args with
-    | [a] => ((o == "'" || o == "UNCHANGED") && core? θ O R a) || (o == "ENABLED" && (θ.enab || θ.flat) && core? θ O R a) ||
+    | [a] => ((o == "'" || o == "UNCHANGED") && core? θ O R a) || (o == "ENABLED" && θ.search && core? θ O R a) ||
         ((o == "Cardinality" || o == "IsFiniteSet" || o == "PrintT") && setE? θ O R a)
     | [a, b] => ((o == "\\in" || o == "\\notin") && core? θ O R a && setE? θ O R b) ||
         (o == "\\subseteq" && setE? θ O R a && setE? θ O R b) ||
@@ -330,7 +330,7 @@ def core? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
         ((o == "=" || o == "#") && partL? θ O R a && partL? θ O R b) ||
         ((o == "\\in" || o == "\\notin") && partE? θ O R a && partMem? θ O R b) ||
         ((o == "=" || o == "#") && setsM? θ O R a && setsM? θ O R b) ||
-        (o == "\\cdot" && (θ.enab || θ.flat) && core? θ O R a && core? θ O R b) ||
+        (o == "\\cdot" && θ.search && core? θ O R a && core? θ O R b) ||
         match a with
         | .name f => o == "app" && decide (f ∈ O) && decide (f ∈ R) && core? θ O R b
         | .except _ _ => o == "app" && fcnE? θ O R a && core? θ O R b
@@ -348,7 +348,7 @@ def core? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
     match b with
     | .recfcn =>
       match body with
-      | .letIn f ps (.name z) b' => ps.isEmpty && z == "$self" && !decide (f ∈ reserved) && !θ.fcns f && !θ.flat &&
+      | .letIn f ps (.name z) b' => ps.isEmpty && z == "$self" && !decide (f ∈ reserved) && !θ.fcns f &&
           (core? θ O R s || (setE? θ O R s && !(Expr.letIn f [] (.name "$self") b').byPred y)) &&
           core? θ (f :: O) (f :: R) b'
       | _ => false
@@ -365,11 +365,11 @@ def core? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
       | .bind .fcn y s' e' => !decide (x ∈ R) && θ.fcns x && !decide (y ∈ reserved) && !decide (y ∈ exceptNames) &&
           !decide (y ∈ R) && setE? θ O R s' && core? θ O R e' && !mentions? "$self" e' && core? θ (x :: O) (x :: R) body
       | .bind .recfcn y (.name nat) (.letIn g qs (.name self) i) =>
-        nat == "Nat" && g == x && qs.isEmpty && self == "$self" && !θ.fcns g && !θ.flat && !decide (y ∈ reserved) && !decide (y ∈ R) &&
+        nat == "Nat" && g == x && qs.isEmpty && self == "$self" && !θ.fcns g && !decide (y ∈ reserved) && !decide (y ∈ R) &&
           y != x && core? θ (x :: O) (x :: R) i && core? θ (x :: O) (x :: R) body && natBody? x y i
       | _ => false
     else ps.all (fun p => !decide (p ∈ reserved) && !decide (p ∈ R)) && (opsIn ps (θ x)).all (firstOrder? θ) && parSets? θ x ps &&
-      (if θ.sets x then !θ.recs x && setE? θ (opsIn ps (θ x) ++ O) R d else core? θ (opsIn ps (θ x) ++ O) R d) &&
+      (if θ.sets x then !θ.recursive x && setE? θ (opsIn ps (θ x) ++ O) R d else core? θ (opsIn ps (θ x) ++ O) R d) &&
         core? θ (x :: O) R body
   | .record fs => fs.attach.all fun ⟨fe, _⟩ => core? θ O R fe.2
   | .except f us => !decide ("@" ∈ R) && core? θ O R f &&
@@ -431,7 +431,7 @@ def setE? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
       (!decide (x ∈ R) && core? θ O R d && setE? θ O R body) ||
       (!decide (x ∈ R) && setE? θ O R d && setE? θ (x :: O) R body)
     else ps.all (fun p => !decide (p ∈ reserved) && !decide (p ∈ R)) && (opsIn ps (θ x)).all (firstOrder? θ) && parSets? θ x ps &&
-      (if θ.sets x then !θ.recs x && setE? θ (opsIn ps (θ x) ++ O) R d else core? θ (opsIn ps (θ x) ++ O) R d) &&
+      (if θ.sets x then !θ.recursive x && setE? θ (opsIn ps (θ x) ++ O) R d else core? θ (opsIn ps (θ x) ++ O) R d) &&
         setE? θ (x :: O) R body
   | .case arms other => core? θ O R (.case arms other) ||
       ((arms.attach.all fun ⟨a, _⟩ => core? θ O R a.1 && setE? θ O R a.2) &&
@@ -506,7 +506,7 @@ def partE? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
   | .except f [([k], c)] => partE? θ O R f && core? θ O R k && (isAt c || setE? θ O R c && plain c)
   | .letIn x ps d body => !ps.isEmpty && !decide (x ∈ reserved) &&
     ps.all (fun p => !decide (p ∈ reserved) && !decide (p ∈ R)) && (opsIn ps (θ x)).all (firstOrder? θ) && parSets? θ x ps &&
-      (if θ.sets x then !θ.recs x && setE? θ (opsIn ps (θ x) ++ O) R d else core? θ (opsIn ps (θ x) ++ O) R d) &&
+      (if θ.sets x then !θ.recursive x && setE? θ (opsIn ps (θ x) ++ O) R d else core? θ (opsIn ps (θ x) ++ O) R d) &&
       partE? θ (x :: O) R body
   | _ => false
 termination_by e => (sizeOf e, 3)
@@ -896,11 +896,11 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
             · rename_i f ps z b'
               simp only [Bool.and_eq_true, beq_iff_eq, List.isEmpty_iff, Bool.not_eq_true',
                 decide_eq_false_iff_not] at h
-              obtain ⟨⟨⟨⟨⟨⟨rfl, rfl⟩, hf⟩, hfc⟩, hfl⟩, hcs⟩, hcb⟩ := h
+              obtain ⟨⟨⟨⟨⟨rfl, rfl⟩, hf⟩, hfc⟩, hcs⟩, hcb⟩ := h
               rcases Bool.or_eq_true_iff.1 hcs with hcs | hcs
-              · exact .recfcn hy hyR hf hfc (ihc O R s hs hcs) (ihc _ _ b' (by simp at hb; omega) hcb) hfl
+              · exact .recfcn hy hyR hf hfc (ihc O R s hs hcs) (ihc _ _ b' (by simp at hb; omega) hcb)
               · simp only [Bool.and_eq_true, Bool.not_eq_true'] at hcs
-                exact .recfcnSet hy hyR hf hfc (ihs O R s hs hcs.1) hcs.2 (ihc _ _ b' (by simp at hb; omega) hcb) hfl
+                exact .recfcnSet hy hyR hf hfc (ihs O R s hs hcs.1) hcs.2 (ihc _ _ b' (by simp at hb; omega) hcb)
             · cases h
           · simp only [Bool.and_eq_true] at h
             exact .select hy hyR (ihc O R s hs h.1) (ihc O R body hb h.2)
@@ -945,10 +945,10 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
             · rename_i y nat g qs self i
               simp only [Bool.and_eq_true, beq_iff_eq, List.isEmpty_iff, Bool.not_eq_true',
                 decide_eq_false_iff_not, bne_iff_ne, ne_eq] at h
-              obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩, hfc⟩, hfl⟩, hy⟩, hyR⟩, hyx⟩, hci⟩, hcb⟩, h⟩ := h
+              obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩, hfc⟩, hy⟩, hyR⟩, hyx⟩, hci⟩, hcb⟩, h⟩ := h
               have hi : sizeOf i < n := by simp at hd ⊢; omega
               obtain ⟨γ, a, b, rfl, pa, pb⟩ := natBody?_sound h
-              exact (Core.letRecNat hx hfc hy hyR hyx (ihc _ _ (natIf y γ a b) hi hci) pa pb (ihc _ _ body hb hcb) hfl :
+              exact (Core.letRecNat hx hfc hy hyR hyx (ihc _ _ (natIf y γ a b) hi hci) pa pb (ihc _ _ body hb hcb) :
                 Core θ O R (.letIn g [] (natRec g y γ a b) body))
             · cases h
         · rename_i hps
@@ -1216,7 +1216,7 @@ theorem fcnE?_sound {O R : List _root_.String} {e : Expr} (h : fcnE? θ O R e = 
 /-- Whether `e` is of `FinSet θ O R`. -/
 def finSet? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
   | .op o args => core? θ O R (.op o args) ||
-    (θ.sets o && θ.recs o && decide (o ∈ O) && !decide (o ∈ R) && kindsFit? θ O R o args &&
+    (θ.sets o && θ.recursive o && decide (o ∈ O) && !decide (o ∈ R) && kindsFit? θ O R o args &&
       (List.range args.length).all (fun j => !setAt θ o j) &&
       args.attach.all fun ⟨a, _⟩ =>
         if opArgLike O a then (match a with | .lambda _ b => core? θ O R b | _ => true) else core? θ O R a) ||
@@ -1351,7 +1351,7 @@ def spanNamesFrom (body : Expr) :
   | seen, r :: rest => (if mentions? r.1 body then (r :: seen).map (·.1) else []) ++ spanNamesFrom body (r :: seen) rest
 
 /-- The names of definitions from one that mentions a definition at or
-after it to that definition: those `spanOk?` asks to be of `θ.recs`. -/
+after it to that definition: those `spanOk?` asks to be of `θ.recursive`. -/
 def spanNames : List (_root_.String × List _root_.String × Expr) → List _root_.String
   | [] => []
   | q :: post => spanNamesFrom q.2.2 [] (q :: post) ++ spanNames post
@@ -1381,7 +1381,7 @@ theorem laterOk?_sound : ∀ {defs : List (_root_.String × List _root_.String �
 /-- Whether `d` is `f[y \in Nat] == IF y = 0 THEN a ELSE b` (or `IF y < c`) as `NatRecOk` asks. -/
 def natRecOk? (θ : Kinds) (O R : List _root_.String) (f : _root_.String) : Expr → Bool
   | .bind .recfcn y (.name nat) (.letIn g qs (.name self) i) =>
-    nat == "Nat" && g == f && qs.isEmpty && self == "$self" && !decide (f ∈ reserved) && !θ.fcns f && !θ.flat && !decide (y ∈ reserved) &&
+    nat == "Nat" && g == f && qs.isEmpty && self == "$self" && !decide (f ∈ reserved) && !θ.fcns f && !decide (y ∈ reserved) &&
       !decide (y ∈ R) && y != f && core? θ (f :: O) (f :: R) i && natBody? f y i
   | _ => false
 
@@ -1392,10 +1392,10 @@ theorem natRecOk?_sound {O R : List _root_.String} {f : _root_.String} {d : Expr
   · rename_i y nat g qs self i
     simp only [Bool.and_eq_true, beq_iff_eq, List.isEmpty_iff, Bool.not_eq_true', decide_eq_false_iff_not,
       bne_iff_ne, ne_eq] at h
-    obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hn, hg⟩, hq⟩, hs⟩, hf⟩, hfc⟩, hfl⟩, hy⟩, hyR⟩, hyf⟩, hci⟩, h⟩ := h
+    obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hn, hg⟩, hq⟩, hs⟩, hf⟩, hfc⟩, hy⟩, hyR⟩, hyf⟩, hci⟩, h⟩ := h
     subst hn hg hq hs
     obtain ⟨γ, a, b, rfl, pa, pb⟩ := natBody?_sound h
-    exact ⟨y, γ, a, b, rfl, hf, hfc, hfl, hy, hyR, hyf, core?_sound hci, pa, pb⟩
+    exact ⟨y, γ, a, b, rfl, hf, hfc, hy, hyR, hyf, core?_sound hci, pa, pb⟩
   · cases h
 
 /-- Whether a value has nothing kept unevaluated and is written its one way. -/
@@ -1565,7 +1565,7 @@ def defOk? (θ : Kinds) (defs : List (_root_.String × List _root_.String × Exp
     (S Rs : List _root_.String) (q : _root_.String × List _root_.String × Expr) : Bool :=
   ((core? θ (opsIn q.2.1 (θ q.1) ++ opsOf defs S) Rs q.2.2 ||
       !q.2.1.isEmpty && θ.sets q.1 && setE? θ (opsIn q.2.1 (θ q.1) ++ opsOf defs S) Rs q.2.2 &&
-        (!θ.recs q.1 || finSet? θ (opsIn q.2.1 (θ q.1) ++ opsOf defs S) Rs q.2.2)) &&
+        (!θ.recursive q.1 || finSet? θ (opsIn q.2.1 (θ q.1) ++ opsOf defs S) Rs q.2.2)) &&
       (opsIn q.2.1 (θ q.1)).all (firstOrder? θ) && parSets? θ q.1 q.2.1 && !decide (q.1 ∈ Rs)) ||
     (q.2.1.isEmpty && decide (q.1 ∈ S) && setE? θ (opsOf defs S) Rs q.2.2 && !decide (q.1 ∈ Rs)) ||
     (q.2.1.isEmpty && decide (q.1 ∈ S) && decide (q.1 ∈ Rs) && natRecOk? θ (opsOf defs S) Rs q.1 q.2.2) ||
@@ -1583,7 +1583,7 @@ def modOk? (θ : Kinds) (Γ : List (_root_.String × Val)) (defs : List (_root_.
   defs.all (fun q => q.2.1.all fun p => !decide (p ∈ defs.map (·.1))) &&
   Rs.all (fun x => decide (x ∈ defs.map (·.1))) &&
   defs.all (defOk? θ defs S Rs) &&
-  spanOk? (fun p => !p.2.1.isEmpty && θ.recs p.1 && cyclic? (constEnv Γ ++ defsEnv defs) p.1) (fixPair? θ (opsOf defs S) Rs) defs
+  spanOk? (fun p => !p.2.1.isEmpty && θ.recursive p.1 && cyclic? (constEnv Γ ++ defsEnv defs) p.1) (fixPair? θ (opsOf defs S) Rs) defs
 
 theorem modOk?_sound {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
     {vars S Rs : List _root_.String} (h : modOk? θ Γ defs vars S Rs = true) : ModOk θ Γ defs vars S Rs := by
@@ -1592,7 +1592,7 @@ theorem modOk?_sound {Γ : List (_root_.String × Val)} {defs : List (_root_.Str
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨hv, hΓ⟩, hdep⟩, hn⟩, hr⟩, hpa⟩, hRs⟩, hc⟩, hm⟩ := h
   have hmm : ∀ g ∈ runsBy (fun q : _root_.String × List _root_.String × Expr => [q.1]) (fun y q => Mentions y q.2.2) defs,
     (∃ q ∈ g, ∃ y ∈ g.flatMap (fun q : _root_.String × List _root_.String × Expr => [q.1]), Mentions y q.2.2) →
-      (∀ q ∈ g, q.2.1 ≠ [] ∧ θ.recs q.1 = true ∧ cyclic? (constEnv Γ ++ defsEnv defs) q.1 = true) ∨
+      (∀ q ∈ g, q.2.1 ≠ [] ∧ θ.recursive q.1 = true ∧ cyclic? (constEnv Γ ++ defsEnv defs) q.1 = true) ∨
         FixRun θ (opsOf defs S) Rs g := by
     intro g hg hrun
     have hok1 : ∀ A B, fixPair? θ (opsOf defs S) Rs A B = true → A.2.1 = [] ∧ B.2.1 = [] := fun A B hAB => by
@@ -1600,7 +1600,7 @@ theorem modOk?_sound {Γ : List (_root_.String × Val)} {defs : List (_root_.Str
       simp only [fixRunDefs, List.cons.injEq, and_true] at hg'
       rw [hg'.1, hg'.2]; exact ⟨rfl, rfl⟩
     rcases span_runs (fun q : _root_.String × List _root_.String × Expr => [q.1]) (fun y q => Mentions y q.2.2)
-      (fun p => (!p.2.1.isEmpty && θ.recs p.1 && cyclic? (constEnv Γ ++ defsEnv defs) p.1) = true)
+      (fun p => (!p.2.1.isEmpty && θ.recursive p.1 && cyclic? (constEnv Γ ++ defsEnv defs) p.1) = true)
       (fun A B => fixPair? θ (opsOf defs S) Rs A B = true)
       (fun A B hAB => by obtain ⟨h1, h2⟩ := hok1 A B hAB; simp [h1, h2])
       (fun u v w huv hvw => by
@@ -2536,7 +2536,7 @@ def fixpoint {α} [BEq α] (f : α → α) : _root_.Nat → α → α
 recursive functions or not at all (`Rs`: of the rest, those outside
 `Core`, operators too): a guess `modOk?` confirms. -/
 def setsOf (θ : Kinds) (defs : List (_root_.String × List _root_.String × Expr)) : List _root_.String × List _root_.String :=
-  let N := (defs.filter fun q => q.2.1.isEmpty && (θ.fcns q.1 || !θ.flat && match q.2.2 with
+  let N := (defs.filter fun q => q.2.1.isEmpty && (θ.fcns q.1 || match q.2.2 with
     | .bind .recfcn _ (.name "Nat") (.letIn _ [] (.name "$self") _) => true
     | _ => false)).map (·.1)
   let step := fun ((S, Rs) : List _root_.String × List _root_.String) =>
@@ -2664,19 +2664,11 @@ def kindsOfGen (shadow : Bool) (defs : List (_root_.String × List _root_.String
   let good := cand.filter fun (A, B) => fcnLit? θ1 O1 Rs1 A.2.2 && fcnLit? θ1 O1 Rs1 B.2.2
   { θ0 with fcns := fun x => θ0.fcns x || good.any fun (A, B) => A.1 == x || B.1 == x }
 
-/-- Whether the definitions a module's claims reach have an `ENABLED` or an `A \cdot B` and no recursive function: a
-recursive operator may stand beside them, whose meaning `Kinds.shift` moves to the search's depth. `ENABLED` is then of the
-fragment (`Core.enabled`, `Kinds.flat`). A recursive function no claim reaches is kept unread (`setsOf`), as a definition
-outside the fragment is. -/
-def flatOf (defs reached : List (_root_.String × List _root_.String × Expr)) : Bool :=
-  (reached.any fun q => (subs q.2.2).any fun | .op "ENABLED" _ | .op "\\cdot" _ => true | _ => false) &&
-  reached.all fun q => (subs q.2.2).all fun | .bind .recfcn .. => false | _ => true
-
-/-- Whether they have an `ENABLED` or an `A \cdot B` and the module no recursive operator: `ENABLED` is then of the
-fragment (`Core.enabled`, `Kinds.enab`) beside recursive functions, which `EnvRep.raiseFcn` carries to the search's depth. -/
-def enabOf (defs reached : List (_root_.String × List _root_.String × Expr)) : Bool :=
-  (reached.any fun q => (subs q.2.2).any fun | .op "ENABLED" _ | .op "\\cdot" _ => true | _ => false) &&
-  defs.all (fun q => !recsOf defs q.1)
+/-- Whether the definitions a module's claims reach have an `ENABLED` or an `A \cdot B`: a recursive operator or function may
+stand beside them, whose meaning `Kinds.shift` moves to the search's depth. `ENABLED` is then of the fragment (`Core.enabled`,
+`Kinds.search`). -/
+def searchOf (reached : List (_root_.String × List _root_.String × Expr)) : Bool :=
+  reached.any fun q => (subs q.2.2).any fun | .op "ENABLED" _ | .op "\\cdot" _ => true | _ => false
 
 /-- The kinds of a module's operators: those of a `LET` are of calls in its own definition alone
 (`kindsOfGen`, hiding what a `LET` of the definition calling it is called). -/
@@ -3136,7 +3128,7 @@ def kindsAt (m : Module) (cfg : Config) (defs : List (_root_.String × List _roo
       cfg.properties ++ cfg.constraints ++ cfg.actionConstraints ++ m.assumes.flatMap namesIn) ++
       m.assumes.map fun a => ("$assume", [], a)
   { kindsOf reached with
-    recursive := recsOf defs, flat := flatOf defs reached, enab := enabOf defs reached }
+    recursive := recsOf defs, search := searchOf reached }
 
 /-- The order, sets and opaque definitions the `model_` theorems above
 take, where the module (flattened, as `ref model` reads it) and the
@@ -3370,7 +3362,7 @@ def fragmentWhy (m : Module) (cfg : Config) (w : World) (md : Option Ref.Model) 
   | some x => s!"{x}, defined twice"
   | none =>
   -- as `spanOk?`: from a definition to one at or after it that it mentions, operators applying each other
-  let ok := fun x => θ.recs x && cyclic? (constEnv Γ ++ defsEnv defs) x
+  let ok := fun x => θ.recursive x && cyclic? (constEnv Γ ++ defsEnv defs) x
   let rec later : List (_root_.String × List _root_.String × Expr) → Option _root_.String
     | [] => none
     | q :: post =>
