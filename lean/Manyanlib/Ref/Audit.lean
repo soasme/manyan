@@ -681,4 +681,11 @@ namespace Manyanlib.Ref
 -- the value it finds in every model (`model_value`, `model_same`)
 #assert_axioms Spec.Model.model_value_forms Spec.Model.model_same_forms
 
+-- Where ref finds no state, no model has an initial state, so there is no state to deadlock, of a specification with no
+-- next-state action too (`Manyanlib/Ref/Spec/LazyWalk.lean`; `Model.check_states`, of ref's count, is in the same file).
+#assert_axioms Model.check_states Spec.Model.no_initial_state Spec.Model.model_no_initial_state
+-- The value ref gives an expression on standard input of functions kept unevaluated, applied, is its meaning in every model,
+-- as `model_value` has it of the fragment (`Manyanlib/Ref/Spec/LazyWalk.lean`).
+#assert_axioms Spec.Model.model_value_lazy
+
 end Manyanlib.Ref
