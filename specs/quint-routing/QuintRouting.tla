@@ -19,6 +19,7 @@ EXTENDS Naturals, FiniteSets
 CONSTANTS Reqs,          \* requests in flight at once
           Backends,      \* the checkers `-backend` runs, each a number (1 is Apalache, 2 TLC, 3 tlc-rs)
           Flags,         \* the flags of Quint that change a verdict
+          Bounds,        \* --max-steps is a depth bound for every checker (the others stop after that many steps), or only Apalache has it
           Supports,      \* a function from a checker to the flags it has a counterpart for
           Form,          \* a function from a checker to the form it takes: "tla" or "ir"
           TextTrace,     \* the checkers whose trace is not ITF
@@ -109,7 +110,7 @@ Next == \/ \E r \in Reqs : Route(r) \/ RefuseFlag(r) \/ Run(r)
 
 Spec == Init /\ [][Next]_vars /\ WF_vars(Next /\ ~Done)
 
-SupportsOf == [b \in Backends |-> IF b = 1 THEN Flags ELSE Flags \ {"steps"}]
+SupportsOf == [b \in Backends |-> IF b = 1 \/ Bounds THEN Flags ELSE Flags \ {"steps"}]
 FormOf == [b \in Backends |-> IF b = 1 THEN "ir" ELSE "tla"]
 
 TypeOK == /\ phase \in [Reqs -> {"new", "sent", "ran", "done"}]
