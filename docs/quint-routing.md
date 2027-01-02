@@ -244,12 +244,15 @@ reach Manyan without a change to Quint.
 | `structures` | violation, exit 1 | = | = | = | = | = |
 | `sumtype` | violation, exit 1 | = | = | = | = | = |
 | `choice` | violation, exit 1 | = | = | = | = | = |
+| `ring` | violation, exit 1 | = | = | = | = | = |
+| `ring-ok` | ok, exit 0 | = | = | = | = | = |
 
 `=` is equal, `≠` is not: bbcvc-tla-rs has no `-simulate`, so `--random-transitions`
-is an error there, and not a pass. The last five rows are not among the 32:
+is an error there, and not a pass. The last seven rows are not among the 32:
 `maxsteps-4` and `maxsteps-5` pin the bound (the violation is at step 5: a checker
 that is a step off finds it with 4), `structures` and `sumtype` carry sets,
-maps, records, lists, tuples and variants through ITF, and `choice` a `nondet`.
+maps, records, lists, tuples and variants through ITF, `choice` a `nondet`, and `ring` a token ring of four nodes with maps, `pure val`
+and actions with a parameter (its two rows).
 
 The models of the rows are small ones in `tests/quint`, written for this page:
 Quint's own fixtures and examples were not readable where it was measured, so

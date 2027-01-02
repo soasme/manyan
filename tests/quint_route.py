@@ -47,9 +47,11 @@ ROWS = [
     ("structures", "structures.qnt --invariant inv", ""),
     ("sumtype", "sumtype.qnt --invariant inv", ""),
     ("choice", "choice.qnt --invariant inv", ""),
+    ("ring", "ring.qnt --invariant inv", ""),
+    ("ring-ok", "ring.qnt --invariant typeOk --max-steps 6", ""),
 ]
 # their traces depend on the checker: a lasso's shape, a random run, the choice of nondet
-LASSO = {"temporal-bad", "observation", "random", "choice"}
+LASSO = {"temporal-bad", "observation", "random", "choice", "ring"}
 
 
 def quint(cmd, args, stdin, endpoint, tmp):
