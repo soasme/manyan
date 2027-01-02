@@ -104,6 +104,7 @@ InstEnabled
 BookInstance
 BookCall
 BookLambda
+BookLambdaRec
 SubsetSet
 EnabledInv
 FiniteSet
@@ -248,6 +249,8 @@ ActCdotBad
 ActCdotBadInline
 ActCdotBadFact
 ActCdotBadLet
+ActCdotChain
+ActCdotBadFun
 ActCdotRec
 ActCdotRecIn
 ActCdotOpen
