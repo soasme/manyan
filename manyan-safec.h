@@ -15,6 +15,15 @@
 #ifndef __unsafe          /* a block or function safecc takes on trust */
 #define __unsafe
 #endif
+#ifndef __unsafe_indexable   /* a plain C pointer with no bounds, read only inside __unsafe */
+#define __unsafe_indexable
+#endif
+#ifndef __unsafe_forge_single   /* a pointer to one, which safecc takes on trust */
+#define __unsafe_forge_single(T, P) ((T)(P))
+#endif
+#ifndef __unsafe_forge_bidi_indexable   /* a pointer safecc takes on trust to have the bytes stated */
+#define __unsafe_forge_bidi_indexable(T, P, S) ((T)(P))
+#endif
 #ifndef __bounds_proven   /* every index of this function is proven in bounds */
 #define __bounds_proven
 #endif
