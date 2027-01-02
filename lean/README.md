@@ -68,7 +68,9 @@ nothing else, built by `make proofs-sem`.
 `Manyanlib/Ref/Audit.lean` lists the headline theorems, the statements to read in
 full, and fails if one rests on an axiom beyond Lean's three
 (`propext`, `Classical.choice`, `Quot.sound`): a `sorry`,
-`native_decide` or `implemented_by` beneath it would add one.
+`native_decide` or `implemented_by` beneath it would add one. It checks axioms,
+not statements, and not what a theorem's premises are decided by: [ROADMAP.md](ROADMAP.md)
+says what a green build proves, under what assumptions, and what it leaves unverified.
 
 ## Rechecking with other kernels
 

@@ -86,7 +86,7 @@ listed here shipped in them: what is still open is in the
       as issues with the label `fuzztla`, and every past finding rerun on
       each pull request ([#196](https://github.com/soasme/manyan/issues/196)).
    4. **Prove and measure.** Which kinds of answer moved from computed to
-      proved (`lean/COVERAGE.md`), and the pair coverage
+      proved (the matrix of [lean/ROADMAP.md](../lean/ROADMAP.md), by level), and the pair coverage
       number, in each release's notes ([#195](https://github.com/soasme/manyan/issues/195)).
 
 ## 1. Right, and known where it differs from TLC
@@ -354,6 +354,10 @@ Make Manyan a foundational verification framework for TLA⁺, unifying:
 - Machine-checked proofs of safety, liveness, and refinement.
 - Interactive theorem proving powered by Lean.
 - A reusable library of formalized TLA⁺ semantics (`manyanlib`).
+
+What a green Lean build proves today, under what assumptions, what is not
+verified, and the plan from a trusted semantics to a verified model checker and
+verified results from the C engines are in [lean/ROADMAP.md](../lean/ROADMAP.md).
 
 One specification language, one formal semantics, multiple verification
 strategies. A model check covers one finite configuration; a proof covers
