@@ -9,10 +9,6 @@
    Returns 0, or -1 when out of memory. */
 int manyan_std_init(void);
 
-/* The text of the module NAME (Apalache or Variants) that is built in, a
-   module file as it stands; NULL for another name. manyan.c's. */
-const char *manyan_std_source(const char *name);
-
 /* f[x] for f a function kept as its definition, as one over Nat, which has
    no table to search. manyan.c's. */
 ManyanValue *manyan_std_at(ManyanValue *f, ManyanValue *x);

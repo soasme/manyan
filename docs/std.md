@@ -21,36 +21,6 @@ line), no, explored (taken, but not expanded), or print the two states or
 what changes. At the end of the input Manyan stops, where TLC asks
 again while it reports the error.
 
-## Apalache and Variants
-
-`Apalache` and `Variants` are modules of Apalache's manual. A spec that
-`EXTENDS` them is checked as any other: by default, with `-simulate` and with
-`-jit`, no copy beside the spec is needed. A copy the spec has, or one in
-`-DTLA-Library` or `tlasm_modules/`, is read in their place. TLC has neither
-module; `-backend` gives a checker both ([backends.md](backends.md#installed-modules)).
-Values have no types here, so each operator is what the manual says of its value.
-
-| operator | meaning |
-|---|---|
-| `x' := e` | `x' = e` |
-| `Variant(tag, v)` | the record `[t \in {tag} \|-> v]`: two variants are equal when their tag and value are |
-| `VariantTag(v)` | the tag |
-| `VariantGetUnsafe(tag, v)` | `v[tag]`. Another tag is an error, as a record has no such field (TLC's) |
-| `VariantGetOrElse(tag, v, d)` | the value under `tag`, else `d` |
-| `VariantFilter(tag, S)` | the values of the elements of `S` tagged `tag`, without the tag |
-| `UNIT` | the value of a variant that carries nothing |
-| `MkSeq(n, F)` | `<<F(1), .., F(n)>>` |
-| `FunAsSeq(f, len, cap)` | `<<f[1], .., f[Min(len, cap)]>>`; `f` needs no more |
-| `SetAsFun(R)` | the function over the first components of the pairs `R`, taking a second component by `CHOOSE` |
-| `ApaFoldSet(Op, v, S)`, `ApaFoldSeqLeft(Op, v, s)` | the fold of `Op` from `v` over the elements of `S`, in the order of `CHOOSE`, or of `s`, first to last |
-| `Repeat(F, n, x)` | `F(F(x, 1), 2)`, `n` times: `x` when `n` is 0 |
-| `Guess(S)` | an element of `S`: `CHOOSE`'s, the same each time. An empty `S` is an error |
-| `Skolem(e)`, `Expand(S)`, `ConstCardinality(e)` | their argument: they are hints to Apalache |
-| `Gen(n)` | `{}`, as TLC evaluates it |
-
-The variants' operators are a record's, and so TLC evaluates them the same way.
-Apalache 0.63.0's manual does not document `VariantUnwrap`, which an earlier Apalache had, so it is not defined.
-
 ## CommunityModules
 
 A module of [CommunityModules](https://github.com/tlaplus/CommunityModules)

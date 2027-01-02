@@ -29,8 +29,6 @@ A test with a line `\\* needs: shared memory` checks a bound on what workers
 share, counted once: it is left out on Cygwin, where each process counts all
 its pages resident and a mapping gives none back, and for a build with ASan,
 whose shadow memory is resident too.
-With --with-modules the oracle also runs the tests that EXTEND Apalache or Variants
-(NEEDS_MODULES), which TLC can do only where it is given both.
 With --strict the exit status is nonzero when the engine fails any test.
 A failing test is followed by how what it printed differs from NAME.out,
 or with --verbose by all it printed.
@@ -120,11 +118,6 @@ DIFF_LINES = 40        # of a failing test's difference, without --verbose
 # Options a test may give that the oracle cannot run: TLC reads a
 # configuration only from a file whose name ends in .cfg, and has no -stack.
 ORACLE_SKIPS = {"-config", "-stack", "-integers", "-validateTrace"}
-# Tests that EXTEND Apalache or Variants without a copy of them beside: TLC has neither, so the
-# oracle runs them only if it is given both (--with-modules, as -backend tlc gives them).
-NEEDS_MODULES = {f"stdlib/{name}.tla" for name in (
-    "apalache_assign", "apalache_guess", "apalache_guess_empty", "apalache_hints", "apalache_sequences",
-    "variants_basic", "variants_filter", "variants_simulate", "variants_unsafe_error")}
 # Tests the oracle cannot run whatever their options, and why.
 NO_ORACLE = {
     "checking/dfid_second_initial.tla": "TLC gives this output only at times, picking states at random",
@@ -581,7 +574,6 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("engine")
     parser.add_argument("--oracle")
-    parser.add_argument("--with-modules", action="store_true", help="the oracle has Apalache and Variants: run it on the tests that need them")
     parser.add_argument("--bless", action="store_true")
     parser.add_argument("--only", default="")
     parser.add_argument("--strict", action="store_true")
@@ -630,8 +622,7 @@ def main():
             return path, True, [], ""
         if actual != expected and not (args.ir and path.relative_to(SPEC).as_posix() in IR_KNOWN):
             notes.append("output differs")
-        name = path.relative_to(SPEC).as_posix()
-        if args.oracle and not ORACLE_SKIPS & set(options(path)) and name not in NO_ORACLE and (args.with_modules or name not in NEEDS_MODULES):
+        if args.oracle and not ORACLE_SKIPS & set(options(path)) and path.relative_to(SPEC).as_posix() not in NO_ORACLE:
             notes += cross_check(run(oracle_command(args.oracle), path, memory), expected, path)
         shown = actual if actual != expected else ""
         if shown and not args.verbose:   # kept where the run's log is all there is: a failure may not happen again

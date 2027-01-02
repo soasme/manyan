@@ -120,7 +120,7 @@ def static_site(m, sites):
     publish(b, entry(b, "tlc", "1.0.0", extra=b"b"), entry(b, "tlc-rs", "0.4.0"))
     d = project(m, "static", a, b)
     path, _ = m.ran("-backend", "tlc", "Spec", cwd=d)
-    check(path.endswith("tlc/jre/bin/java") and installed_from(m, "tlc")[0]["registry"] == a.url, path)
+    check(path.endswith("tlc/bin/tlc") and installed_from(m, "tlc")[0]["registry"] == a.url, path)
     check(not b.log, "the second registry was asked for what the first lists")
     m.run("-backend", "tlc-rs", "Spec", cwd=d)
     wipe(m)

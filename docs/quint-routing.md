@@ -29,16 +29,6 @@ writes ITF, the same ITF.
 | the request Quint builds, given to `manyan` by hand, today | 41 | 177 |
 | the same, with `Apalache.tla` and `Variants.tla` beside the spec | 124 | 177 |
 
-`Apalache` and `Variants` are now built in (step 1 of the plan), so the
-request given to `manyan` by hand no longer needs the files: the third row is
-what the second is expected to be. It is not measured again in full, as its
-cases are Quint's own examples and fixtures, which this session could not read.
-Measured again on `counter.qnt` (`quint verify --backend tlc` with each of the
-invariants `below50`, `atMost3` and `seven`, which Quint reads as violations):
-`manyan`, and `-backend` with `tlc`, `tlc-rs` and `bbcvc-tla-rs`, report a
-violation of each of the 3, 12 cells of 12 equal, where `manyan` and `tlc`
-said `Cannot find source file for module Variants` before.
-
 The first row is the count of the goal. It is 0 because Quint has no way to
 reach Manyan (`quint verify --help` lists the backends `apalache`, `tlc` and
 `veil`, and `manyan -help` has no option for a server endpoint). The other two
@@ -76,7 +66,7 @@ finds the violation at step 5, where Apalache passes. Quint's TLA⁺ needs Apala
 `=` is equal. Each cell is *as it is / with the two modules*. The letters name
 the first thing that differs:
 
-- `M`: `Apalache.tla` or `Variants.tla` not found (Manyan's explicit check and every `-backend` TLC-family checker, before they were built in; Apalache and `manyan -symbolic` had them). The cells of the table are as measured then.
+- `M`: `Apalache.tla` or `Variants.tla` not found (Manyan's explicit check and every `-backend` TLC-family checker; Apalache and `manyan -symbolic` have them built in).
 - `F`: a flag of Quint's with no counterpart in the request: it is dropped, and the check runs without it.
 - `B`: bounded against unbounded: Quint's Apalache stops at `--max-steps`, a TLC-family checker explores every state; with no invariant it does not end in 60 s.
 - `I`: the checker writes no ITF (`--out-itf`).
@@ -140,7 +130,7 @@ By cells still unequal, most first. Each number is of the 53 that differ with th
 modules.
 
 1. **No hand-off** (177 of 177 end to end). Quint 0.35.1 has no `--backend manyan` and Manyan serves no endpoint for Quint's Apalache client.
-2. **The two modules** (83 cells, as it is). Quint's TLA⁺ names `Apalache` and `Variants`. Manyan's explicit check said `Cannot find source file for module Variants`, and the TLC-family checkers failed the same way, exit 150. With both files beside the spec, 83 more cells are equal. Manyan now has both built in for every check, and gives them to a TLC-family checker ([std.md](std.md#apalache-and-variants)); 12 of those cells are measured again, equal.
+2. **The two modules** (83 cells, as it is). Quint's TLA⁺ names `Apalache` and `Variants`. Manyan's explicit check says `Cannot find source file for module Variants`, and the TLC-family checkers fail the same way, exit 150. With both files beside the spec, 83 more cells are equal. Manyan has them built in for `-typecheck` and `-symbolic` only ([manual.md](manual.md#type-checking-experimental)).
 3. **Flags with no counterpart** (20): `--inductive-invariant`, `--random-transitions`, `--server-endpoint`, `--apalache-config`. `-backend apalache` has no option for Apalache's `simulate` or a config file. Quint's config `{"checker": {"no-deadlock": true}}` turns off the deadlock check, and the request given to Manyan keeps it: it says violation, exit 11, where Quint says ok.
 4. **Quint's own request reaches only Apalache's server** (17). Apalache's command line cannot read the IR (`apalache-mc check --init=q::init --next=q::step --inv=q::inv spec.json` exits 150: `Error parsing file`), so the IR can only travel over gRPC, and `-backend` runs the command line.
 5. **Bounded and unbounded** (6). `--max-steps 3` is a pass in Apalache and `-backend tlc` reports the violation at step 5, and with `--no-invariant` a TLC-family run on a counter does not end. `-length` is refused for them ([backends.md](backends.md#tlc-tlc-rs-and-bbcvc-tla-rs)).
@@ -154,7 +144,7 @@ In this order. Each step's count is the end-to-end count after it, of 177.
 | step | count |
 |---|---:|
 | 0. Now | 0 |
-| 1. **`Apalache` and `Variants` built in for model checking and for `-backend`**, built: the explicit check finds them as `-typecheck` does, and `-backend` gives a TLC-family checker a scratch directory that holds them with the links to `tlasm_modules/` ([backends.md](backends.md#installed-modules)). Raises the request given by hand, not the end-to-end count | 0 (by hand: 41 to 124, expected; 12 of 12 measured) |
+| 1. **`Apalache` and `Variants` built in for model checking and for `-backend`**: the explicit check finds them as `-typecheck` does, and `-backend` gives a TLC-family checker a scratch directory that links them, as it does for `tlasm_modules/` ([backends.md](backends.md#installed-modules)). Raises the request given by hand, not the end-to-end count | 0 (by hand: 41 to 124) |
 | 2. **Manyan serves Quint's Apalache endpoint**: gRPC `CmdExecutor.Run` with server reflection at `--server-endpoint`, `CHECK` and `TLA` passed to an `apalache-mc server` that Manyan installs with `-backend-install apalache@VERSION` (`--apalache-version`). Quint's JSON reaches Apalache in its own form, with no change to Quint | 17 |
 | 3. **`quint verify --backend manyan`** forwards `-backend NAME[@VERSION]`: the TLC-family checkers get the TLA⁺ from step 2's `TLA`, with a file and a `.cfg` as in the table, and the modules of step 1; Apalache is step 2's. This is a change in Quint's repository: ask its maintainers before starting | 141 |
 | 4. **A flag map for each checker**, in [backends.md](backends.md#options): `--max-steps` to `--length`, `--init` and `--step` to the `.cfg`, `--invariant(s)`, `--temporal` and `--observation` to `INVARIANT` and `PROPERTY`, `--random-transitions` to `-simulate` or Apalache's `simulate`, `--apalache-config` keys (`no-deadlock` to `-deadlock`), `--inductive-invariant` as three runs in the order Quint makes them, `--server-endpoint` read by step 2. A flag a checker has no counterpart for is refused and nothing runs | 161 |

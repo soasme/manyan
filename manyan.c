@@ -16166,15 +16166,6 @@ static const EvalFn eval_kind[K_WHILE + 1] = {
     [K_WHILE] = ev_temporal,
 };
 
-/* The text of Apalache or Variants as a module file, for -backend to give a
-   checker that has neither; NULL for another name. */
-const char *manyan_std_source(const char *name) {
-    for (int i = 0; i < nlibrary; i++) if (!strcmp(library[i].name, name) && !strcmp(name, "Apalache")) return library[i].text;
-    for (int i = 0; apalache_modules[i].name; i++) if (!strcmp(apalache_modules[i].name, name) && !strcmp(name, "Variants")) return apalache_modules[i].text;
-    return NULL;
-}
-
-
 /* e's frame, unless manyan made e, and through an instance that substitutes
    the INSTANCE's, as TLC enters its substitutions. */
 static int live_replaying;   /* TLC's tableau evaluates an action's body and subscript, never <<A>>_v or WF_v(A) whole */

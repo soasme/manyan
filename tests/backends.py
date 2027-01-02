@@ -34,10 +34,6 @@ printf '%s\\n' "$0" "$@" > "$FAKE_LOG"
 [ -n "$TLA_LIBRARY" ] && echo "$TLA_LIBRARY" > "$FAKE_LOG.lib"
 [ -n "$TLA_LIBRARY_PATH" ] && echo "$TLA_LIBRARY_PATH" > "$FAKE_LOG.libpath"
 pwd -P > "$FAKE_LOG.cwd"
-for a in "$@" "$TLA_LIBRARY" "$TLA_LIBRARY_PATH"; do
-  d=${a#-DTLA-Library=}
-  case "$d" in */library) [ -d "$d" ] && for f in "$d"/*.tla; do echo "$(basename "$f") $(readlink -f "$f")"; done > "$FAKE_LOG.library";; esac
-done
 for last; do :; done
 for f in "$(dirname "$last")"/*.tla; do echo "$(basename "$f") $(readlink -f "$f")"; done > "$FAKE_LOG.modules" 2>/dev/null
 [ -n "$FAKE_SIGNAL" ] && kill -$FAKE_SIGNAL $$
@@ -113,21 +109,7 @@ class Manyan:
         """args run the fake once: its arguments, with the scratch directory as TMP."""
         self.run(*args, **kw)
         path, got = self.argv()
-        return path, [self.plain(a) for a in got]
-
-    def lib(self, a):
-        """a, with the library Manyan made as LIB."""
-        at = a.removeprefix("-DTLA-Library=")
-        return a.replace(at, "LIB") if at.startswith(str(self.base)) and at.endswith("/library") else a
-
-    def plain(self, a):
-        """a, with the library as LIB and the scratch directory as TMP."""
-        a = self.lib(a)
-        return "TMP" if a.startswith(str(self.base)) else a
-
-    def library(self):
-        """The modules the library the fake was given held, each with the file it is."""
-        return dict(line.split() for line in Path(f"{self.log}.library").read_text().split("\n") if line)
+        return path, [a if not a.startswith(str(self.base)) else "TMP" for a in got]
 
     def leftovers(self):
         return sorted(p.name for p in self.home.rglob(".tmp-*")) + sorted(p.name for p in self.base.glob(".tmp-*"))
@@ -187,21 +169,17 @@ def tlc_family(m):
     m.run("-backend-install", "tlc@1.0.0"), m.run("-backend-install", "tlc-rs")
     spec = m.base / "Spec.tla"
     spec.write_text("")
-    # TLC's flags go through, with TLC's scratch directory unless the user gives one; TLC's Java is run with the library
-    def tlc(*args, **kw):
-        path, got = m.ran("-backend", *args, **kw)
-        check(path.endswith("tlc/jre/bin/java") and got[:2] == ["-XX:+UseParallelGC", "-DTLA-Library=LIB"] and got[2] == "-cp", (path, got))
-        return path, got[got.index("tlc2.TLC") + 1:]
-    path, got = tlc("tlc@1.0.0", "-workers", "2", "-config", "S.cfg", "-deadlock", "Spec")
-    check(path.endswith(f"backends/tlc/1.0.0-{TARGET}/tlc/jre/bin/java"), path)
+    # TLC's flags go through, with TLC's scratch directory unless the user gives one
+    path, got = m.ran("-backend", "tlc@1.0.0", "-workers", "2", "-config", "S.cfg", "-deadlock", "Spec")
+    check(path.endswith(f"backends/tlc/1.0.0-{TARGET}/tlc/bin/tlc"), path)
     check(got == ["-workers", "2", "-config", "S.cfg", "-deadlock", "-metadir", "TMP", "Spec"], got)
-    check(tlc("tlc", "-metadir", "m", "-noTE", "Spec")[1] == ["-metadir", "m", "-noGenerateSpecTE", "Spec"], "-metadir, -noTE")
+    check(m.ran("-backend", "tlc", "-metadir", "m", "-noTE", "Spec")[1] == ["-metadir", "m", "-noGenerateSpecTE", "Spec"], "-metadir, -noTE")
     check(m.ran("-backend", "tlc-rs", "Spec")[1] == ["-metadir", "TMP", "Spec"], "tlc-rs's states go to the scratch directory too")
     m.run("-backend", "tlc", "-Dk=v", "Spec", status=255, says=["JAVA_TOOL_OPTIONS"])
-    check(tlc("tlc", "-config", "MDP.cfg", "Spec")[1] == ["-config", "MDP.cfg", "-metadir", "TMP", "Spec"], "a value that starts with D (#324)")
+    check(m.ran("-backend", "tlc", "-config", "MDP.cfg", "Spec")[1] == ["-config", "MDP.cfg", "-metadir", "TMP", "Spec"], "a value that starts with D (#324)")
     # a Manyan flag no other checker has is refused, and nothing runs
-    check(tlc("tlc", "-workers", "2", "--", "-foo", "bar", "Spec")[1] == ["-workers", "2", "-foo", "bar", "-metadir", "TMP", "Spec"], "--")
-    check(tlc("tlc", "--", "-metadir", "m", "Spec")[1] == ["-metadir", "m", "Spec"], "-metadir after -- (#326)")
+    check(m.ran("-backend", "tlc", "-workers", "2", "--", "-foo", "bar", "Spec")[1] == ["-workers", "2", "-foo", "bar", "-metadir", "TMP", "Spec"], "--")
+    check(m.ran("-backend", "tlc", "--", "-metadir", "m", "Spec")[1] == ["-metadir", "m", "Spec"], "-metadir after -- (#326)")
     for flag in ["-jit", "-symbolic", "-strict", "-timeout"]:
         m.run("-backend", "tlc", flag, "Spec", status=255, says=[f"{flag} is Manyan's own"])
         check(not m.log.exists(), f"{flag} ran the checker")
@@ -209,7 +187,7 @@ def tlc_family(m):
     # the one of the latest release, of those installed
     m.index(archive(m.base, "tlc", "2.0.0"), release="20261223.1")
     m.run("-backend-install", "tlc@2.0.0")
-    check("/2.0.0-" in tlc("tlc", "Spec")[0], "the newest installed")
+    check("/2.0.0-" in m.ran("-backend", "tlc", "Spec")[0], "the newest installed")
     # TLC's statuses are Manyan's; the others are not, and never 0
     for given, want in [(0, 0), (11, 11), (12, 12), (13, 13), (75, 75), (150, 150), (151, 151), (255, 255), (4, 255), (3, 255), (2, 255), (124, 255)]:
         out = m.run("-backend", "tlc-rs", "Spec", status=want, FAKE_STATUS=str(given))
@@ -245,17 +223,14 @@ def jars(m):
     p.mkdir()
     (p / "Spec.tla").write_text("")
     (p / "tlasm.json").write_text(json.dumps({"tlasm": 1, "dependencies": {"Outer": outer}, "devDependencies": {"Own": own}}))
-    check(m.ran("-backend", "tlc", "Spec", cwd=p)[0].endswith("tlc/jre/bin/java") and sorted(m.library()) == ["Apalache.tla", "Variants.tla"], "no lock, no jars: the built-in modules")
+    check(m.ran("-backend", "tlc", "Spec", cwd=p)[0].endswith("tlc/bin/tlc"), "no lock, no jars")
     m.run("-sync", cwd=p)
     check(sorted(f.name for f in (p / "tlasm_modules").iterdir() if f.name != ".tlasm-installed") == ["Inner.tla", "Outer.tla", "Own.tla", "a.jar", "inner.jar", "z.jar"], "-sync")
     m.run("-backend", "tlc", "-deadlock", "Spec", cwd=p)
     java, got = m.argv()
-    got[1] = m.plain(got[1])
     root = java[:-len("/jre/bin/java")]
     check(java.endswith("tlc/jre/bin/java"), java)
-    library = "-DTLA-Library=LIB"
-    held = {f"{name}.tla": str(p / "tlasm_modules" / f"{name}.tla") for name in ("Inner", "Outer", "Own")}
-    check({k: v for k, v in m.library().items() if k in held} == held and sorted(m.library()) == sorted([*held, "Apalache.tla", "Variants.tla"]), m.library())
+    library = "-DTLA-Library=tlasm_modules"
     check(got[:5] == ["-XX:+UseParallelGC", library, "-cp", f"{root}/lib/tla2tools.jar:tlasm_modules/a.jar:tlasm_modules/z.jar", "tlc2.TLC"], got)
     check(got[5] == "-deadlock" and got[-1] == "Spec", got)
     (p / "tlasm_modules" / "a.jar").write_bytes(b"other")
@@ -267,14 +242,13 @@ def jars(m):
     # no jar: TLC still searches tlasm_modules (#1014), unless the user gives it a library
     m.run("-remove", "Outer", cwd=p)
     m.run("-backend", "tlc", "Spec", cwd=p)
-    check([m.plain(m.argv()[1][1]), *m.argv()[1][2:4]] == [library, "-cp", f"{root}/lib/tla2tools.jar"], m.argv())
+    check(m.argv()[1][1:4] == [library, "-cp", f"{root}/lib/tla2tools.jar"], m.argv())
     check(m.ran("-backend", "tlc", "Spec", cwd=p, JAVA_TOOL_OPTIONS="-DTLA-Library=mine")[0].endswith("tlc/bin/tlc"), "the user's TLA-Library was replaced")
 
 
 def library(m):
-    """Every checker gets a library of the project's tlasm_modules and the
-    modules built in (Apalache, Variants) as its source, README or --help says,
-    or Manyan says it has no way to (#2004, #2076)."""
+    """Every checker gets the project's tlasm_modules as its source, README or
+    --help says, or Manyan says it has no way to (#2004, #2076)."""
     names = ["bbcvc-tla-rs", "diodor", "dive", "everystate", "irontla", "manyan", "moon-tla", "stla", "taehoon-tla-rs", "tla-lean", "tla-mc",
              "tla-rs", "tla-ts", "tlac", "tlago", "tlaplusplus", "tlc", "tlc-rs", "tlc-static", "tlx", "warpspec", "apalache", "aemiformal"]
     m.index(*(archive(m.base, name, "1.0.0") for name in names))
@@ -285,12 +259,12 @@ def library(m):
     (p / "tlasm.json").write_text(json.dumps({"tlasm": 1}))
     (p / "Spec.tla").write_text("")
     given = lambda name, **env: m.ran("-backend", name, "Spec.tla", cwd=p, **env)[1]
-    notice = "has no library path: Apalache, Variants and the modules of tlasm_modules are not visible to it"
-    check(given("diodor") == ["--library", "LIB", "Spec.tla"] and sorted(m.library()) == ["Apalache.tla", "Variants.tla"], "no module: the built-in ones")
-    check(notice in m.run("-backend", "aemiformal", "Spec.tla", cwd=p), "no module, a notice: the built-in ones are not visible either")
+    notice = "has no library path: the modules of tlasm_modules are not visible to it"
+    check(given("diodor") == ["Spec.tla"], "no module, no option")
+    check(notice not in m.run("-backend", "aemiformal", "Spec.tla", cwd=p), "no module, no notice")
     check(given("apalache") == ["check", "Spec.tla"], "no module, no links")
     (p / "tlasm_modules" / "Helper.tla").write_text("")
-    at, joined = "LIB", "-DTLA-Library=LIB"
+    at, joined = "tlasm_modules", "-DTLA-Library=tlasm_modules"
     for name, want in [
             ("bbcvc-tla-rs", ["--library", at, "-metadir", "TMP", "Spec.tla"]), ("diodor", ["--library", at, "Spec.tla"]),
             ("dive", ["check", "--library-path", at, "Spec.tla"]), ("everystate", [joined, "Spec.tla"]),
@@ -302,19 +276,13 @@ def library(m):
         got = given(name)
         check(got == want, f"{name}: {got}, not {want}")
     lib = Path(f"{m.log}.lib")
-    check(given("tlac") == ["Spec.tla"] and m.plain(lib.read_text().strip()) == at, "tlac: TLA_LIBRARY")
+    check(given("tlac") == ["Spec.tla"] and lib.read_text() == at + "\n", "tlac: TLA_LIBRARY")
     given("tlac", TLA_LIBRARY="mine")
     check(lib.read_text() == "mine\n", "the user's TLA_LIBRARY was replaced")
-    check(given("tlc-rs") == ["-metadir", "TMP", "Spec.tla"] and m.plain(lib.read_text().strip()) == at, "tlc-rs: TLA_LIBRARY")
+    check(given("tlc-rs") == ["-metadir", "TMP", "Spec.tla"] and lib.read_text() == at + "\n", "tlc-rs: TLA_LIBRARY")
     given("tlc-rs", TLA_LIBRARY="mine")
     check(lib.read_text() == "mine\n", "the user's TLA_LIBRARY was replaced in tlc-rs")
-    check(given("tlaplusplus")[:3] == ["run-tla", "--module", "Spec.tla"] and m.plain(Path(f"{m.log}.libpath").read_text().strip()) == at, "tlaplusplus: TLA_LIBRARY_PATH")
-    check(m.library()["Helper.tla"] == str(p / "tlasm_modules/Helper.tla") and sorted(m.library()) == ["Apalache.tla", "Helper.tla", "Variants.tla"], m.library())
-    # the project's own Variants wins over the one built in
-    (p / "tlasm_modules" / "Variants.tla").write_text("---- MODULE Variants ----\n====\n")
-    given("diodor")
-    check(m.library()["Variants.tla"] == str(p / "tlasm_modules/Variants.tla") and sorted(m.library()) == ["Apalache.tla", "Helper.tla", "Variants.tla"], m.library())
-    (p / "tlasm_modules" / "Variants.tla").unlink()
+    check(given("tlaplusplus")[:3] == ["run-tla", "--module", "Spec.tla"] and Path(f"{m.log}.libpath").read_text() == at + "\n", "tlaplusplus: TLA_LIBRARY_PATH")
     check(given("stla", JAVA_TOOL_OPTIONS="-DTLA-Library=mine") == ["tlc", "Spec.tla"], "the user's TLA-Library was replaced")
     check(notice in m.run("-backend", "aemiformal", "Spec.tla", cwd=p), "aemiformal: no notice")
     for name in "apalache", "tla-rs", "moon-tla":
@@ -340,13 +308,8 @@ def linked(m):
         for spec, cwd in [("project/Spec", m.base), ("Spec.tla", p)]:
             out = m.run("-backend", name, spec, cwd=cwd)
             modules = dict(line.split() for line in Path(f"{m.log}.modules").read_text().split("\n") if line)
-            built = {k: modules.pop(k, None) for k in ("Apalache.tla", "Variants.tla")}   # Apalache has its own: the others are given ours, written beside the links
             check(modules == {"Spec.tla": str(p / "Spec.tla"), "Own.tla": str(p / "Own.tla"), "Helper.tla": str(p / "tlasm_modules/Helper.tla")},
                   f"{name} from {cwd}: the links are {modules}")
-            if name == "apalache":
-                check(not any(built.values()), f"{name} was given {built}")
-            else:
-                check(all(built.values()) and not any(str(p) in v for v in built.values()), f"{name}: {built}")
             module, = [Path(a) for a in m.argv()[1] if a.endswith("Spec.tla") or a.endswith("Spec")]
             check(p not in [module.parent, *module.parent.parents], f"{name}: the links are in the project: {module}")
             config, = [Path(a.removeprefix("--config=")) for a in m.argv()[1] if a.endswith("Spec.cfg")]   # its config, beside the module, as it was beside the spec
@@ -370,16 +333,15 @@ def entered(m):
     (p / "Spec.tla").write_text("")
     (p / "tlasm_modules" / "Helper.tla").write_text("")
     cwd_of = lambda: Path(f"{m.log}.cwd").read_text().strip()
-    library = "-DTLA-Library=LIB"
-    argv = lambda: [m.lib(a) for a in m.argv()[1]]
+    library = f"-DTLA-Library={p}/tlasm_modules"
     # from the parent, as from the project: where it runs, what it is given
     for args in (["project/Spec"], ["project/Spec.tla"], [str(p / "Spec.tla")]):
         m.run("-backend", "stla", *args)
-        check(cwd_of() == str(p) and argv() == [library, "tlc", "Spec.tla"], f"stla {args}: {m.argv()}")
+        check(cwd_of() == str(p) and m.argv()[1] == [library, "tlc", "Spec.tla"], f"stla {args}: {m.argv()}")
     m.run("-backend", "tlac", "project/Spec.tla")
-    check(cwd_of() == str(p) and m.argv()[1] == ["Spec.tla"] and m.lib(Path(f"{m.log}.lib").read_text().strip()) == "LIB", "tlac")
+    check(cwd_of() == str(p) and m.argv()[1] == ["Spec.tla"] and Path(f"{m.log}.lib").read_text() == f"{p}/tlasm_modules\n", "tlac")
     m.run("-backend", "tlc-static", "-config", "Other.cfg", "project/Spec.tla")
-    got = argv()
+    got = m.argv()[1]
     check(cwd_of() == str(p) and got[:2] == [library, "-metadir"] and got[3:] == ["-config", f"{m.base}/Other.cfg", "Spec.tla"], f"tlc-static: {got}")
     m.run("-backend", "tlc", "-config", "Other.cfg", "-userFile", "u.out", "-dump", "dot,colorize", "d.dot", "-workers", "2", "-recover", "ck", "-dumptrace", "json", "t.json", "-LOADTRACE", "tla", "l.tla", "--", "-x", "rel", "project/Spec.tla")
     java, got = m.argv()
@@ -430,22 +392,15 @@ def unmapped(m):
     standard(m)
     m.run("-backend-install", "dive")
     (m.base / "Spec.cfg").write_text("")
-
-    def dive(*args):
-        """What dive was given but its library, which it has always."""
-        got = m.ran("-backend", "dive", *args)[1]
-        at = got.index("--library-path")
-        check(got[at + 1] == "LIB", got)
-        return got[:at] + got[at + 2:]
-    check(dive("Spec") == ["check", "Spec", "--config", "Spec.cfg"], "dive with the module's cfg")
-    check(dive("-config", "A.cfg", "Spec") == ["check", "Spec", "--config", "A.cfg"], "dive with -config")
+    check(m.ran("-backend", "dive", "Spec")[1] == ["check", "Spec", "--config", "Spec.cfg"], "dive with the module's cfg")
+    check(m.ran("-backend", "dive", "-config", "A.cfg", "Spec")[1] == ["check", "Spec", "--config", "A.cfg"], "dive with -config")
     (m.base / "Spec.cfg").unlink()
-    check(dive("Spec") == ["check", "Spec"], "dive with no cfg")
-    check(dive("--", "-x", "Spec") == ["check", "-x", "Spec"], "dive with --")
+    check(m.ran("-backend", "dive", "Spec")[1] == ["check", "Spec"], "dive with no cfg")
+    check(m.ran("-backend", "dive", "--", "-x", "Spec")[1] == ["check", "-x", "Spec"], "dive with --")
     # a bare name is its .tla file, as Manyan reads it; with no such file it goes as written (#1996)
     (m.base / "Spec.tla").write_text("")
     for spec in "Spec", "Spec.tla":
-        check(dive(spec) == ["check", "Spec.tla"], f"dive given {spec}")
+        check(m.ran("-backend", "dive", spec)[1] == ["check", "Spec.tla"], f"dive given {spec}")
     (m.base / "Spec.tla").unlink()
     m.run("-backend", "dive", "-workers", "2", "Spec", status=255, says=["no counterpart of -workers"])
     # a run that does not take the module checks nothing, and a -config it has no place for is not dropped (#323)
@@ -953,15 +908,6 @@ def net(manyan, base):
             check(p.returncode == want, f"{checker} {name}: exit {p.returncode}, not {want}:\n{p.stdout[-2000:]}{p.stderr[-2000:]}")
         check((base / "home/backends" / checker).is_dir(), f"{checker} was not installed")
         print(f"{checker}: Ok 0, Bad 12, Dead 11", flush=True)
-    # the operators of Apalache and Variants (tests/spec/stdlib), each as TLC gives them: the modules -backend puts on its library path
-    oracle = base / "tlc-with-modules"
-    oracle.write_text(f'#!/bin/sh\nexec {manyan} -backend tlc "$@" 2>/dev/null\n')
-    oracle.chmod(0o755)
-    for only in "apalache_", "variants_":
-        p = subprocess.run([sys.executable, str(Path(__file__).parent / "spec_runner.py"), manyan, "--strict", "--with-modules", "--oracle", str(oracle), "--only", only],
-                           cwd=base, env=env, capture_output=True, text=True, timeout=900)
-        check(p.returncode == 0, f"{only}* against TLC with the modules:\n{p.stdout[-3000:]}{p.stderr[-2000:]}")
-    print("tlc: Apalache and Variants, as -backend gives them", flush=True)
     # a project whose spec EXTENDS a module only tlasm_modules has, checked from its parent directory (#2075, #2076):
     # each checker's verdict, 12 for a violation (tlaplus-mc-standalone#99 wraps those that exit 1)
     project = base / "project"

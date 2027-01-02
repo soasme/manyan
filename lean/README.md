@@ -993,10 +993,6 @@ unevaluated (`Manyanlib/Ref/Sets.lean`):
   (`pow_int`); and `a..b` lists the integers from `a` to `b`, each once
   (`range_mem`).
 
-A gap: manyan-sem has no text of `Apalache` and `Variants`, which `manyan.c` has
-built in ([std.md](../docs/std.md#apalache-and-variants)). A spec that
-`EXTENDS` them needs their files beside it.
-
 ## Proved against TLAPS
 
 `Manyanlib/Ref/Spec` is a second definition of TLA⁺, for `manyan-sem` to be proved

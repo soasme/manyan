@@ -2273,13 +2273,10 @@ static ManyanValue *chi_square(ManyanCall *call, ManyanValue **a) {
 
 /* ---------------------------------------------------------------- Apalache */
 
-/* Apalache's module, its operators as its manual gives them for values, which
-   have no types here (docs/std.md). The text is a module file too: -backend
-   gives it to a checker that has none (manyan_std_source). */
+/* Apalache's module, its operators as TLC evaluates them from it with
+   apalache.jar on its class path. */
 static const char apalache[] =
     "---- MODULE Apalache ----\n"
-    "LOCAL INSTANCE Integers\n"
-    "LOCAL INSTANCE Sequences\n"
     "__x := __e == __x = __e\n"
     "Gen(__size) == {}\n"
     "Guess(__S) == CHOOSE __x \\in __S: TRUE\n"
@@ -2287,11 +2284,12 @@ static const char apalache[] =
     "    LET __Dom == { __x: <<__x, __y>> \\in __S }\n"
     "        __Rng == { __y: <<__x, __y>> \\in __S }\n"
     "    IN [ __x \\in __Dom |-> CHOOSE __y \\in __Rng: <<__x, __y>> \\in __S ]\n"
+    "LOCAL INSTANCE Integers\n"
     "MkSeq(__N, __F(_)) == [ __i \\in (1..__N) |-> __F(__i) ]\n"
+    "LOCAL INSTANCE Sequences\n"
     "FunAsSeq(__fn, __len, __capacity) ==\n"
-    "    LET __n == IF __len < __capacity THEN __len ELSE __capacity\n"
-    "        __elem(__i) == __fn[__i]\n"
-    "    IN MkSeq(__n, __elem)\n"
+    "    LET __FunAsSeq_elem_ctor(__i) == __fn[__i] IN\n"
+    "    SubSeq(MkSeq(__capacity, __FunAsSeq_elem_ctor), 1, __len)\n"
     "Skolem(__e) == __e\n"
     "Expand(__S) == __S\n"
     "ConstCardinality(__cardExpr) == __cardExpr\n"

@@ -290,16 +290,11 @@ it has not ended in 10 seconds.
 
 ## Installed modules
 
-`-backend` gives a checker a library of modules, in the way the checker's
-source, README or `--help` gives. It is a scratch directory in `$TMPDIR` with a
-link to each module of the project's `tlasm_modules/` ([tlasm.md](tlasm.md)), if
-it has any, and the modules `Apalache` and `Variants`, which Manyan has built
-in ([std.md](std.md#apalache-and-variants)) and TLC has not, so a spec that
-`EXTENDS` them is found. A module the project has of either name is the one
-given, and so is a file of the spec's own directory, which every checker reads
-first. Manyan writes nothing in your project.
+In a project with a `tlasm_modules/` ([tlasm.md](tlasm.md)), `-backend` has
+the checker search it, in the way the checker's source, README or `--help`
+gives. Manyan reads it itself.
 
-| checker | how Manyan gives it the library |
+| checker | how Manyan gives it `tlasm_modules/` |
 |---|---|
 | TLC | `-DTLA-Library=`, unless `JAVA_TOOL_OPTIONS` gives a `TLA-Library` |
 | stla, tlc-static | `-DTLA-Library=` before `tlc`, or first, unless `JAVA_TOOL_OPTIONS` gives a `TLA-Library` |
@@ -312,12 +307,7 @@ first. Manyan writes nothing in your project.
 | taehoon-tla-rs, warpspec | `--lib DIR` |
 | tla-lean, tlago, tlx | `-I DIR` |
 | tla-mc | `-lib DIR` |
-| moon-tla, tla-rs | links, as below |
-| Apalache | links, as below, when the project has modules; it has `Apalache` and `Variants` of its own |
-
-TLC therefore runs its Java itself, with `-DTLA-Library=`, as it does for a
-project's jars. An upstream's build of TLC takes no library: it is given none
-unless the project has a `tlasm_modules/`, and then Manyan stops.
+| Apalache, moon-tla, tla-rs | links, as below |
 
 TLC, stla, tlac and tlc-static search `tlasm_modules/` only for a module named
 without a directory. For a spec named with one, as `manyan -backend tlc
@@ -329,12 +319,10 @@ in its working directory, such as TLC's `Spec_TTrace_*.tla`, are now beside the
 spec.
 
 Apalache, moon-tla and tla-rs look for a module in the spec's directory and
-nowhere else. For Apalache, when `tlasm_modules/` has a module, and for moon-tla and
-tla-rs always, Manyan makes a scratch
+nowhere else. When `tlasm_modules/` has a module, Manyan makes a scratch
 directory in `$TMPDIR` with a link to each `.tla` and `.cfg` file of the spec's
 directory and to each module of `tlasm_modules/` that the spec's directory has
-no file of, and, for moon-tla and tla-rs, a file of `Apalache` and `Variants`
-where there is none; it gives the checker the spec in it. The links are removed when
+no file of, and gives the checker the spec in it. The links are removed when
 Manyan ends, and Manyan writes nothing in your project. The checker's working
 directory is unchanged, so Apalache's `_apalache-out/` is where it was. The
 checker's own messages name the scratch directory, not the project. Apalache
@@ -345,8 +333,8 @@ The table follows each checker's current version. An older build may refuse
 the option, and then says so.
 
 For any other checker (aemiformal, fasttlc, statehound and any new one), no
-way is known: Manyan says on standard error that Apalache, Variants and the
-modules of `tlasm_modules/` are not visible to it, and runs it. The sources were read at the commit of the registry's build,
+way is known: Manyan says on standard error that the modules are not visible to
+it, and runs it. The sources were read at the commit of the registry's build,
 and each way was run on a spec whose module only `tlasm_modules/` has.
 
 | checker | what its source does | where |

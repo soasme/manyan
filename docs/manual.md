@@ -485,7 +485,7 @@ the assumptions then constrain that choice. As Apalache's, a definition
 gives none, and a cycle such definitions make is refused. A constant `Init` or
 invariant is checked like any other, and an expression the evaluator
 fails on, such as `Head(<<>>)`, is some unknown value there, as in
-Apalache. Apalache's own modules are built in. Checked against Apalache
+Apalache. Apalache's own module is built in. Checked against Apalache
 0.63.0: `make test-symbolic` runs 226 of Apalache's integration tests and
 64 more, and `make full-bench-symbolic` the models tlaplus/Examples checks
 with Apalache ([symbolic-bench](symbolic-bench.md)).
@@ -586,7 +586,7 @@ checks with no `-DTLA-Library`. In explicit state the operators are
 the untyped ones: `Skolem`, `Expand` and `ConstCardinality` are the
 identity, `Guess` an element, `Gen` the empty set, a variant a record of one
 field named by its tag ([design](../specs/quint-modules/QuintModules.tla)).
-A file of that name beside the specification wins, and `-backend` gives both to the checker ([backends.md](backends.md#installed-modules)).
+A file of that name beside the specification wins.
 
 `make test-typecheck` runs Apalache 0.63.0's 71 type checking tests, each
 with Apalache's outcome (`tests/typecheck/apalache`), the tests of each
