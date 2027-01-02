@@ -40,13 +40,13 @@ Values have no types here, so each operator is what the manual says of its value
 | `VariantFilter(tag, S)` | the values of the elements of `S` tagged `tag`, without the tag |
 | `UNIT` | the value of a variant that carries nothing |
 | `MkSeq(n, F)` | `<<F(1), .., F(n)>>` |
-| `FunAsSeq(f, len, cap)` | `<<f[1], .., f[len]>>`: `f` needs `1..cap` |
+| `FunAsSeq(f, len, cap)` | `<<f[1], .., f[Min(len, cap)]>>`; `f` needs no more |
 | `SetAsFun(R)` | the function over the first components of the pairs `R`, taking a second component by `CHOOSE` |
 | `ApaFoldSet(Op, v, S)`, `ApaFoldSeqLeft(Op, v, s)` | the fold of `Op` from `v` over the elements of `S`, in the order of `CHOOSE`, or of `s`, first to last |
 | `Repeat(F, n, x)` | `F(F(x, 1), 2)`, `n` times: `x` when `n` is 0 |
 | `Guess(S)` | an element of `S`: `CHOOSE`'s, the same each time. An empty `S` is an error |
 | `Skolem(e)`, `Expand(S)`, `ConstCardinality(e)` | their argument: they are hints to Apalache |
-| `Gen(n)` | `{}`, as TLC evaluates it |
+| `Gen(n)` | refused: it is a value of the type its use has, and explicit state has no types. The error says so and names `-symbolic`, which gives it |
 
 The variants' operators are a record's, and so TLC evaluates them the same way.
 Apalache 0.63.0's manual does not document `VariantUnwrap`, which an earlier Apalache had, so it is not defined.
