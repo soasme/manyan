@@ -77,11 +77,11 @@ typedef struct {
     const char *trace_file;  /* simulation: write behavior N to FILE_0_N, or NULL (-simulate file=FILE) */
     const char *const *properties;  /* Java system properties, "k=v" each, NULL-terminated (-Dk=v) */
     int symbolic;        /* check behaviors of up to length steps with a solver, as Apalache does (-symbolic) */
-    long length;         /* symbolic checking: the steps in a behavior, 0 for 10 unless length_given (-length) */
+    long length;         /* the steps of the behaviors searched: with symbolic, those in a behavior, 0 for 10 unless length_given; else, when length_given, the bound of the search, 1 or more (-length) */
     int length_given;
     const char *cinit;   /* symbolic checking: the operator that chooses the constants the configuration leaves, as Apalache's --cinit (-cinit) */
     long max_error;      /* symbolic checking: the invariant violations to find, 0 for 1, which the configuration's VIEW tells apart, as Apalache's --max-error (-max-error) */
-    const char *run_dir; /* symbolic checking: the directory each counterexample is written to in ITF, as Apalache's --run-dir (-run-dir) */
+    const char *run_dir; /* the directory each counterexample is written to in ITF, as Apalache's --run-dir (-run-dir) */
     int typecheck;       /* type the specification as Apalache's type checker does, and check nothing else (-typecheck) */
     int lint;            /* check syntax, semantics, levels and lint as SANY does, without checking a model (-lint) */
     int fmt;             /* format the module to standard output, its meaning unchanged (-fmt) */
@@ -123,6 +123,12 @@ typedef struct {
    exit status. Each check is as the first in a process; one runs at a
    time, and frees what the last made as it starts. */
 int manyan_check(const ManyanOptions *options);
+/* The first counterexample in output, the text TLC prints for one, written to
+   dir as ITF: violation1.itf.json and violation.itf.json, or violation0 for
+   a deadlock, as run_dir of a check writes them. Values are read by their
+   shape, with no types. 1 if written; 0 if output has no counterexample; -1
+   if it has one that cannot be read, and *why says what is in the way. */
+int manyan_itf_from_text(const char *output, const char *dir, const char **why);
 /* Stops the check running in another thread, which returns MANYAN_CANCELLED
    with the counts so far; with none running, does nothing. Safe to call
    from any thread and from a signal handler. */

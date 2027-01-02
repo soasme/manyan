@@ -4536,8 +4536,9 @@ static BkChecker bk_resolve(const char *dir, const char *name, const char *versi
     return bk_obtain(dir, name, version, release, sha);
 }
 
-/* Manyan's own: no other checker has them. */
-static const char *const bk_own[] = {"-coordinator", "-join", "-partitions", "-jit", "-jit-check", "-comp", "-symbolic", "-length", "-cinit", "-max-error", "-run-dir", "-typecheck", "-lint", "-fmt", "-allow-io", "-vacuity",
+/* Manyan's own: no other checker has them. -length and -run-dir are too, but a
+   TLC-family run gives them meaning (BkAsked); another checker is refused them. */
+static const char *const bk_own[] = {"-coordinator", "-join", "-partitions", "-jit", "-jit-check", "-comp", "-symbolic", "-cinit", "-max-error", "-typecheck", "-lint", "-fmt", "-allow-io", "-vacuity",
     "-strict", "-minimize", "-stack", "-integers", "-validateTrace", "-mcp", "-result", "-timeout", "-memory", "-fpwidth", "-fpstop", NULL};
 
 /* Apalache's spelling of what Manyan's flags mean there; "" takes the flag and
@@ -4547,16 +4548,51 @@ static const struct { const char *flag; int arity; const char *to; } bk_apalache
     {"-cinit", 1, "--cinit=%s"}, {"-max-error", 1, "--max-error=%s"}, {"-run-dir", 1, "--run-dir=%s"}, {"-symbolic", 0, ""}};
 
 typedef struct { char **v; int n; } BkArgs;
+
+/* What a TLC-family run is asked that its command line has no word for: the
+   directory its counterexample is written to in ITF (-run-dir), and the steps
+   its behaviors are bounded to (-length), which is a constraint of the run's
+   own, not an option of the checker's. */
+typedef struct { const char *run_dir; long length; } BkAsked;
 static void bk_push(BkArgs *a, const char *s) {
     a->v = cli_realloc(a->v, sizeof *a->v * (size_t)(a->n + 2));
     a->v[a->n++] = cli_strdup(s), a->v[a->n] = NULL;
+}
+
+static char *bk_links(const char *links, const char *dir, const char *spec);
+
+/* -length N for a checker that takes TLC's command line: a module in tmp that
+   extends the spec and defines an action constraint, TLCGet("level") < N (the
+   level of an initial state is 1), and the configuration with the constraint
+   added, put in a in place of -config's. TLC checks the state a refused step
+   reaches and goes no further, so the last states checked are N steps from an
+   initial one. The spec's modules and the project's tlasm_modules are linked
+   beside it, and the module is returned. */
+static char *bk_bound(BkArgs *a, const char *spec, const char *tmp, long length) {
+    size_t n = strlen(spec);
+    char *base = cli_strndup(spec, n > 4 && !strcmp(spec + n - 4, ".tla") ? n - 4 : n);
+    const char *slash = strrchr(base, '/'), *module = slash ? slash + 1 : base;
+    char *dir = cli_strndup(base, (size_t)(module - base)), *had = NULL;
+    for (int i = 0; i + 1 < a->n; i++) if (!strcmp(a->v[i], "-config")) had = a->v[i + 1];
+    char *text = cli_read_file(had ? had : tl_cat("%s%s.cfg", dir, module));
+    if (had && !text) bk_die("cannot read the configuration %s", had);
+    bk_links(tmp, dir, spec);
+    char *file = tl_cat("%s/ManyanLength", tmp), *cfg = tl_cat("%s.cfg", file);
+    char *def = tl_cat("---- MODULE ManyanLength ----\nEXTENDS %s, TLC\nManyanSteps == TLCGet(\"level\") < %ld\n====\n", module, length);
+    tl_save(tl_cat("%s.tla", file), def, strlen(def));
+    text = tl_cat("%s\nACTION_CONSTRAINT ManyanSteps\n", text ? text : "");
+    tl_save(cfg, text, strlen(text));
+    if (had) {
+        for (int i = 0; i + 1 < a->n; i++) if (!strcmp(a->v[i], "-config")) a->v[i + 1] = cfg;
+    } else bk_push(a, "-config"), bk_push(a, cfg);
+    return file;
 }
 
 /* The checker's arguments for Manyan's: what -config, -workers and the like
    mean to it, and what follows a -- as written. A flag it has no counterpart for ends the run here, exit 255.
    family: 1 takes TLC's command line, 2 is Apalache's, 0 has only what its
    checker.json says, and -config. The last argument is the module. */
-static BkArgs bk_translate(const char *name, int family, CliJson *run, int argc, char **argv, const char *tmp, int *scan) {
+static BkArgs bk_translate(const char *name, int family, CliJson *run, int argc, char **argv, const char *tmp, int *scan, BkAsked *asked) {
     BkArgs a = {0};
     const char *config = NULL, *metadir = NULL, *spec = argc ? argv[argc - 1] : NULL;
     if (!spec || *spec == '-') bk_die("%s: no module to check", name);
@@ -4575,6 +4611,16 @@ static BkArgs bk_translate(const char *name, int family, CliJson *run, int argc,
         if (family == 1) {
             if (*f != '-') {   /* an option's value, as -config MDP.cfg's (#324) */
                 bk_push(&a, f);
+                continue;
+            }
+            if (!strcmp(f, "-run-dir") || !strcmp(f, "-length")) {
+                if (i + 1 >= argc - 1) bk_die("%s takes an argument", f);
+                if (!strcmp(f, "-run-dir")) asked->run_dir = argv[++i];
+                else {
+                    char *end;
+                    asked->length = strtol(argv[++i], &end, 10);
+                    if (!*argv[i] || *end || asked->length < 1) bk_die("-length takes a number of steps, 1 or more: TLC checks the states a step reaches, so it cannot be bounded to none; nothing was run");
+                }
                 continue;
             }
             for (int k = 0; bk_own[k]; k++) if (!strcmp(f, bk_own[k])) bk_die("%s is Manyan's own, which %s has no counterpart of; nothing was run", f, name);
@@ -4609,7 +4655,7 @@ static BkArgs bk_translate(const char *name, int family, CliJson *run, int argc,
         *scan = 1;
     } else if (family == 1) {
         if (!metadir) bk_push(&a, "-metadir"), bk_push(&a, tmp);   /* or the states are kept in ./states */
-        bk_push(&a, spec);
+        bk_push(&a, asked->length ? bk_bound(&a, spec, tmp, asked->length) : spec);
     } else {   /* checker.json's arguments, the config's left out where there is none */
         /* the module's file, as Manyan reads a name without .tla: a checker here may not (#1996) */
         size_t len = strlen(spec);
@@ -4649,9 +4695,24 @@ static int bk_status(const char *name, int family, int status, int deadlock) {
     return MANYAN_ERROR;
 }
 
+/* The output of a run bounded by -length, going on by lines: TLC's "No error has
+   been found." says, as Manyan's own search does, that the search was bounded.
+   line holds the part of a line not yet ended; n == 0 ends it. */
+static void bk_bounded(CliBuf *line, const char *chunk, size_t n, const char *bound) {
+    static const char done[] = "Model checking completed. No error has been found.";
+    for (size_t i = 0; i < n || (!n && line->n); i++) {
+        if (n) put(line, chunk + i, 1);
+        if (n && chunk[i] != '\n') continue;
+        if (line->n == sizeof done && !memcmp(line->s, done, sizeof done - 1)) printf("%.*s %s.\n", (int)sizeof done - 2, done, bound);
+        else (void)fwrite(line->s, 1, line->n, stdout);
+        line->n = 0;
+        if (!n) break;
+    }
+}
+
 /* argv run, its output going on as it comes; with scan, its last lines are
    kept for the caller, in tail. The exit status, minus the signal for a signal. */
-static int bk_exec(char **argv, int scan, char tail[8192]) {
+static int bk_exec(char **argv, int scan, char tail[8192], CliBuf *all, const char *bound) {
     int fd[2] = {-1, -1};
     if (scan && pipe(fd)) bk_die("cannot make a pipe");
     fflush(NULL);
@@ -4674,11 +4735,15 @@ static int bk_exec(char **argv, int scan, char tail[8192]) {
     manyan_child_on_signal(pid);
     sigprocmask(SIG_SETMASK, &was, NULL);
     size_t n = 0;
+    CliBuf line = {0};
     if (scan) {
         close(fd[1]);
         char chunk[4096];
         for (ssize_t got; (got = read(fd[0], chunk, sizeof chunk)) > 0;) {
-            fwrite(chunk, 1, (size_t)got, stdout), fflush(stdout);
+            if (all) put(all, chunk, (size_t)got);
+            if (bound) bk_bounded(&line, chunk, (size_t)got, bound);
+            else (void)fwrite(chunk, 1, (size_t)got, stdout);
+            (void)fflush(stdout);
             if (n + (size_t)got > 8191) {
                 size_t drop = n + (size_t)got - 8191;
                 memmove(tail, tail + drop, n - drop), n -= drop;
@@ -4686,6 +4751,7 @@ static int bk_exec(char **argv, int scan, char tail[8192]) {
             memcpy(tail + n, chunk, (size_t)got), n += (size_t)got;
         }
         close(fd[0]);
+        if (bound) bk_bounded(&line, "", 0, bound), (void)fflush(stdout);
         tail[n] = 0;
     }
     int status = 0;
@@ -4776,9 +4842,9 @@ static int bk_has_modules(const char *dir) {
    modules of tlasm_modules that dir has none of. The spec as written, in it.
    The links go with the scratch directory; none is in the project. */
 static char *bk_links(const char *links, const char *dir, const char *spec) {
-    char *from[2] = {bk_abs(dir), tl_cat("%stlasm_modules/", bk_abs(cli_tlasm_root(dir)))};
+    char *root = cli_tlasm_root(dir), *from[2] = {bk_abs(dir), root ? tl_cat("%stlasm_modules/", bk_abs(root)) : NULL};
     for (int k = 0; k < 2; k++) {
-        DIR *d = opendir(from[k]);
+        DIR *d = from[k] ? opendir(from[k]) : NULL;
         for (struct dirent *e; d && (e = readdir(d));)
             if ((tl_ends(e->d_name, ".tla") || (!k && tl_ends(e->d_name, ".cfg"))) && symlink(tl_cat("%s%s", from[k], e->d_name), tl_cat("%s/%s", links, e->d_name)) && errno != EEXIST)
                 bk_die("cannot link %s%s in %s", from[k], e->d_name, links);
@@ -4792,7 +4858,7 @@ static char *bk_links(const char *links, const char *dir, const char *spec) {
    working directory, in the one the checker will have. What follows -- is the
    checker's, as written. */
 static void bk_absolute(char **v, int n) {
-    static const char *const paths[] = {"-config", "-metadir", "-userFile", "-recover", "-dump", NULL};
+    static const char *const paths[] = {"-config", "-metadir", "-userFile", "-recover", "-dump", "-run-dir", NULL};
     for (int i = 0; i + 1 < n && strcmp(v[i], "--"); i++) {
         if ((!cli_casecmp(v[i], "-dumpTrace") || !cli_casecmp(v[i], "-loadTrace")) && i + 2 < n) {   /* FORMAT FILE, in any case as TLC takes them */
             v[i + 2] = bk_abs(v[i + 2]), i += 2;
@@ -4883,7 +4949,9 @@ static int bk_run(int argc, char **argv) {
     CliJson *words = single && !family ? command : !single && run && run->kind == 'a' ? run : NULL;
     if (bk_in(bk_linked, name) && bk_has_modules(dir)) av[argc - 1] = bk_links(tmp, dir, spec);
     if (enter && chdir(dir)) bk_die("cannot enter %s", dir);
-    BkArgs a = bk_translate(name, family, words, argc - 3, av + 3, tmp, &scan);
+    BkAsked asked = {0};
+    BkArgs a = bk_translate(name, family, words, argc - 3, av + 3, tmp, &scan, &asked);
+    scan |= family == 1 && (asked.run_dir || asked.length);   /* its output is read, or kept for the counterexample */
     int prefix = 0;   /* the run's leading words, as bk_translate puts them first */
     for (int i = 0; !family && words && i < words->n && words->v[i]->kind == 's' && words->v[i]->s[0] != '-' && !strchr(words->v[i]->s, '{'); i++) prefix++;
     if (strcmp(name, "tlc")) bk_give_library(name, dir, &a, prefix);
@@ -4909,7 +4977,12 @@ static int bk_run(int argc, char **argv) {
     bk_warn_exit(&c);
     fprintf(stderr, "manyan: running %s %s\n", name, c.version);
     char tail[8192] = "";
-    int status = bk_exec(args, scan, tail);
+    CliBuf all = {0};
+    char *bound = asked.length ? tl_cat("in the bounded search: behaviors of up to %ld steps", asked.length) : NULL;
+    int status = bk_exec(args, scan, tail, asked.run_dir ? &all : NULL, bound);
+    const char *why = NULL;
+    if (family == 1 && asked.run_dir && status > 0 && manyan_itf_from_text(all.s ? all.s : "", asked.run_dir, &why) < 0)
+        fprintf(stderr, "manyan: the counterexample is not written to %s: the text of %s has %s\n", asked.run_dir, name, why);
     return bk_status(name, family, status, scan && strstr(tail, "The outcome is: Deadlock"));
 }
 

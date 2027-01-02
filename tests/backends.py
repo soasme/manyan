@@ -25,6 +25,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+import itf_check
 import tmpdirs  # noqa: E402,F401  (#1744)
 
 TARGET = {"Darwin": "macos", "Linux": "linux"}[platform.system()] + "-" + {"arm64": "arm64", "aarch64": "arm64", "x86_64": "x86_64", "AMD64": "x86_64"}[platform.machine()]
@@ -35,6 +36,8 @@ printf '%s\\n' "$0" "$@" > "$FAKE_LOG"
 [ -n "$TLA_LIBRARY_PATH" ] && echo "$TLA_LIBRARY_PATH" > "$FAKE_LOG.libpath"
 pwd -P > "$FAKE_LOG.cwd"
 for last; do :; done
+for a; do case "$a" in *.cfg) cp "$a" "$FAKE_LOG.cfg" 2>/dev/null;; esac; done
+[ -f "$last.tla" ] && cp "$last.tla" "$FAKE_LOG.module"
 for f in "$(dirname "$last")"/*.tla; do echo "$(basename "$f") $(readlink -f "$f")"; done > "$FAKE_LOG.modules" 2>/dev/null
 [ -n "$FAKE_SIGNAL" ] && kill -$FAKE_SIGNAL $$
 [ -n "$FAKE_SLEEP" ] && echo $$ > "$FAKE_LOG.pid" && exec sleep "$FAKE_SLEEP"
@@ -889,6 +892,160 @@ def registry_skipped(m):
     check(not m.leftovers(), m.leftovers())
 
 
+TRACE = """Error: Invariant Inv is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\\ b = FALSE
+/\\ f = (p1 :> 0 @@ p2 :> 0)
+/\\ n = 0
+/\\ r = [b |-> "x y", a |-> 0]
+/\\ s = {}
+/\\ t = <<1, "a">>
+
+State 2: <Next line 7, col 9 to line 9, col 63 of module Spec>
+/\\ b = TRUE
+/\\ f = (p1 :> 1 @@ p2 :> 0)
+/\\ n = -1
+/\\ r = [b |-> "x y",
+  a |-> 1]
+/\\ s = {0, 1}
+/\\ t = <<0, "a">>
+
+"""
+
+
+def length_bound(m):
+    """-length with a checker that takes TLC's command line: the constraint it is given, and the summary that says bounded."""
+    standard(m)
+    m.run("-backend-install", "tlc"), m.run("-backend-install", "tlc-rs"), m.run("-backend-install", "dive")
+    (m.base / "Spec.tla").write_text("")
+    (m.base / "Spec.cfg").write_text("INIT Init\nNEXT Next\n")
+    (m.base / "Other.cfg").write_text("SPECIFICATION Spec\n")
+    # a module of its own beside a link to the spec's, and the configuration with the constraint added
+    m.run("-backend", "tlc", "-length", "3", "-workers", "2", "Spec")
+    path, got = m.argv()
+    scratch = got[3]
+    check(got == ["-workers", "2", "-metadir", scratch, "-config", f"{scratch}/ManyanLength.cfg", f"{scratch}/ManyanLength"] and scratch.startswith(str(m.base)), got)
+    module = Path(f"{m.log}.module").read_text()
+    check(module == '---- MODULE ManyanLength ----\nEXTENDS Spec, TLC\nManyanSteps == TLCGet("level") < 3\n====\n', module)
+    check(Path(f"{m.log}.cfg").read_text() == "INIT Init\nNEXT Next\n\nACTION_CONSTRAINT ManyanSteps\n", Path(f"{m.log}.cfg").read_text())
+    check("Spec.tla" in Path(f"{m.log}.modules").read_text() and "ManyanLength.tla" in Path(f"{m.log}.modules").read_text(), "the spec is linked beside the module")
+    check(list(m.base.glob(".tmp-*")) == [], "the scratch directory is gone")
+    # the user's configuration is the one added to, -length in any place
+    m.run("-backend", "tlc-rs", "-config", "Other.cfg", "-length", "5", "Spec")
+    path, got = m.argv()
+    scratch = got[3]
+    check(got == ["-config", f"{scratch}/ManyanLength.cfg", "-metadir", scratch, f"{scratch}/ManyanLength"], got)
+    check(Path(f"{m.log}.cfg").read_text() == "SPECIFICATION Spec\n\nACTION_CONSTRAINT ManyanSteps\n" and "< 5" in Path(f"{m.log}.module").read_text(), "Other.cfg")
+    # a bound TLC cannot give, and one that is not a number, run nothing
+    for bad in ("0", "-1", "x", "3x", ""):
+        m.run("-backend", "tlc", "-length", bad, "Spec", status=255, says=["-length takes"])
+        check(not m.log.exists(), f"-length {bad!r} ran the checker")
+    m.run("-backend", "tlc", "-length", status=255, says=["no module"])
+    m.run("-backend", "dive", "-length", "3", "Spec", status=255, says=["no counterpart of -length"])
+    # its summary says the search was bounded, and a violation says nothing of it
+    done = "Model checking completed. No error has been found."
+    out = m.run("-backend", "tlc", "-length", "3", "Spec", FAKE_OUT=done)
+    check("No error has been found in the bounded search: behaviors of up to 3 steps.\n" in out and done not in out, out)
+    check(done in m.run("-backend", "tlc", "Spec", FAKE_OUT=done), "no -length, TLC's own line")
+    out = m.run("-backend", "tlc", "-length", "3", "Spec", status=12, FAKE_STATUS="12", FAKE_OUT="Error: Invariant Inv is violated.\n" + done + " x")
+    check("bounded" not in out and done + " x" in out, out)
+
+
+def run_dir_itf(m):
+    """-run-dir with a checker that takes TLC's command line: the counterexample it prints, as ITF."""
+    standard(m)
+    m.run("-backend-install", "tlc"), m.run("-backend-install", "tlc-rs"), m.run("-backend-install", "dive")
+    (m.base / "Spec.tla").write_text("")
+    m.run("-backend", "dive", "-run-dir", "d", "Spec", status=255, says=["no counterpart of -run-dir"])
+    # -run-dir: the counterexample as ITF; the checker's output and status are its own
+    run_dir = m.base / "run"
+    out = m.run("-backend", "tlc", "-run-dir", "run", "Spec", status=12, FAKE_STATUS="12", FAKE_OUT=TRACE + "2 states generated.")
+    check("State 2: <Next" in out and "2 states generated." in out, "the checker's output goes on")
+    check(sorted(p.name for p in run_dir.iterdir()) == ["violation.itf.json", "violation1.itf.json"], sorted(p.name for p in run_dir.iterdir()))
+    doc = itf_check.validate(json.loads((run_dir / "violation.itf.json").read_text()))
+    check(doc == json.loads((run_dir / "violation1.itf.json").read_text()), "both files")
+    check(doc["vars"] == ["b", "f", "n", "r", "s", "t"] and "loop" not in doc, doc["vars"])
+    check(itf_check.states(doc) == [
+        {"b": False, "f": {"#map": [["p1", {"#bigint": "0"}], ["p2", {"#bigint": "0"}]]}, "n": {"#bigint": "0"}, "r": {"a": {"#bigint": "0"}, "b": "x y"}, "s": {"#set": []}, "t": [{"#bigint": "1"}, "a"]},
+        {"b": True, "f": {"#map": [["p1", {"#bigint": "1"}], ["p2", {"#bigint": "0"}]]}, "n": {"#bigint": "-1"}, "r": {"a": {"#bigint": "1"}, "b": "x y"}, "s": {"#set": [{"#bigint": "0"}, {"#bigint": "1"}]}, "t": [{"#bigint": "0"}, "a"]}],
+        itf_check.states(doc))
+    # a lasso goes back to its state, a stutter to the last; one variable has no /\\ before it; a deadlock is violation0; a state at the start
+    lasso = "Error: Temporal property P was violated.\n\nError: The following behavior constitutes a counter-example:\n\nState 1: <Initial predicate>\nx = 0\n\nState 2: <Next line 5>\nx = 1\n\nState 3: <Next line 5>\nx = 2\n\nBack to state 2: <Next line 5>\n\nFinished checking"
+    for text, status, index, loop, n in [(lasso, 13, "violation1", 1, 3), (lasso.replace("Back to state 2: <Next line 5>", "State 4: Stuttering"), 13, "violation1", 2, 3),
+                                         (lasso.replace("Error: Temporal property P was violated.", "Error: Deadlock reached.").replace("The following behavior constitutes a counter-example:", "The behavior up to this point is:").replace("Back to state 2: <Next line 5>\n\n", ""), 11, "violation0", None, 3),
+                                         ("Error: Invariant I is violated by the initial state:\nx = 3\n\nFinished in 01s", 12, "violation1", None, 1)]:
+        shutil.rmtree(run_dir, ignore_errors=True)
+        m.run("-backend", "tlc-rs", "-run-dir", "run", "Spec", status=status, FAKE_STATUS=str(status), FAKE_OUT=text)
+        doc = itf_check.validate(json.loads((run_dir / f"{index}.itf.json").read_text()))
+        check(doc.get("loop") == loop and len(doc["states"]) == n and doc["vars"] == ["x"] and (run_dir / "violation.itf.json").exists(), (doc, text))
+    # a set TLC prints as an interval is a set
+    shutil.rmtree(run_dir, ignore_errors=True)
+    m.run("-backend", "tlc", "-run-dir", "run", "Spec", status=12, FAKE_STATUS="12", FAKE_OUT="Error: Invariant I is violated by the initial state:\n/\\ s = 1..3\n/\\ e = 2..1\n")
+    doc = itf_check.validate(json.loads((run_dir / "violation.itf.json").read_text()))
+    check(itf_check.states(doc) == [{"e": {"#set": []}, "s": {"#set": [{"#bigint": str(i)} for i in (1, 2, 3)]}}], doc)
+    # no counterexample, no file; text that cannot be read is said, and the status stays the checker's
+    shutil.rmtree(run_dir)
+    m.run("-backend", "tlc", "-run-dir", "run", "Spec", status=0, FAKE_OUT="Model checking completed.")
+    m.run("-backend", "tlc", "-run-dir", "run", "Spec", status=12, FAKE_STATUS="12", FAKE_OUT="Error: Invariant Inv is violated.")
+    check(not run_dir.exists(), "no counterexample, no directory")
+    for garbled, why in [("State 1: <Initial predicate>\n/\\ x = @@\n", "a value it does not know"), ("State 1: <Initial predicate>\n/\\ x = {1, 2\n", "a collection that is not closed"),
+                         ("State 1: <Initial predicate>\n/\\ x = 99999999999999999999\n", "a number past 64 bits"), ("State 1: <Initial predicate>\n/\\ x = 1 2\n", "text after a value"),
+                         ("State 1: <Initial predicate>\n/\\ x = 1\n\nState 2: <A>\n/\\ y = 1\n", "a state that does not have the variables of the first")]:
+        out = m.run("-backend", "tlc", "-run-dir", "run", "Spec", status=12, FAKE_STATUS="12", FAKE_OUT="Error: The behavior up to this point is:\n" + garbled)
+        check(f"the counterexample is not written to run: the text of tlc has {why}" in out and not run_dir.exists(), (why, out))
+    # in the spec's directory, -run-dir is the user's, not the spec's
+    (m.base / "proj").mkdir()
+    (m.base / "proj" / "Spec.tla").write_text("")
+    m.run("-backend", "tlc", "-run-dir", "out", "proj/Spec", status=12, FAKE_STATUS="12", FAKE_OUT=lasso)
+    check((m.base / "out" / "violation.itf.json").exists() and not (m.base / "proj" / "out").exists(), "-run-dir is from where manyan was run")
+
+
+
+
+def net_length(manyan, base, env):
+    """The real checkers on a counter that violates at step 5: -length 3 and 4 pass, saying so; -length 5 finds it."""
+    spec = "---- MODULE Count ----\nEXTENDS Naturals\nVARIABLE\n  \\* @type: Int;\n  n\nInit == n = 0\nNext == n' = n + 1\nInv == n < 5\n====\n"
+    (base / "Count.tla").write_text(spec)
+    (base / "Count.cfg").write_text("INIT Init\nNEXT Next\nINVARIANT Inv\n")
+    (base / "Wide.tla").write_text("---- MODULE Wide ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\nNext == x' \\in 0..299 /\\ y' = y + 1\n====\n")
+    (base / "Wide.cfg").write_text("INIT Init\nNEXT Next\n")
+    for checker in ("tlc", "tlc-rs", "bbcvc-tla-rs"):
+        for n in (3, 4):
+            p = subprocess.run([manyan, "-backend", checker, "-length", str(n), "-config", "Count.cfg", "Count"], cwd=base, env=env, capture_output=True, text=True, timeout=900)
+            check(p.returncode == 0 and f"No error has been found in the bounded search: behaviors of up to {n} steps." in p.stdout
+                  and not re.search(r"No error has been found(?! in the bounded)", p.stdout), f"{checker} -length {n}: {p.returncode}\n{p.stdout[-1500:]}{p.stderr[-1500:]}")
+        for n in (5, 9):
+            p = subprocess.run([manyan, "-backend", checker, "-length", str(n), "-config", "Count.cfg", "Count"], cwd=base, env=env, capture_output=True, text=True, timeout=900)
+            check(p.returncode == 12 and "Invariant Inv is violated." in p.stdout and "State 6:" in p.stdout and "State 7:" not in p.stdout, f"{checker} -length {n}: {p.returncode}\n{p.stdout[-1500:]}{p.stderr[-1500:]}")
+        p = subprocess.run([manyan, "-backend", checker, "-length", "3", "-config", "Wide.cfg", "Wide"], cwd=base, env=env, capture_output=True, text=True, timeout=900)
+        check(p.returncode == 0 and "180301 states generated, 601 distinct states found" in p.stdout, f"{checker}: Wide -length 3 visits the states Manyan's search does:\n{p.stdout[-1500:]}{p.stderr[-1500:]}")
+        print(f"{checker}: -length 3 and 4 pass and say bounded, 5 finds it, and 3 visits the states Manyan's search does", flush=True)
+
+
+def net_itf(manyan, base, env):
+    """The real checkers on a counter that violates at step 5: each writes its counterexample as ITF, the same states
+    as Manyan's own search writes; Apalache writes its own, which is left as it is."""
+    spec = "---- MODULE Count ----\nEXTENDS Naturals\nVARIABLE\n  \\* @type: Int;\n  n\nInit == n = 0\nNext == n' = n + 1\nInv == n < 5\n====\n"
+    (base / "Count.tla").write_text(spec)
+    (base / "Count.cfg").write_text("INIT Init\nNEXT Next\nINVARIANT Inv\n")
+    own = subprocess.run([manyan, "-run-dir", "own", "-config", "Count.cfg", "Count"], cwd=base, env=env, capture_output=True, text=True, timeout=300)
+    check(own.returncode == 12, own.stdout)
+    want = itf_check.states(itf_check.validate(json.loads((base / "own" / "violation.itf.json").read_text())))
+    check(len(want) == 6 and want[5] == {"n": {"#bigint": "5"}}, want)
+    for checker in ("tlc", "tlc-rs", "bbcvc-tla-rs"):
+        p = subprocess.run([manyan, "-backend", checker, "-run-dir", f"run-{checker}", "-config", "Count.cfg", "Count"], cwd=base, env=env, capture_output=True, text=True, timeout=900)
+        check(p.returncode == 12 and "Invariant Inv is violated." in p.stdout, f"{checker}: {p.returncode}\n{p.stdout[-1500:]}{p.stderr[-1500:]}")
+        doc = itf_check.validate(json.loads((base / f"run-{checker}" / "violation.itf.json").read_text()))
+        check(itf_check.states(doc) == want, f"{checker}: its ITF is not Manyan's: {doc}")
+        print(f"{checker}: its ITF is Manyan's", flush=True)
+    p = subprocess.run([manyan, "-backend", "apalache", "-length", "10", "-run-dir", "run-apalache", "-config", "Count.cfg", "Count"], cwd=base, env=env, capture_output=True, text=True, timeout=900)
+    check(p.returncode == 12, f"apalache: {p.returncode}\n{p.stdout[-1500:]}{p.stderr[-1500:]}")
+    doc = itf_check.validate(json.loads((base / "run-apalache" / "violation.itf.json").read_text()))
+    check(itf_check.states(doc) == want and doc["#meta"]["description"].startswith("Created by Apalache"), f"apalache's ITF: {doc}")
+    print("apalache: its own ITF, as it wrote it, with the states of Manyan's", flush=True)
+
+
 def net(manyan, base):
     """The real release: TLC, Apalache, tlc-rs and bbcvc-tla-rs, each on a
     good spec, a violated invariant and a deadlock, with the statuses
@@ -908,6 +1065,8 @@ def net(manyan, base):
             check(p.returncode == want, f"{checker} {name}: exit {p.returncode}, not {want}:\n{p.stdout[-2000:]}{p.stderr[-2000:]}")
         check((base / "home/backends" / checker).is_dir(), f"{checker} was not installed")
         print(f"{checker}: Ok 0, Bad 12, Dead 11", flush=True)
+    net_length(manyan, base, env)
+    net_itf(manyan, base, env)
     # a project whose spec EXTENDS a module only tlasm_modules has, checked from its parent directory (#2075, #2076):
     # each checker's verdict, 12 for a violation (tlaplus-mc-standalone#99 wraps those that exit 1)
     project = base / "project"
@@ -1071,7 +1230,7 @@ def main():
     manyan = str(Path(args.manyan).resolve())
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
-        for test in [install, odd_names, exits_zero, tlc_family, jars, library, linked, entered, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, pin_every_system, rebuilt_release, old_release, versions_file, list_all, registry, registry_skipped, other_systems, removal_stopped, races_and_removal, removed_between_checks, no_tar, unsafe_entries, pin_bare]:
+        for test in [install, odd_names, exits_zero, tlc_family, length_bound, run_dir_itf, jars, library, linked, entered, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, pin_every_system, rebuilt_release, old_release, versions_file, list_all, registry, registry_skipped, other_systems, removal_stopped, races_and_removal, removed_between_checks, no_tar, unsafe_entries, pin_bare]:
             (tmp / test.__name__).mkdir()
             m = Manyan(manyan, tmp / test.__name__)
             test(m)

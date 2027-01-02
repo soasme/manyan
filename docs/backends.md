@@ -226,8 +226,10 @@ option goes through as written, except:
   `states/` in the current directory;
 - `-Dk=v` is refused: TLC takes it before its class name, not after. Set
   `JAVA_TOOL_OPTIONS=-Dk=v` for a Java checker;
+- `-length` and `-run-dir` mean what they mean to Manyan (see
+  [below](#options-that-depend-on-the-checker)), and are not passed on;
 - these are Manyan's own and refused: `-coordinator`, `-join`, `-jit`,
-  `-symbolic`, `-length`, `-cinit`, `-max-error`, `-run-dir`, `-typecheck`,
+  `-symbolic`, `-cinit`, `-max-error`, `-typecheck`,
   `-lint`, `-fmt`, `-allow-io`, `-vacuity`, `-strict`, `-minimize`,
   `-stack`, `-integers`, `-validateTrace`, `-mcp`, `-result`, `-timeout`,
   `-memory`.
@@ -246,6 +248,51 @@ An option TLC has that Manyan does not is passed on, and the checker answers
 for it. A checker may refuse an option that TLC takes: tlc-rs
 and bbcvc-tla-rs run a part of TLC's, and say so.
 
+#### Options that depend on the checker
+
+| Manyan | TLC, tlc-rs, bbcvc-tla-rs | Apalache | any other checker |
+|---|---|---|---|
+| `-length N` | explore behaviors of at most N steps, a violation only within them: an action constraint on `TLCGet("level")`, in a module Manyan generates; the summary says the search was bounded | `--length=N`: a bounded symbolic search (10 if you give none) | refused |
+| `-run-dir DIR` | write the counterexample to `DIR` as ITF, translated from the text the checker prints | `--run-dir=DIR`: Apalache's own ITF, as it wrote it | refused |
+
+With `-length N`, Manyan gives the checker a module of its own, `ManyanLength`,
+that extends the spec (`EXTENDS Spec, TLC`) and defines `ManyanSteps ==
+TLCGet("level") < N`; the configuration, `-config`'s or `SPEC.cfg`, is copied
+with `ACTION_CONSTRAINT ManyanSteps` added, and the checker is run on the
+module and the copy. The module, the copy and links to the spec's own
+modules and the project's `tlasm_modules/` are in a scratch directory that is
+removed when Manyan ends, so the files the checker writes beside the spec
+(`Spec_TTrace_*.tla`) go there too, and the project is not written. No checker
+is changed. TLC checks the state a step the constraint refuses reaches and does
+not go on from it, so behaviors of N steps are checked, and a state N steps
+from an initial one is not expanded: a deadlock there is not reported.
+`-length 0` is refused, with nothing run: the initial states' steps would be
+checked. The checker's line `Model checking completed. No error has been
+found.` is given as `... No error has been found in the bounded search:
+behaviors of up to N steps.`, so that no pass is read as unbounded. It does not
+change the status. A violation within N steps is the checker's, as it prints it.
+The bound is the checker's own `TLCGet("level")`, which Manyan does not
+check; `tests/backends.py --net` runs it on TLC, tlc-rs and bbcvc-tla-rs, on a
+counter that violates at step 5: `-length 3` and `4` pass, `5` finds it.
+
+With `-run-dir DIR`, Manyan reads the first counterexample in the checker's
+output, as TLC prints it, and writes `violation1.itf.json` and
+`violation.itf.json` to `DIR`, or `violation0.itf.json` for a deadlock, as
+`-run-dir` of Manyan's own search does ([manual.md](manual.md#counterexamples-in-itf)):
+the same states for the same model as Manyan's own search writes, but for the
+constants, which the text does not have. The text has no types, so each value is read by its shape: a
+record `[a |-> 1]` is an object, `(k :> v @@ ...)` a `#map`, `{...}` a `#set`,
+`<<...>>` a list, an integer a `#bigint`, and a name a string; the
+variables are in the order the checker printed them. A lasso's `Back to state
+K` is `"loop": K - 1`, and `Stuttering` is a loop to the last state. The
+checker's output, its status and its own files are unchanged. A counterexample
+that Manyan cannot read (a value it does not know, a state with other
+variables than the first) is not written, and standard error
+says why: `manyan: the counterexample is not written to DIR: the text of tlc
+has a value it does not know`. Apalache writes its ITF to `DIR` itself, and
+Manyan does not touch it. `-run-dir` is from where `manyan` is run, also for
+a spec in another directory.
+
 ### Apalache
 
 Apalache checks symbolically, as `manyan -symbolic` does, and takes these:
@@ -258,7 +305,7 @@ Apalache checks symbolically, as `manyan -symbolic` does, and takes these:
 | `-inv NAMES` | `--inv=NAMES`: operator names, as `Inv` or `InvA,InvB`; Manyan's `-inv` also takes an expression, which Apalache cannot |
 | `-cinit NAME` | `--cinit=NAME` |
 | `-max-error N` | `--max-error=N` |
-| `-run-dir DIR` | `--run-dir=DIR` |
+| `-run-dir DIR` | `--run-dir=DIR`: Apalache writes its ITF there, and Manyan leaves it |
 | `-symbolic` | nothing: it is always symbolic |
 
 Anything else is refused, `-workers` and `-metadir` among them. The module
@@ -371,7 +418,8 @@ Manyan never turns a status into 0. These checkers use Manyan's statuses:
   them. Manyan's `-result FILE` is refused.
 - **Apalache is bounded.** It looks for a violation within `-length` steps
   (10 if you give none). Status 0 means none was found in that many steps,
-  not that there is none. It also needs type annotations, which TLC and
+  not that there is none. With `-length`, a TLC-family checker is bounded
+  too, and says so (see [Options that depend on the checker](#options-that-depend-on-the-checker)). It also needs type annotations, which TLC and
   Manyan do not; a spec without them gives 255 there, where `-typecheck` in
   Manyan gives 120. It writes `_apalache-out/` in the current directory.
 - **Limits.** `-timeout` and `-memory` are refused; wrap the run in

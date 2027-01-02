@@ -45,6 +45,7 @@ CASES = [
     ("sim_0_0", "TRUE", ["-simulate", "num=1,file=sim", "-seed", "1"], 3),
     ("M_actions.dot", "TRUE", ["-simulate", "num=1,stats=basic", "-seed", "1"], 3),
     ("violation.itf.json", "TRUE", ["-symbolic", "-length", "3", "-run-dir", "."], 2),
+    ("violation.itf.json", "TRUE", ["-run-dir", "."], 2),
     ("report.json", "TRUE", ["-validateTrace", "trace.ndjson", "-validateReport", "report.json"], 3),
     ("o.json", 'JsonSerialize("o.json", <<1>>)', ["-allow-io"], 3),
     ("o.ndjson", 'ndJsonSerialize("o.ndjson", <<[a |-> 1]>>)', ["-allow-io"], 3),
