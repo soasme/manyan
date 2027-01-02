@@ -411,18 +411,21 @@
      "statementHash": "1527928524"
     },
     {
-     "at": "lean/Manyanlib/Ref/Choice.lean:360",
+     "at": "lean/Manyanlib/Theorems.lean:38",
      "axioms": [
       "propext",
       "Classical.choice",
       "Quot.sound"
      ],
-     "inAudit": true,
+     "inAudit": false,
      "kind": "theorem",
-     "name": "Manyanlib.Ref.Ctx.equal_sound",
-     "partialFunctions": [],
-     "statedAgainst": "Ref only",
-     "statementHash": "3299069625"
+     "name": "Manyanlib.equal_sound",
+     "partialFunctions": [
+      "Manyanlib.Ref.Expr.predOnly",
+      "Manyanlib.Ref.Spec.Model.subs"
+     ],
+     "statedAgainst": "Spec.Model.den",
+     "statementHash": "1342011767"
     }
    ]
   },

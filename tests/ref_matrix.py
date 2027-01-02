@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""lean/verification.json, and the tables in lean/ROADMAP.md, from the compiled library.
+"""lean/verification.json, and the tables in lean/README.md, from the compiled library.
 
   python3 tests/ref_matrix.py            write both
-  python3 tests/ref_matrix.py --check    exit 1 if either is out of date (line numbers aside)
+  python3 tests/ref_matrix.py --check    exit 1 if either is not what writing would give, and say how long it took
 
 lean/verification.claims.json says, of each construct and subsystem, which theorems
 back it and what they leave out. This script reads each theorem from the built Manyanlib
@@ -11,11 +11,11 @@ line, the axioms it rests on, the modules its statement reaches through definiti
 `partial` functions it reaches, a hash of its statement. It adds the size and hash of the
 trusted files and what tests/ref/proofs.out says. A claimed theorem that is not in the
 library is an error. Run from the repository root; `lean` is on PATH."""
-import hashlib, json, os, re, subprocess, sys, tempfile
+import hashlib, json, os, re, subprocess, sys, tempfile, time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CLAIMS, OUT, DOC = ROOT / "lean/verification.claims.json", ROOT / "lean/verification.json", ROOT / "lean/ROADMAP.md"
+CLAIMS, OUT, DOC = ROOT / "lean/verification.claims.json", ROOT / "lean/verification.json", ROOT / "lean/README.md"
 LOGIC, TDEN, OLD, LTL = "Manyanlib.Ref.Spec.Logic", "Manyanlib.Ref.Spec.Temporal", "Manyanlib.Ref.Fragment", "Manyanlib.Ref.Behavior"
 SHORT = {"Specified": "S", "Implemented": "I", "Tested": "T", "Differentially tested": "D", "Soundness proved": "P",
          "Completeness proved under explicit assumptions": "C", "Termination proved": "Tm", "End-to-end verified": "E"}
@@ -38,12 +38,12 @@ def audit_names():
     return names
 
 
-def facts(names):
-    """What lean/tools/Facts.lean says of these names, in one run."""
+def facts(names, only_exist):
+    """What lean/tools/Facts.lean says of these names, in one run; of `only_exist`, that they exist."""
     env = dict(os.environ, LEAN_PATH=str(ROOT / ".lake/build/lib/lean"))
     with tempfile.TemporaryDirectory() as d:
         out = Path(d) / "facts.json"
-        subprocess.run(["lean", "--run", "lean/tools/Facts.lean", str(out), *names], cwd=ROOT, env=env, check=True)
+        subprocess.run(["lean", "--run", "lean/tools/Facts.lean", str(out), *names, *("?" + n for n in only_exist)], cwd=ROOT, env=env, check=True)
         return json.loads(out.read_text())
 
 
@@ -82,10 +82,12 @@ def build():
     audit = audit_names()
     entries = claims["constructs"] + claims["subsystems"]
     wanted = sorted({t for e in entries for t in e["theorems"]})
-    got = facts(sorted(set(wanted) | set(audit)))
+    listed = sorted(set(audit) - set(wanted))
+    got = facts(wanted, listed)
+    by_name = dict(zip(wanted + listed, got["declarations"]))   # Facts answers in the order asked
 
     def find(t):
-        return next((f for f in got["declarations"] if f["found"] and (f["name"] == t or f["name"].endswith("." + t))), None)
+        return by_name[t] if by_name[t]["found"] else None
 
     missing = [t for t in wanted if find(t) is None]
     if missing:
@@ -144,18 +146,20 @@ REGIONS = {"trusted": trusted_table, "matrix": matrix_table}
 
 
 def main():
+    start = time.time()
     doc = build()
     text = json.dumps(doc, indent=1, ensure_ascii=False, sort_keys=True) + "\n"
     page = DOC.read_text()
     for name, fn in REGIONS.items():
         b, e = f"<!-- {name}:begin -->", f"<!-- {name}:end -->"
+        if b not in page or e not in page:
+            sys.exit(f"{DOC.name} has no {b} and {e}")
         page = re.sub(re.escape(b) + ".*?" + re.escape(e), lambda m: b + "\n" + fn(doc) + "\n" + e, page, flags=re.S)
     if "--check" in sys.argv:
-        def same(p, want):   # a line number moves with any edit above a theorem: not a change of the matrix
-            return p.exists() and re.sub(r"\.lean:\d+", ".lean", p.read_text()) == re.sub(r"\.lean:\d+", ".lean", want)
-        stale = [p.name for p, want in ((OUT, text), (DOC, page)) if not same(p, want)]
+        stale = [p.name for p, want in ((OUT, text), (DOC, page)) if not p.exists() or p.read_text() != want]
         if stale:
             sys.exit("out of date: " + ", ".join(stale) + " (run python3 tests/ref_matrix.py)")
+        print(f"ref_matrix: up to date, {time.time() - start:.1f} s")
         return
     OUT.write_text(text)
     DOC.write_text(page)
