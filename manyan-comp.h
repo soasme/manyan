@@ -67,8 +67,8 @@ enum {
     LN_CHOOSE,   /* CHOOSE m \in a[0] : a[1], m in slot: an id */
     LN_SEQLEN,   /* Len(a[0]), a[0] a sequence's place: an integer */
     LN_SEQAT,    /* a[0][a[1]], a[0] a sequence's place, a[1] an integer (none: 1): the element's place */
-    LN_APPEND,   /* Append(a[0], a[1]), a[0] a sequence's place: only what an x' = writes */
-    LN_TAIL,     /* Tail(a[0]), a[0] a sequence's place: only what an x' = writes */
+    LN_APPEND,   /* Append(a[0], a[1]), a[0] a sequence's place, or none in an EXCEPT's Append(@, e): a place, made in words of its own, or what an x' = writes */
+    LN_TAIL,     /* Tail(a[0]), a[0] a sequence's place, or none in an EXCEPT's Tail(@): the same */
     LN_WITHOUT,  /* a[0] \ {a[1..]}, a[0] a subset's place or LN_WITH or LN_WITHOUT of one: the elements' bits cleared in place */
     LN_FCNDEF    /* [d \in D |-> e], a function's words: a[j] the value of its slot j, a place of the slots' layout or a value; k - 1 its tag */
 };
