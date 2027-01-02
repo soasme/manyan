@@ -23379,8 +23379,15 @@ static Value *alias_value(Value **st, Value **next, int level, Buf *why, Expr **
     return v;
 }
 
+/* Whether every variable of st has a value: a VIEW has none to read else. */
+static int complete(Value **st) {
+    for (int i = 0; i < nvars; i++) if (!st[i]) return 0;
+    return 1;
+}
+
 /* Whether st has a fingerprint, leaving no trace of having asked. */
 static int fingerprints(Value **st, int level) {
+    if (!complete(st)) return 0;
     EvalState es = eval_save();
     ErrorState er = error_save();
     sigjmp_buf *outer = handler, here;
@@ -40037,7 +40044,7 @@ static void sim_print(States *trace) {
     sim_printing = 1;
     message(2121, M_ERROR, "The behavior up to this point is:\n");
     for (int i = 0; i < trace->n; i++) {
-        if (view_expr) fingerprint(trace->a[i], i + 1);   /* TLC evaluates the VIEW of each state it prints */
+        if (view_expr && complete(trace->a[i])) fingerprint(trace->a[i], i + 1);   /* TLC evaluates the VIEW of each state it prints, but one not completely specified */
         print_numbered(i + 1, trace->act[i], trace->a[i], i ? trace->a[i - 1] : NULL, trace->a[i + (i + 1 < trace->n)]);
     }
     sim_printing = 0;
