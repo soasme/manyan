@@ -469,6 +469,7 @@ bless: manyan $(TLA_JAR) $(COMMUNITY)
 # -symbolic against Apalache: the outcome of each test in tests/symbolic.
 test-symbolic: manyan
 	python3 tests/symbolic_runner.py ./manyan --strict
+	python3 tests/symbolic_wide.py ./manyan
 
 test-symbolic-oracle: manyan $(APALACHE)
 	python3 tests/symbolic_runner.py ./manyan --strict --oracle "$(APALACHE_RUN)"

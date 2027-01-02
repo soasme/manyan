@@ -51128,11 +51128,16 @@ static int sat_search(const int *assume, int nassume) {
     }
 }
 
+static int sym_wide;   /* -symbolic: the literal that lets an integer leave 64 bits, 0 if none; a solve assumes it false */
+
 /* Whether the clauses and the assumptions hold together; if they do, sat.model is a witness. */
 static int sat_solve(const int *assume, int nassume) {
     if (!sat.ok) return 0;
     sat.max_learnts = sat.clauses.n / 3.0 + 10000;
-    int status;
+    int lits[nassume + 1], status;
+    if (nassume) memcpy(lits, assume, sizeof(int) * (size_t)nassume);
+    if (sym_wide) lits[nassume++] = sym_wide ^ 1;
+    assume = lits;
     while ((status = sat_search(assume, nassume)) < 0) sat.max_learnts *= 1.1;
     sat_cancel(0);
     return status;
@@ -51283,6 +51288,17 @@ static int *bv_fresh(void) {
     return b;
 }
 
+/* An integer the model does not bound, chosen from Int or Nat, or by Gen, or
+   undefined: a word of 64 bits, where its set has more. Whether an operation
+   may leave 64 bits is asked of words of 32 bits, as TLC's. */
+static int **sym_free;
+static int nsym_free, capsym_free;
+
+static int *bv_free(void) {
+    if (nsym_free == capsym_free) sym_free = xrealloc(sym_free, sizeof(int *) * (size_t)(capsym_free = capsym_free ? 2 * capsym_free : 64));
+    return sym_free[nsym_free++] = bv_fresh();
+}
+
 static int *bv_ite(int c, const int *a, const int *b) {
     if (c == L_TRUE) return (int *)a;
     if (c == L_FALSE) return (int *)b;
@@ -51308,14 +51324,23 @@ static int bv_le(const int *a, const int *b) { return bv_lt(b, a) ^ 1; }
 
 static int sym_ovf_guard = L_TRUE;
 
-static void no_overflow(int ovf) {
-    if (ovf == L_FALSE) return;
-    if (sym_ovf_guard == L_TRUE) {
-        if (ovf == L_TRUE) fail("Symbolic checking cannot represent an integer of more than %d bits.", BW);
-        sat_unit(ovf ^ 1);
-    } else if (sym_ovf_guard != L_FALSE) {
-        sat_add2(sym_ovf_guard ^ 1, ovf ^ 1);
-    }
+/* An operation whose result may leave 64 bits, where one does: its literal,
+   the operator ('+', '-', '*', or 'd' for \div) and its operands. The clause
+   that the result fits holds unless sym_wide is true, which only
+   sym_wide_check assumes, and every other solve assumes false: what a
+   solve says is of the behaviors that stay in 64 bits. */
+typedef struct { int lit, op; const int *a, *b; } Overflow;
+
+static Overflow *sym_ovfs;
+static int nsym_ovfs, capsym_ovfs;
+static struct { int seen, op; int64_t x, y; } sym_left;   /* the first operation found to leave 64 bits: x op y */
+
+static void no_overflow(int ovf, int op, const int *a, const int *b) {
+    int lit = g_and(sym_ovf_guard, ovf);
+    if (lit == L_FALSE) return;
+    if (nsym_ovfs == capsym_ovfs) sym_ovfs = xrealloc(sym_ovfs, sizeof(Overflow) * (size_t)(capsym_ovfs = capsym_ovfs ? 2 * capsym_ovfs : 64));
+    sym_ovfs[nsym_ovfs++] = (Overflow){lit, op, a, b};
+    sat_add2(sym_wide, lit ^ 1);
 }
 
 static int *bv_add_carry(const int *a, const int *b, int carry, int *ovf) {
@@ -51484,8 +51509,8 @@ static int *bv_lin(const int *a, const int *b, int sign, int *s) {
     return w;
 }
 
-static int *bv_add(const int *a, const int *b) { int o, *s = bv_add_carry(a, b, L_FALSE, &o); no_overflow(o); return bv_lin(a, b, 1, s); }
-static int *bv_sub(const int *a, const int *b) { int o, *s = bv_add_carry(a, bv_not(b), L_TRUE, &o); no_overflow(o); return bv_lin(a, b, -1, s); }
+static int *bv_add(const int *a, const int *b) { int o, *s = bv_add_carry(a, b, L_FALSE, &o); no_overflow(o, '+', a, b); return bv_lin(a, b, 1, s); }
+static int *bv_sub(const int *a, const int *b) { int o, *s = bv_add_carry(a, bv_not(b), L_TRUE, &o); no_overflow(o, '-', a, b); return bv_lin(a, b, -1, s); }
 static int *bv_neg(const int *a) { return bv_sub(bv_const(0), a); }
 
 /* The product, in twice the width: it overflows unless the high half
@@ -51507,7 +51532,9 @@ static int *bv_mul(const int *a, const int *b) {
             carry = out;
         }
     }
-    for (int i = BW; i < w; i++) no_overflow(g_xor(acc[i], acc[BW - 1]));
+    int ovf = L_FALSE;
+    for (int i = BW; i < w; i++) ovf = g_or(ovf, g_xor(acc[i], acc[BW - 1]));
+    no_overflow(ovf, '*', a, b);
     return acc;
 }
 
@@ -51674,7 +51701,7 @@ static SVal *sv_int_const(int64_t i) { return sv_const(mk_int(i)); }
 static int64_t atom_code(Value *v) { return 2 * v->u.i + (v->kind == V_MODEL); }
 static Value *atom_value(int64_t code) { return code & 1 ? mk_model((int)(code >> 1)) : mk_str((int)(code >> 1)); }
 
-static _Noreturn void sv_no_big(void) { fail("Symbolic checking cannot take an integer past 64 bits."); }
+static _Noreturn void sv_no_big(Value *v) { fail("Symbolic checking cannot represent an integer of more than 64 bits: %s.", pretty(v)); }
 
 static int sv_class(SVal *s) {
     switch (s->kind) {
@@ -51682,7 +51709,7 @@ static int sv_class(SVal *s) {
         switch (s->value->kind) {
         case V_BOOL: return C_BOOL;
         case V_INT: return C_INT;
-        case V_BIG: sv_no_big();
+        case V_BIG: sv_no_big(s->value);
         case V_STR: case V_MODEL: return C_ATOM;
         case V_TUPLE: case V_FCN: case V_LAMBDA: return C_FCN;
         case V_OPER: return C_NONE;
@@ -51710,7 +51737,7 @@ static SVal *sv_open(SVal *s) {
     switch (v->kind) {
     case V_BOOL: return sv_bool(v->u.i ? L_TRUE : L_FALSE);
     case V_INT: return sv_bits(SV_INT, bv_const(v->u.i));
-    case V_BIG: sv_no_big();
+    case V_BIG: sv_no_big(v);
     case V_STR: case V_MODEL: return sv_bits(SV_ATOM, bv_const(atom_code(v)));
     case V_TUPLE: case V_FCN:
         o = sv_fcn(v->n, v->kind == V_FCN && v->made == MADE_RECORD);
@@ -51920,7 +51947,7 @@ static int sv_lit(SVal *s, Expr *where) {
 }
 
 static int *sv_word(SVal *s, Expr *where) {
-    if (s->kind == SV_UNDEF) { s->kind = SV_INT; s->u.bits = bv_fresh(); }
+    if (s->kind == SV_UNDEF) { s->kind = SV_INT; s->u.bits = bv_free(); }
     if (sv_class(s) != C_INT) fail_at(where, "Symbolic checking expected an integer, but has %s.", class_name(sv_class(s)));
     return sv_open(s)->u.bits;
 }
@@ -52235,8 +52262,8 @@ static SVal *sv_pick(SVal *s, int *g) {
     if (s->kind != SV_INF) fail("Symbolic checking expected a set, but has %s.", class_name(sv_class(s)));
     int *w;
     switch (s->inf) {
-    case INF_INT: *g = L_TRUE; return sv_bits(SV_INT, bv_fresh());
-    case INF_NAT: w = bv_fresh(); *g = w[BW - 1] ^ 1; return sv_bits(SV_INT, w);
+    case INF_INT: *g = L_TRUE; return sv_bits(SV_INT, bv_free());
+    case INF_NAT: w = bv_free(); *g = w[BW - 1] ^ 1; return sv_bits(SV_INT, w);
     case INF_RANGE:
         w = bv_fresh();
         *g = g_and(bv_le(sv_open(s->u.inf.parts[0])->u.bits, w), bv_le(w, sv_open(s->u.inf.parts[1])->u.bits));
@@ -53177,7 +53204,7 @@ static SVal *sym_parts(Expr *e, SCtx sc, int pol) {
         }
         if (any != L_TRUE && r) {
             int c = sv_class(r);
-            SVal *u = c == C_BOOL ? sv_bool(2 * sat_var()) : c == C_INT ? sv_bits(SV_INT, bv_fresh()) : NULL;
+            SVal *u = c == C_BOOL ? sv_bool(2 * sat_var()) : c == C_INT ? sv_bits(SV_INT, bv_free()) : NULL;
             if (u) r = sv_ite(any, r, u);
         }
         return r;
@@ -53339,7 +53366,7 @@ static SVal *sym_native(Def *d, Expr **args, int n, SCtx sc, SCtx at, Expr *call
     if (f == n_leq) return sv_bool(bv_le(x, y));
     if (f == n_geq) return sv_bool(bv_le(y, x));
     if (f == n_mod) return bv_divmod(x, y, &q, &r), sv_bits(SV_INT, r);
-    if (f == n_div) return no_overflow(bv_divmod(x, y, &q, &r)), sv_bits(SV_INT, q);
+    if (f == n_div) return no_overflow(bv_divmod(x, y, &q, &r), 'd', x, y), sv_bits(SV_INT, q);
     if (f == n_pow) {
         int64_t k;
         if (!bv_value(y, &k) || k < 0) fail_at(call, "Symbolic checking supports a ^ b only for a constant b >= 0.");
@@ -53995,6 +54022,52 @@ static int sym_solve(int *assume, int n) {
     return 0;
 }
 
+/* Whether an operation since the last check may leave 64 bits in a
+   behavior the model has, and if it does, the first one, in sym_left. */
+static void sym_wide_check(void) {
+    if (!nsym_ovfs) return;
+    if (!sym_left.seen) {
+        int any = 2 * sat_var(), wide = sym_wide, *lits = NEWN(int, nsym_ovfs + 1);
+        lits[0] = any ^ 1;
+        for (int i = 0; i < nsym_ovfs; i++) lits[i + 1] = sym_ovfs[i].lit;
+        sat_add(lits, nsym_ovfs + 1);
+        int fit = L_TRUE;   /* the words the model does not bound, in 32 bits */
+        for (int i = 0; i < nsym_free; i++)
+            for (int j = 32; j < BW; j++) fit = g_and(fit, g_iff(sym_free[i][j], sym_free[i][31]));
+        int assume[3] = {any, wide, fit};
+        sym_wide = 0;
+        int found = sat_solve(assume, 3);
+        sym_wide = wide;
+        if (found) {
+            int i = 0;
+            while (!lit_true(sym_ovfs[i].lit)) i++;   /* the first: the operations before it are exact */
+            sym_left.seen = 1;
+            sym_left.op = sym_ovfs[i].op;
+            for (int j = 0; j < BW; j++) {
+                sym_left.x |= (int64_t)((uint64_t)lit_true(sym_ovfs[i].a[j]) << j);
+                sym_left.y |= (int64_t)((uint64_t)lit_true(sym_ovfs[i].b[j]) << j);
+            }
+        }
+    }
+    nsym_ovfs = 0;
+}
+
+/* Refuses the model, naming the value, if a behavior of it leaves 64 bits. */
+static void sym_wide_refuse(void) {
+    sym_wide_check();
+    if (!sym_left.seen) return;
+    int64_t x = sym_left.x, y = sym_left.y;
+    const char *big = sym_left.op == 'd' ? "9223372036854775808" : pretty(big_op(mk_int(x), mk_int(y), (char)sym_left.op));   /* \div overflows only on -2^63 \div -1 */
+    fail("Symbolic checking cannot represent an integer of more than 64 bits: %lld %s %lld is %s.", (long long)x,
+         sym_left.op == 'd' ? "\\div" : (char[]){(char)sym_left.op, 0}, (long long)y, big);
+}
+
+/* Asserts l of the behaviors explored, once the operations it rests on are checked. */
+static void sym_assert(int l) {
+    sym_wide_check();
+    sat_unit(l);
+}
+
 /* ---------------------------------------------------------------- symbolic checking */
 
 static long sym_length = 10;
@@ -54402,6 +54475,9 @@ static int symbolic(void) {
         return MANYAN_ERROR;
     }
     sat_init();
+    sym_wide = 2 * sat_var();
+    nsym_ovfs = nsym_free = 0;
+    memset(&sym_left, 0, sizeof sym_left);
     sym_ovf_guard = L_TRUE;
     SVal ***st = NEWN(SVal **, sym_length + 1);
     int **picks = NEWN(int *, sym_length + 1), **enabled = NEWN(int *, sym_length + 1), *nenabled = NEWN(int, sym_length + 1);
@@ -54416,7 +54492,7 @@ static int symbolic(void) {
     if (next_expr) asg_check(next_expr, 0);
     sym_init = 1;
     Branch *init = sym_cinit_name ? sym_constants() : &(Branch){L_TRUE, NULL};
-    if (init) sat_unit(init->guard);
+    if (init) sym_assert(init->guard);
     sym_init = 0;
     for (int i = 0; init && i < nsym_assumes; i++) {   /* of the constants chosen, as Apalache assumes them */
         Unit *u = sym_assumes[i];
@@ -54424,14 +54500,14 @@ static int symbolic(void) {
         if (v->kind == SV_UNDEF) { printf("Error: Evaluating assumption %s failed.\n%s\n", loc_str(u->expr), v->u.err); handler = NULL; return MANYAN_VIOLATION_ASSUMPTION; }
         int l = sv_lit(v, u->expr);
         if (l == L_FALSE) { printf("Error: Assumption %s is false.\n", loc_str(u->expr)); handler = NULL; return MANYAN_VIOLATION_ASSUMPTION; }
-        sat_unit(l);
+        sym_assert(l);
     }
     sym_init = 1;
     if (init) init = act_step(init_expr, root_ctx, "The initial predicate");
     sym_init = 0;
     sym_gen_step = -1;
     if (init) {
-        sat_unit(init->guard);
+        sym_assert(init->guard);
         st[0] = init->next;
     }
     /* stuck: no behavior goes on, which is a deadlock if they are checked */
@@ -54490,7 +54566,7 @@ static int symbolic(void) {
         }
         if (bad >= 0 || dead >= 0 || (prop >= 0 && !(as_tlc && (ninvariants || check_deadlock))) || depth == sym_length || !nactions) break;
         if (kept != L_TRUE && !sym_solve(&kept, 1)) { stuck = outside = 1; break; }   /* no behavior goes on in the model */
-        sat_unit(kept);
+        sym_assert(kept);
         Branch **steps = NEWN(Branch *, nactions), *by = NEWN(Branch, nactions);
         enabled[depth] = NEWN(int, nactions);
         sym_gen_step = depth + 1;
@@ -54503,9 +54579,10 @@ static int symbolic(void) {
         picks[depth] = one_hot(nenabled[depth]);
         Branch step = nenabled[depth] ? merge_branches(by, nenabled[depth], picks[depth]) : (Branch){L_FALSE, NULL};
         if (!sym_solve(&step.guard, 1)) { stuck = 1; break; }
-        sat_unit(step.guard);
+        sym_assert(step.guard);
         st[depth + 1] = step.next;
     }
+    if (bad < 0 && !found) sym_wide_refuse();   /* a violation found is a behavior in 64 bits; that none is, or a deadlock, is of those that stay */
     if (bad >= 0 || dead >= 0) {
         int ok = sym_report(st, picks, nenabled, enabled, depth, bad, violated, from, found + 1);
         handler = NULL;
@@ -57202,7 +57279,7 @@ static SVal *gen_of(Type *t, int n, Expr *at) {
     SVal *r;
     switch (t->kind) {
     case TY_BOOL: return sv_bool(2 * sat_var());
-    case TY_INT: return sv_bits(SV_INT, bv_fresh());
+    case TY_INT: return sv_bits(SV_INT, bv_free());
     case TY_STR: return gen_atom(-1);
     case TY_CONST: return gen_atom(t->var);
     case TY_SET:
@@ -59058,7 +59135,8 @@ static void reset_check(void) {
     Z(comp_nodes); Z(comp_at); Z(npem_evals); Z(pem_filled); Z(group_pems); Z(group_first); Z(group_npems);
     Z(group_prune); Z(group_found); Z(sat); Z(analyze_stack); Z(analyze_clear); Z(analyze_cap); Z(gates);
     Z(ngates); Z(capgates); Z(lin_slots); Z(nlin_slots); Z(caplin_slots); Z(lin_atoms); Z(nlin_atoms);
-    Z(sum_slots); Z(nsum_slots); Z(capsum_slots); Z(sym_cur); Z(sym_next); Z(sym_shifted); Z(sym_init);
+    Z(sum_slots); Z(nsum_slots); Z(capsum_slots); Z(sym_wide); Z(sym_ovfs); Z(nsym_ovfs); Z(capsym_ovfs);
+    Z(sym_left); Z(sym_free); Z(nsym_free); Z(capsym_free); Z(sym_cur); Z(sym_next); Z(sym_shifted); Z(sym_init);
     Z(sym_gen_step); Z(sym_gens); Z(nsym_gens); Z(sym_at); Z(sym_consts); Z(sym_const_vals); Z(nsym_consts);
     Z(sym_cinit); Z(at_mark); Z(infos); Z(ninfos); Z(capinfos); Z(level_busy); Z(nlevel_busy);
     Z(sym_witnesses); Z(nsym_witnesses); Z(sym_failed); Z(nsym_failed); Z(asg_unknown); Z(asg_depth);
