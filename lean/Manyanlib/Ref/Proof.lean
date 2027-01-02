@@ -1227,13 +1227,16 @@ def lookupName (x : String) : String := s!"«lookup_{x}»"
 substitutes for a constant or variable (`I!$c`), no definition. -/
 def unfolds (g : Goal) (x : String) : Bool := g.defs.contains x || x.contains '$'
 
+/-- The names `seed` has, and those the definitions of `D` of each of them mention, in turn. -/
+def reachedFrom (D : List (String × List String × Expr)) (seed : List String) : List String :=
+  Spec.Model.fixpoint (fun (ns : List String) => (ns ++ ns.flatMap fun x =>
+    ((D.find? (·.1 == x)).map fun q => Spec.Model.allNames q.2.2).getD []).eraseDups) (D.length + 1) seed
+
 /-- The definitions without parameters that `g`'s unfolded definitions use, of an interval that
 reaches no variable: `ProcSet == 1..N`. `DEF` leaves them as names, which `tla` reads at the
 step's two states as two terms, though they mean one set: `tla_rigid`. -/
 def rigidUses (D : List (String × List String × Expr)) (vars : List String) (g : Goal) : List String :=
-  let step := fun (ns : List String) => (ns ++ ns.flatMap fun x =>
-    ((D.find? (·.1 == x)).map fun q => Spec.Model.allNames q.2.2).getD []).eraseDups
-  let reached := Spec.Model.fixpoint step (D.length + 1) (D.map (·.1) |>.filter (unfolds g))
+  let reached := reachedFrom D (D.map (·.1) |>.filter (unfolds g))
   D.filterMap fun (x, ps, e) => match e with
     | .op ".." _ => if ps.isEmpty && !unfolds g x && reached.contains x && rigidIn D vars e then some x else none
     | _ => none
@@ -1920,7 +1923,7 @@ a variable, or an operator TLAPS has. -/
 theorem S_none \{U : Type} (M : Model U) (c : Consts U) (x : _root_.String)
     (h : (D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)).contains x = false) : (S M c).lookup x = none :=
   constsScope_none h
-{pointwiseLean (pointwiseOps (D.map (·.1) ++ (allc ++ (arities.map (·.1)).eraseDups) ++ Spec.prelude.map (·.1)) D)}
+
 /-- `e` holds of every two states, in the module's definitions. -/
 def Valid \{U : Type} (M : Model U) (c : Consts U) (e : Expr) : Prop :=
   ∀ s t, M.holds (M.den (S M c) e \{ cur := s, nxt := t })
@@ -2144,6 +2147,9 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
   let mut thms := ""
   let mut claimNames : List String := []
   let mut reads : List String := D.flatMap fun (_, ps, d) => d.uses.filter (!ps.contains ·)
+  -- the names a goal can unfold: of its claim, its facts and its `DEF`s, and what an instance substitutes
+  let mut seeds : List String := substituted ++ assumes.flatMap Spec.Model.allNames ++
+    ["CardinalityAxiom", "IsFiniteSet", "IsBijection"]
   let mut k := 0
   -- the statements and claims of the earlier theorems' QEDs, for a theorem's
   -- own to follow: not of all their steps, which every goal would search
@@ -2179,6 +2185,7 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
       let late := g.facts.filter fun f => unlabelled.contains f || earlier.any (·.2.1 == f)
       let base_facts := g.facts.filter (!late.contains ·)
       reads := reads ++ g.claim.uses
+      seeds := seeds ++ Spec.Model.allNames g.claim ++ g.facts ++ g.defs
       unfolded := unfolded ++ g.defs.filter (!unfolded.contains ·)
       -- a cited step: of its statement, a temporal one's too
       -- the steps cited; an assumption is of `hA`, no hypothesis of its own
@@ -2590,6 +2597,10 @@ theorem {base}_spec \{U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String
     (S M c).lookup {x.quote} = some (.op (M.preFun {x.quote})) :=
   lookup_prelude_op (k := {((Spec.Model.preOps.lookup x).getD 0)}) (by decide) (by decide +kernel)
     (by simp [κ, Model.constsScope, cnames, onames, Function.comp_def])\n"
+  -- only an operator a goal can reach has its lemmas: each is a check of the kernel over the module's names
+  let reachable := reachedFrom D seeds
+  out := out ++ pointwiseLean (pointwiseOps (D.map (·.1) ++ (allc ++ (arities.map (·.1)).eraseDups) ++ Spec.prelude.map (·.1))
+    (D.filter (reachable.contains ·.1)))
   out := out ++ claims
   let opcs' := opcs.filter fun x => !(Spec.prelude.map (·.1)).contains x
   let lemmas := ["Valid", "Model.den", "Model.denList", "Model.denArgs", "List.lookup", "List.map",
