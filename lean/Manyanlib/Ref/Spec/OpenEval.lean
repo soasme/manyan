@@ -96,6 +96,66 @@ theorem connective_or_open {x y : Ref.M Bool} {e} (hx : x = .error e) {r : Bool}
   · cases b <;> simp [anyOf, pure, Except.pure] at h ⊢
     · exact h
 
+/-- `bothOpen` of a side that has no value has none. -/
+theorem bothOpen_err {α β} {a b : Ref.M α} {k : α → α → Ref.M β} (ha : ∀ x, a ≠ .ok x) {r : β} :
+    bothOpen a b k ≠ .ok r := by
+  intro h
+  rcases a with (_ | _ | _) | x
+  all_goals first
+    | exact ha x rfl
+    | (rcases b with (_ | _ | _) | y <;> simp [bothOpen, unknown, throw, throwThe, MonadExceptOf.throw] at h)
+
+/-- `(CHOOSE x : P) = v` and `#`, of a `CHOOSE` over all values that is no point and a `v` written another way, has no
+value ref finds. -/
+theorem ev_open_eq {w : World} {n : _root_.Nat} {σ : St} {ρ : Env} (hρ : ρ.lookup "$any" = none)
+    (hd : w.defs.lookup "$any" = none) (hv : w.vars.contains "$any" = false) {o : _root_.String}
+    (ho : o = "=" ∨ o = "#") (hρo : ρ.lookup o = none) (hdo : w.defs.lookup o = none)
+    {x : _root_.String} {body v : Expr} (hu : unbindParts? .choose x body = none)
+    (hs : (Expr.bind .choose x (.name "$any") body).same v = false) {r : Val} :
+    (tie Oracle.exec w n).ev σ ρ (.op o [.bind .choose x (.name "$any") body, v]) ≠ .ok r := by
+  intro h
+  cases n with
+  | zero => simp [tie, unknown, throw, throwThe, MonadExceptOf.throw] at h
+  | succ m =>
+    rw [tie_ev] at h
+    obtain ⟨v', h', -⟩ := map_ok h
+    have hl : (tie Oracle.exec w m).lookup ρ o = none := by rw [lookup_eq, hρo, hdo]; rfl
+    have hco : o ∈ coreOps := by rcases ho with rfl | rfl <;> decide
+    have hne : ∀ y, operand o ((tie Oracle.exec w m).ev σ ρ (.bind .choose x (.name "$any") body)) ≠ .ok y :=
+      fun y e => ev_choose_any_err hρ hd hv hu (operand_ok_iff.1 e)
+    simp only [Ctx.eval] at h'
+    rcases op_shape (tie Oracle.exec w m) (σ := σ) (args := [.bind .choose x (.name "$any") body, v]) hl hco with
+      e1 | ⟨_, _, _, h1, -⟩ | ⟨a, v2, _, h1, e3⟩ | ⟨_, _, h1, -⟩
+    · rw [e1] at h'
+      obtain ⟨vs, e2, -⟩ := strictOp_ok h'
+      simp only [List.mapM_cons, List.mapM_nil, bind, Except.bind, pure, Except.pure] at e2
+      rcases ea : operand o ((tie Oracle.exec w m).ev σ ρ (.bind .choose x (.name "$any") body)) with _ | va
+      · rw [ea] at e2; cases e2
+      · exact hne va ea
+    · rcases ho with rfl | rfl <;> exact absurd h1 (by decide)
+    · injection h1 with h2 h3
+      injection h3 with h4 _
+      subst h2; subst h4
+      rw [e3] at h'
+      simp only [hs, Bool.false_eq_true, ↓reduceIte] at h'
+      exact bothOpen_err hne (predicate_ok h')
+    · rcases h1 with h1 | h1 | h1 <;> rcases ho with rfl | rfl <;> exact absurd h1 (by decide)
+
+/-- A side ref cannot evaluate that TLC does not evaluate either where the other side of a connective decides: the
+right side of `\/`, `/\` and `=>`. It is `OpenE`, or `(CHOOSE x : P) = v` and `#` (`ev_open_eq`). -/
+inductive OpenR : Expr → Prop
+  | mem {a} : OpenE a → OpenR a
+  | eq {o x body v} : (o = "=" ∨ o = "#") → unbindParts? .choose x body = none →
+      (Expr.bind .choose x (.name "$any") body).same v = false → OpenR (.op o [.bind .choose x (.name "$any") body, v])
+
+theorem ev_openR {w : World} {n : _root_.Nat} {σ : St} {ρ : Env} (hρ : ρ.lookup "$any" = none)
+    (hd : w.defs.lookup "$any" = none) (hv : w.vars.contains "$any" = false) {a : Expr} (oa : OpenR a)
+    (hl : ∀ o, (o = "\\in" ∨ o = "\\notin" ∨ o = "=" ∨ o = "#") → ρ.lookup o = none ∧ w.defs.lookup o = none)
+    {v : Val} : (tie Oracle.exec w n).ev σ ρ a ≠ .ok v := by
+  cases oa with
+  | mem oa => exact ev_open hρ hd hv oa fun o ho => hl o (by rcases ho with rfl | rfl <;> simp)
+  | eq ho hu hs => exact ev_open_eq hρ hd hv ho (hl _ (by rcases ho with rfl | rfl <;> simp)).1 (hl _ (by rcases ho with rfl | rfl <;> simp)).2 hu hs
+
 theorem lookup_none_split {w : World} {ρ : Env} {x : _root_.String}
     (h : (ρ.lookup x <|> w.defs.lookup x) = none) : ρ.lookup x = none ∧ w.defs.lookup x = none := by
   cases h1 : ρ.lookup x <;> cases h2 : w.defs.lookup x <;> simp_all

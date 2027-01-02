@@ -178,6 +178,11 @@ that is `Module.flat?`; `ignScope_scopeRec` says the module's scope binds each t
 arguments). An invariant `(CHOOSE x : P) \in S \/ b`, or its name, is proved where `b` is an atom that is `TRUE` of each
 state: `ref` has no value for the side with the `CHOOSE` (`OpenE`, `ev_open`), so `TRUE` of `b` decides it (`InvE.orOpen`,
 `orOpen_den`); where `b` is not `TRUE`, the answer is `unknown` (`tests/ref/ChooseOutside`, `ChooseNear`).
+So is `a \/ e`, `a /\ e` and `a => e` of an atom `a` and an `e` that is such a `CHOOSE` read by `\in`, `\notin`, `=` or `#` (of
+a `v` written another way), where `a` is `TRUE` of each state for `\/`, `FALSE` for `/\` and `=>` (`InvE.connOpen`,
+`OpenR`, `connOpen_den`): TLC does not evaluate `e` either (`tests/ref/ChooseRight`). With the `CHOOSE` on the left
+(`(CHOOSE x : TRUE) = 1 \/ n = 1`) TLC stops on it, as it does of `\in BOOLEAN \/ n = 0` above; `=` and `#` are not
+read there, so the proof does not claim what TLC does not answer (`tests/ref/ChooseLeft`)
 `CHOOSE x : x \in S /\ P`, which has several values, and any other quantifier over all
 values stay `unknown`, but a `\E` or `\A` over all values of another form is a Boolean whatever
 it is, so a `\/` or `/\` that another side decides is proved (`Core.unread`: `\E y : y = y + 1 /\ P`

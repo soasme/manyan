@@ -684,6 +684,17 @@ MUTANTS = [
      '      if let .error _ := checkValue e then open_ else\n      if hc', '      if hc'),
     ("two values compared not read for a name they bind twice before their proof line", 'Main.lean',
      'checkValue e₁ *> checkValue e₂', 'checkValue e₁'),
+    ("an unbounded CHOOSE on the right of `=>` with a deciding left side not read", 'Manyanlib/Ref/Spec/Decide.lean',
+     ['(o == "/\\\\" || o == "\\\\/" || o == "=>") && atomOk? θ O R a && openR? b',
+      'exact ⟨o, a, b, rfl, or_assoc.1 h.1.1,'],
+     ['(o == "/\\\\" || o == "\\\\/") && atomOk? θ O R a && openR? b',
+      'exact ⟨o, a, b, rfl, Or.imp_right Or.inl h.1.1,']),
+    ("`(CHOOSE x : P) # v` on the right of a deciding side not read as a side ref cannot evaluate", 'Manyanlib/Ref/Spec/Decide.lean',
+     ['((o == "=" || o == "#") && (unbindParts?', 'exact .eq h.1.1 h.1.2 h.2'],
+     ['((o == "=") && (unbindParts?', 'exact .eq (.inl h.1.1) h.1.2 h.2']),
+    ("an invariant that names a deciding side and an unbounded CHOOSE on its right not read", 'Manyanlib/Ref/Spec/Decide.lean',
+     ['    | some ([], d) => orOpen? θ O R d || connOpen? θ O R d', '      rcases Bool.or_eq_true_iff.1 h with h | h\n      · unfold orOpen? at h\n        split at h\n        · simp only [Bool.and_eq_true] at h\n          exact .nameOrOpen'],
+     ['    | some ([], d) => orOpen? θ O R d', '      rcases (Or.inl h : _ ∨ connOpen? θ O R d = true) with h | h\n      · unfold orOpen? at h\n        split at h\n        · simp only [Bool.and_eq_true] at h\n          exact .nameOrOpen']),
 ]
 
 def failing():

@@ -2519,6 +2519,9 @@ inductive InvE (θ : Kinds) (O R : List _root_.String)
   | name {y d} : (y, [], d) ∈ defs → AtomE θ O R d → InvE θ O R defs (.name y)
   | orOpen {a b} : OpenE a → AtomE θ O R b → InvE θ O R defs (.op "\\/" [a, b])
   | nameOrOpen {y a b} : (y, [], .op "\\/" [a, b]) ∈ defs → OpenE a → AtomE θ O R b → InvE θ O R defs (.name y)
+  | connOpen {o a b} : (o = "/\\" ∨ o = "\\/" ∨ o = "=>") → AtomE θ O R a → OpenR b → InvE θ O R defs (.op o [a, b])
+  | nameConnOpen {y o a b} : (y, [], .op o [a, b]) ∈ defs → (o = "/\\" ∨ o = "\\/" ∨ o = "=>") → AtomE θ O R a →
+      OpenR b → InvE θ O R defs (.name y)
 
 /-- An expression of the fragment is no instance's marked action
 (`markEnabled`): `$in` is no operator of it. -/
@@ -4471,6 +4474,61 @@ theorem orOpen_den {Γ : List (_root_.String × Val)} {defs : List (_root_.Strin
       have := atomE_den mo hwd hwv hst hen hk₀ hd₀ hv₀ hst₀ hen₀ hM hι hE hΓw hs hsm hmc ac hρ ecv
       exact this
 
+/-- Where ref finds `a /\ b`, `a \/ b` or `a => b` TRUE or FALSE at a step, with `a` an atom and `b` a side ref cannot
+evaluate, it is in every model. -/
+theorem connOpen_den {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
+    {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {w : World}
+    (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
+    (hwv : w.vars = vars) (hst : w.states = none) {w₀ : World} {k : _root_.Nat}
+    (hen : w.enabled = some (enabledAt (tie Oracle.exec w₀ k)) ∧ w.cdot = some (cdotBy (tie Oracle.exec w₀ k))) (hk₀ : k + 1000 ≤ θ.depth) (hd₀ : w₀.defs = w.defs) (hv₀ : w₀.vars = w.vars) (hst₀ : w₀.states = none) (hen₀ : w₀.enabled = none ∧ w₀.cdot = none)
+    (hM : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι)
+    (hE : EnabledOk M ι θ w.defs w)
+    (hΓw : ∀ q ∈ Γ, M.Wf ι q.2)
+    {s : State} (hs : StateOk M ι vars s) {t : Option State} {μ : Moment U}
+    (hsm : StRep M ι (.mk s t false) μ) (hmc : μ.cur = (M.moment ι s s).cur)
+    {o : _root_.String} (ho : o = "/\\" ∨ o = "\\/" ∨ o = "=>")
+    {c a : Expr} (ac : AtomE θ (opsOf defs S) Rs c) (oa : OpenR a) {ρ : Env} (hρ : ValsIn M ι Rs ρ)
+    {n : _root_.Nat} {b : Bool}
+    (ev : (tie Oracle.exec w n).ev (.mk s t false) ρ (.op o [c, a]) = .ok (.bool b)) :
+    semIn M ι (M.constScope ι Γ) defs ρ (.op o [c, a]) μ = if b then M.TRUE else M.FALSE := by
+  have hr : ∀ {ρ : Env}, ValsIn M ι Rs ρ → ∀ N, EnvRep M ι θ w.defs w N (opsOf defs S) Rs ρ
+      (M.constScope ι (vals ρ) ++ M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs) := fun hρ N =>
+    envRep_vals ((mo.envNil hΓw hwd)) hρ
+  have ho' : o ∈ coreOps := by rcases ho with rfl | rfl | rfl <;> decide
+  cases n with
+  | zero => simp [tie, unknown, throw, throwThe, MonadExceptOf.throw] at ev
+  | succ m =>
+    rw [tie_ev] at ev
+    obtain ⟨v, ev, hv⟩ := map_ok ev
+    have ⟨l1, l2⟩ := (hr hρ m).lookup_core ho'
+    have hl : (tie Oracle.exec w m).lookup ρ o = none := by rw [lookup_eq, l1]
+    have e1 : (tie Oracle.exec w m).op (.mk s t false) ρ o [c, a] =
+        .bool <$> connective o ((tie Oracle.exec w m).ev (.mk s t false) ρ c >>= asBool)
+          ((tie Oracle.exec w m).ev (.mk s t false) ρ a >>= asBool) := by
+      rcases ho with rfl | rfl | rfl <;> (unfold Ctx.op; rw [hl]; rfl)
+    simp only [Ctx.eval] at ev
+    rw [e1] at ev
+    obtain ⟨r, ec, rfl⟩ := bool_map_ok ev
+    cases canon_bool hv.symm
+    have hany := lookup_none_split ((hr hρ m).lookup_op (show "$any" ∈ reserved by simp [reserved]) (by decide) (by decide)).1
+    have hvs : w.vars.contains "$any" = false := by
+      have := mo.hv "$any" (by simp)
+      rw [hwv]; simpa using this
+    have hlo : ∀ o, (o = "\\in" ∨ o = "\\notin" ∨ o = "=" ∨ o = "#") → ρ.lookup o = none ∧ w.defs.lookup o = none :=
+      fun o ho => lookup_none_split ((hr hρ m).lookup_core (show o ∈ coreOps by rcases ho with rfl | rfl | rfl | rfl <;> decide)).1
+    have hxa : ((tie Oracle.exec w m).ev (.mk s t false) ρ a >>= asBool) ≠ .ok true ∧
+        ((tie Oracle.exec w m).ev (.mk s t false) ρ a >>= asBool) ≠ .ok false := by
+      have hne := fun {v} => ev_openR (n := m) (σ := .mk s t false) hany.1 hany.2 hvs oa hlo (v := v)
+      constructor <;> intro hh <;> obtain ⟨va, ea, -⟩ := bind_ok hh <;> exact hne ea
+    unfold semIn
+    rw [den_coreOp ho' l2]
+    refine connective_rep ho ?_ (fun b' hb' => absurd hb' ?_) ec
+    · intro b' hb'
+      obtain ⟨vc, ecv, hvc⟩ := bind_ok hb'
+      cases asBool_ok hvc
+      exact atomE_den mo hwd hwv hst hen hk₀ hd₀ hv₀ hst₀ hen₀ hM hι hE hΓw hs hsm hmc ac hρ ecv
+    · cases b' <;> simp [hxa.1, hxa.2]
+
 universe u in
 /-- Where ref finds a formula of `InvE` TRUE or FALSE at a
 step, every model does; where it has `ENABLED`, every model. -/
@@ -4507,6 +4565,11 @@ theorem invE_den {Γ : List (_root_.String × Val)} {defs : List (_root_.String 
       M.sem (M.constScope ι Γ) defs (.op "\\/" [a, c]) (M.moment ι s (t.getD s)) = if b then M.TRUE else M.FALSE :=
     fun oa ac ev =>
     orOpen_den mo hwd hwv hst hen hk₀ hd₀ hv₀ hst₀ hen₀ hM hι hE hΓw hs hsm rfl oa ac ⟨fun _ h => (by cases h), fun _ h => (by cases h)⟩ ev
+  have hcor : ∀ {o c a n b}, (o = "/\\" ∨ o = "\\/" ∨ o = "=>") → AtomE θ (opsOf defs S) Rs c → OpenR a →
+      (tie Oracle.exec w n).ev (.mk s t false) [] (.op o [c, a]) = .ok (.bool b) →
+      M.sem (M.constScope ι Γ) defs (.op o [c, a]) (M.moment ι s (t.getD s)) = if b then M.TRUE else M.FALSE :=
+    fun ho ac oa ev =>
+    connOpen_den mo hwd hwv hst hen hk₀ hd₀ hv₀ hst₀ hen₀ hM hι hE hΓw hs hsm rfl ho ac oa ⟨fun _ h => (by cases h), fun _ h => (by cases h)⟩ ev
   suffices h : M.sem (M.constScope ι Γ) defs e (M.moment ι s (t.getD s)) = if b then M.TRUE else M.FALSE by
     rw [h]
     cases b
@@ -4530,6 +4593,22 @@ theorem invE_den {Γ : List (_root_.String × Val)} {defs : List (_root_.String 
       rw [den, hl', den_agree _ ag]
       exact hden ae ev''
   | @orOpen a c oa ac => exact hord oa ac ea
+  | @connOpen o c a ho ac oa => exact hcor ho ac oa ea
+  | @nameConnOpen y o c a hq ho ac oa =>
+    obtain ⟨hl, Δ₀, hl', ag⟩ := mo.lookup_def (M := M) hq (M.constScope ι Γ ++ M.preludeScope)
+    cases n with
+    | zero => simp [tie, unknown, throw, throwThe, MonadExceptOf.throw] at ea
+    | succ m =>
+      rw [tie_ev] at ea
+      obtain ⟨v, ev', hv⟩ := map_ok ea
+      have hlk : (tie Oracle.exec w m).lookup [] y = some (.expr (.op o [c, a]) []) := by
+        rw [lookup_eq]; simp [hwd y, hl]
+      have ev'' : (tie Oracle.exec w m).ev (.mk s t false) [] (.op o [c, a]) = .ok v := by
+        simpa [Ctx.eval, hlk] using ev'
+      cases canon_bool hv.symm
+      unfold Model.sem
+      rw [den, hl', den_agree _ ag]
+      exact hcor ho ac oa ev''
   | @nameOrOpen y a c hq oa ac =>
     obtain ⟨hl, Δ₀, hl', ag⟩ := mo.lookup_def (M := M) hq (M.constScope ι Γ ++ M.preludeScope)
     cases n with
