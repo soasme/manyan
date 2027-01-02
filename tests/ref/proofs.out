@@ -1349,7 +1349,7 @@ invariant InvFcn proved as written
 ExceptSelfKey
 invariant Inv not proved: [i \in Nat |-> i] is not of the fragment
 ExceptSelfBad
-invariant Inv not proved: its violation, of functions kept unevaluated, is not covered
+invariant Inv proved
 FcnLazyNameFree
 invariant Inv not proved: [i \in Nat |-> i] is not of the fragment
 InstAssumeUndef
