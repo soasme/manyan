@@ -163,6 +163,15 @@ is (`\E x \in {e} : P`, `TRUE`, `e`, `\E x \in S : P`; `Expr.onePoint`, with `e`
 `[f EXCEPT ![k] = @]`, of a function written as `[x \in S |-> e]`, a record or a tuple and a key `k` that is a number
 or a string: `f` (`Expr.exceptSelf`, `except_at_self`), whether or not `k` is in `f`'s domain, as `@` is read only
 where it is.
+`e = e` and `e # e`, where `e` has a quantifier over all values or names a definition that has one
+(`C == CHOOSE x : TRUE`, a `LET`), are read as `TRUE` and `FALSE`, and so are `e \/ TRUE`, `e /\ FALSE`,
+`e => TRUE` and `FALSE => e` (`Expr.openNode`, in `Expr.onePoint`; a `LET` of such a definition that the
+rest does not use is dropped, `Expr.unusedLet`): `CHOOSE` is a function of its predicate, so
+`(CHOOSE x : TRUE) = (CHOOSE x : TRUE)` is `TRUE` in every model (`tests/ref/ChooseSelf`, `ChooseLet`);
+sides that differ, as `(CHOOSE x : TRUE) = 1` or `= (CHOOSE y : TRUE)`, stay `unknown`
+(`tests/ref/ChooseOpen`). Not read yet, though `ref` answers: an unbounded `CHOOSE` that is an operator's
+argument it does not use, a branch not taken, an empty quantifier, or the side of a `\/` that the state decides
+(`tests/ref/ChooseOutside`).
 `CHOOSE x : x \in S /\ P`, which has several values, and any other quantifier over all
 values stay `unknown`, but a `\E` or `\A` over all values of another form is a Boolean whatever
 it is, so a `\/` or `/\` that another side decides is proved (`Core.unread`: `\E y : y = y + 1 /\ P`

@@ -373,3 +373,10 @@ FragSetCase
 FragSetOpArg
 MapProduct
 MapProductOpen
+ChooseSelf
+ChooseSelfBad
+ChooseSelfAssumeBad
+ChooseLet
+ChooseLetBad
+ChooseOutside
+ChooseOpen

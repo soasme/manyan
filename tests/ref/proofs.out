@@ -1429,3 +1429,44 @@ invariant Sides proved as written
 invariant Empty proved as written
 MapProductOpen
 invariant Infinite not proved: manyan-sem model says unknown: the equality of a set not enumerated
+ChooseSelf
+assumption 1 proved
+invariant Self proved as written
+invariant Not proved as written
+invariant Conj proved as written
+invariant Imp proved as written
+invariant All proved as written
+invariant Cond proved as written
+invariant Tup proved as written
+invariant Rec proved as written
+invariant Nest proved as written
+ChooseSelfBad
+invariant Never proved as written
+ChooseSelfAssumeBad
+assumption 1 proved
+ChooseLet
+assumption 1 proved
+invariant Def proved
+invariant Let proved
+invariant LetOp proved
+invariant LetNest proved
+invariant OrTrue proved
+invariant TrueOr proved
+invariant AndFalse proved
+invariant FalseAnd proved
+invariant ImpTrue proved
+invariant FalseImp proved
+ChooseLetBad
+invariant Let proved as written
+invariant AndFalse proved as written
+ChooseOutside
+invariant Unused not proved: CHOOSE x : TRUE is not of the fragment
+invariant Param not proved: CHOOSE x : TRUE is not of the fragment
+invariant DeadIf not proved: CHOOSE x : TRUE is not of the fragment
+invariant EmptyAll not proved: CHOOSE x : TRUE is not of the fragment
+invariant StateOr not proved: CHOOSE x : TRUE is not of the fragment
+ChooseOpen
+assumption 1 not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+assumption 2 not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+assumption 3 not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+assumption 4 not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
