@@ -3825,6 +3825,13 @@ static Value *mk_fcn_kept(List *keys, List *vals) {
 static inline uint64_t pair_hash(Value *f, int i, Value *val);
 
 static int fg_plain(Value *v);
+
+/* Whether hashing val is done or cannot fail: a part made of it costs a hashed
+   value no more, and raises no error the fingerprint would not. */
+static inline int hash_known(Value *val) {
+    return val->kind <= V_MODEL || (val->kind == V_SET ? val->u.set.hash != 0
+         : (val->kind == V_TUPLE || val->kind == V_FCN) && val->u.fcn.hash != 0) || fg_plain(val);
+}
 /* f with the value val at key, which is its i-th argument unless f is a lambda. */
 static Value *fcn_update(Value *f, int i, Value *key, Value *val) {
     Value *g = alloc_raw(sizeof(Value));
@@ -3845,9 +3852,7 @@ static Value *fcn_update(Value *f, int i, Value *key, Value *val) {
     /* Kept up to date only with a hash known, or of a plain value, which
        hashing cannot fail: TLC hashes a set when it fingerprints the
        state, where an error is its own. */
-    int known = val->kind <= V_MODEL || (val->kind == V_SET ? val->u.set.hash != 0
-              : (val->kind == V_TUPLE || val->kind == V_FCN) && val->u.fcn.hash != 0) || (f->u.fcn.hash && fg_plain(val));
-    if (f->u.fcn.hash && known) g->u.fcn.hash = f->u.fcn.hash - pair_hash(f, i, f->u.fcn.vals[i]) + pair_hash(f, i, val);
+    if (f->u.fcn.hash && hash_known(val)) g->u.fcn.hash = f->u.fcn.hash - pair_hash(f, i, f->u.fcn.vals[i]) + pair_hash(f, i, val);
     else g->u.fcn.hash = 0;
     return g;
 }
@@ -17057,7 +17062,7 @@ NATIVE(n_append) {
     Value *t = mk_tuple(x->n + 1);
     for (int i = 0; i < x->n; i++) t->u.fcn.vals[i] = x->u.fcn.vals[i];
     t->u.fcn.vals[x->n] = a[1];
-    if (x->u.fcn.hash && a[1]->kind <= V_MODEL) t->u.fcn.hash = x->u.fcn.hash + pair_hash(t, x->n, a[1]);
+    if (x->u.fcn.hash && hash_known(a[1])) t->u.fcn.hash = x->u.fcn.hash + pair_hash(t, x->n, a[1]);
     return t;
 }
 
