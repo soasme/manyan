@@ -91,7 +91,7 @@ theorem fragment_set_rep (h : M.Axioms) {ι : _root_.String → U} (hι : M.Fres
     (ev : (tie Oracle.exec w n).ev σ [] e = .ok v) :
     SetRep M ι w n v (M.sem (M.constScope ι Γ) defs e m) := by
   subst hwv
-  exact ev_set_sound h hι (w := w) rfl mo.hv hE (N := n) hs (EnvRep.nil ((mo.defsRep hw).congr fun x => (hwd x).symm))
+  exact ev_set_sound h hι (w := w) rfl mo.hv hE (N := n) hs ((mo.envNil hw hwd))
     (Nat.le_refl _) ce ev
 
 /-- What ref gives a tuple, record or function of set expressions of the fragment in the module stands for
@@ -104,7 +104,7 @@ theorem fragment_part_rep (h : M.Axioms) {ι : _root_.String → U} (hι : M.Fre
     (ev : (tie Oracle.exec w n).ev σ [] e = .ok v) :
     PartValRep M ι w n v (M.sem (M.constScope ι Γ) defs e m) := by
   subst hwv
-  exact ev_part_sound h hι (w := w) rfl mo.hv hE (N := n) hs (EnvRep.nil ((mo.defsRep hw).congr fun x => (hwd x).symm))
+  exact ev_part_sound h hι (w := w) rfl mo.hv hE (N := n) hs ((mo.envNil hw hwd))
     (Nat.le_refl _) ce ev
 
 end
@@ -158,7 +158,7 @@ theorem model_setvalue {θ : Kinds} (hk : fuel + 1000 ≤ θ.depth) {e : Expr} (
     ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
       ∀ m : Moment V, m.primed = false → M.Wf ι v ∧ M.sem [] [] e m = M.ofVal ι v := by
   intro V M hM ι hι m hm
-  have mo : ModOk θ [] [] [] [] [] := modOk?_sound (by simp [modOk?, spanOk?, hk])
+  have mo : ModOk θ [] [] [] [] [] := modOk?_sound (by simp [modOk?, spanOk?, hk, cleanOk?])
   have hs : StRep M ι .empty m := by
     unfold St.empty StRep
     exact ⟨fun h => absurd (hm.symm.trans h) Bool.false_ne_true, fun _ _ h => (by simp at h), fun _ _ h => (by cases h)⟩
@@ -176,7 +176,7 @@ theorem model_partvalue {θ : Kinds} (hk : fuel + 1000 ≤ θ.depth) {e : Expr} 
     ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
       ∀ m : Moment V, m.primed = false → M.Wf ι v ∧ M.sem [] [] e m = M.ofVal ι v := by
   intro V M hM ι hι m hm
-  have mo : ModOk θ [] [] [] [] [] := modOk?_sound (by simp [modOk?, spanOk?, hk])
+  have mo : ModOk θ [] [] [] [] [] := modOk?_sound (by simp [modOk?, spanOk?, hk, cleanOk?])
   have hs : StRep M ι .empty m := by
     unfold St.empty StRep
     exact ⟨fun h => absurd (hm.symm.trans h) Bool.false_ne_true, fun _ _ h => (by simp at h), fun _ _ h => (by cases h)⟩
@@ -208,12 +208,13 @@ theorem model_setsvalue {θ : Kinds} (hk : fuel + 1000 ≤ θ.depth) {e : Expr} 
       ∀ m : Moment V, m.primed = false → M.Wf ι v ∧ M.sem [] [] e m = M.ofVal ι v := by
   intro V M hM ι hι m hm
   obtain ⟨bs, rfl, cbs⟩ := setsE?_sound hc
-  have mo : ModOk θ [] [] [] [] [] := modOk?_sound (by simp [modOk?, spanOk?, hk])
+  have mo : ModOk θ [] [] [] [] [] := modOk?_sound (by simp [modOk?, spanOk?, hk, cleanOk?])
   have hs : StRep M ι .empty m := by
     unfold St.empty StRep
     exact ⟨fun h => absurd (hm.symm.trans h) Bool.false_ne_true, fun _ _ h => (by simp at h), fun _ _ h => (by cases h)⟩
   obtain ⟨out, K, rfl, rs⟩ := sets_rep hM hι (w := {}) (Δ := []) (N := _) rfl mo.hv (enabledOk_blind rfl rfl ⟨rfl, rfl⟩) hs
-    (.nil ((mo.defsRep (fun _ h => by cases h)).congr fun x => rfl)) (Nat.le_refl _) cbs ev
+    (.nil ((mo.defsRep (fun _ h => by cases h)).congr fun x => rfl)
+      fun hc => (mo.modClean (fun _ h => by cases h) hM hc).congr fun x => rfl) (Nat.le_refl _) cbs ev
   have r' := rs.rep_of_ground hM (groundCanon?_sound gv)
   exact ⟨r'.2.1, r'.2.2⟩
 
@@ -225,10 +226,11 @@ theorem model_domain_same {θ : Kinds} (hk : fuel + 1000 ≤ θ.depth) {x : _roo
     ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
       ∀ m : Moment V, M.sem [] [] (.op "DOMAIN" [.bind .fcn x s b]) m = M.sem [] [] s m := by
   intro V M hM ι hι m
-  have mo : ModOk θ [] [] [] [] [] := modOk?_sound (by simp [modOk?, spanOk?, hk])
+  have mo : ModOk θ [] [] [] [] [] := modOk?_sound (by simp [modOk?, spanOk?, hk, cleanOk?])
   have hr : EnvRep M ι θ ([] : Env) ({} : World) 0 (opsOf [] []) [] []
       (M.scopeRec (M.constScope ι [] ++ M.preludeScope) []) :=
     .nil ((mo.defsRep (fun _ h => by cases h)).congr fun x => rfl)
+      fun hc => (mo.modClean (fun _ h => by cases h) hM hc).congr fun x => rfl
   have ⟨l1, l2⟩ := hr.lookup_core (show "DOMAIN" ∈ coreOps by decide)
   show M.den (M.scopeRec (M.constScope ι [] ++ M.preludeScope) []) (.op "DOMAIN" [.bind .fcn x s b]) m =
     M.den (M.scopeRec (M.constScope ι [] ++ M.preludeScope) []) s m

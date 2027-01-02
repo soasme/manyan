@@ -1,6 +1,6 @@
 ---- MODULE ActCdotBad ----
-\* ActCdot in a module with a recursive operator: it is not flat, so \cdot is not of the
-\* fragment and manyan-sem proves nothing of it, though it still answers the model.
+\* ActCdot in a module with a recursive operator no operand of \cdot reads: the search moves the claim's names to its
+\* own depth, which the operands' definition, reading no definition, is the same at, so manyan-sem proof covers it.
 EXTENDS Naturals
 VARIABLE x
 RECURSIVE Fact(_)

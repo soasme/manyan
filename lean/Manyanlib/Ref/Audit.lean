@@ -285,9 +285,10 @@ namespace Manyanlib.Ref
 -- with no recursive operator (`Manyanlib/Ref/Spec/Fragment.lean`, `LazyFcn.lean`).
 #assert_axioms Spec.Model.FcnRep.raise Spec.Model.EnvRep.raiseFcn Spec.Model.FcnRep.raise_sound Spec.Model.EnvRep.raise_sound
 -- Two scopes `DefsRep` relates to a module, at any depths, look up alike each name whose definition reads no recursive or
--- hidden one. An environment whose derivation is `EnvRep.Clean` for a set of names such scopes agree on is carried to any
--- depth with those names meaning the same: `EnvRep.raise_unread` (`Manyanlib/Ref/Spec/Unread.lean`).
-#assert_axioms Spec.Model.EnvRep.raise_unread Spec.Model.bindParams_map_fst
+-- hidden one. An environment `EnvRep` builds where `A \cdot B` is read beside a recursive operator (`Kinds.cdotU`) is carried
+-- to any depth with each name its operands may mention (`Kinds.ag`) meaning the same: `EnvRep.raise_unread`
+-- (`Manyanlib/Ref/Spec/Unread.lean`), from what `ModOk` asks of the module's definitions (`ModOk.modClean`).
+#assert_axioms Spec.Model.EnvRep.raise_unread Spec.Model.ModOk.modClean
 #assert_axioms Spec.Model.DefsRep.lookup_unread Spec.Model.DefsRep.den_unread Spec.Model.DefsRep.entry_expr Spec.Model.DefsRep.entry_op
 -- `ENABLED A` an instance marks, where ref answers it so, is Specifying Systems' `I!(ENABLED A)` (`atomIn`)
 #assert_axioms Spec.Model.enabledAt_marked

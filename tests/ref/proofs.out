@@ -870,7 +870,13 @@ deadlock proved as written
 ActCdotOrder
 deadlock proved as written
 ActCdotBad
-not proved: Inc \cdot Inc in the next-state action is not of the fragment
+deadlock proved as written
+ActCdotBadInline
+deadlock proved as written
+ActCdotBadFact
+not proved: (x' = x + Fact(1)) \cdot Inc in the next-state action is not of the fragment
+ActCdotBadLet
+not proved: LET d == 1 IN (x' = x + d) \cdot Inc in the next-state action is not of the fragment
 ActCdotRec
 deadlock proved as written
 ActCdotRecIn

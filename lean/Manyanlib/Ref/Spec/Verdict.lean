@@ -395,7 +395,7 @@ theorem fragment_rep_in (h : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh
     Rep M ι v (semIn M ι (M.constScope ι Γ) defs ρ e m) := by
   subst hwv
   exact ev_sound h hι (w := w) rfl mo.hv hE (N := n) hs
-    (envRep_vals (EnvRep.nil ((mo.defsRep hw).congr fun x => (hwd x).symm)) hρ) (Nat.le_refl _) ce ev
+    (envRep_vals ((mo.envNil hw hwd)) hρ) (Nat.le_refl _) ce ev
 
 /-- What ref gives a set expression of the fragment, with values bound,
 at a moment, stands for the set every model gives it. -/
@@ -408,7 +408,7 @@ theorem fragment_set_rep_in (h : M.Axioms) {ι : _root_.String → U} (hι : M.F
     SetRep M ι w n v (semIn M ι (M.constScope ι Γ) defs ρ e m) := by
   subst hwv
   exact ev_set_sound h hι (w := w) rfl mo.hv hE (N := n) hs
-    (envRep_vals (EnvRep.nil ((mo.defsRep hw).congr fun x => (hwd x).symm)) hρ) (Nat.le_refl _) cs ev
+    (envRep_vals ((mo.envNil hw hwd)) hρ) (Nat.le_refl _) cs ev
 
 /-- Where ref finds an expression of the fragment TRUE or FALSE, with
 values bound, at a moment, every model does. -/
@@ -446,7 +446,7 @@ theorem fragment_rep (h : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι
     (ev : (tie Oracle.exec w n).ev σ [] e = .ok v) :
     Rep M ι v (M.sem (M.constScope ι Γ) defs e m) := by
   subst hwv
-  exact ev_sound h hι (w := w) rfl mo.hv hE (N := n) hs (EnvRep.nil ((mo.defsRep hw).congr fun x => (hwd x).symm)) (Nat.le_refl _) ce ev
+  exact ev_sound h hι (w := w) rfl mo.hv hE (N := n) hs ((mo.envNil hw hwd)) (Nat.le_refl _) ce ev
 
 /-- Where ref finds an expression of the fragment TRUE or FALSE at a
 moment, every model does. -/
