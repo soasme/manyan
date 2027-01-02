@@ -505,6 +505,10 @@ MUTANTS = [
      "  match nameMark defs defs.length y, defs.lookup y with\n  | _, some ([], .bind b x s body) =>"),
     ("a module not of the fragment whose model answer is unknown proved not", 'Manyanlib/Ref/Spec/Report.lean',
      '| .error (.unknown why) => [s!"unknown: {why}"]\n', '| .error (.unknown _) => [s!"not proved: {fragmentWhy m cfg w (some md)} is not of the fragment"]\n'),
+    ("prove writes the pointwise lemmas of every operator, not only of those a goal can reach", 'Manyanlib/Ref/Proof.lean',
+     '    (D.filter (reachable.contains ·.1)))', '    D)'),
+    ("prove reaches the operators a goal's claim names only through its DEFs", 'Manyanlib/Ref/Proof.lean',
+     'seeds := seeds ++ Spec.Model.allNames g.claim ++ g.facts ++ g.defs', 'seeds := seeds ++ g.facts ++ g.defs'),
 ]
 
 def failing():
