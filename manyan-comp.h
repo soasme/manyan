@@ -19,9 +19,6 @@ ManyanCompBuild *_Owned _Nullable manyan_comp_build(const char *__counted_by(n) 
    library: the parts declare what they share, which none of them makes static. */
 ManyanCompBuild *_Owned _Nullable manyan_comp_build_parts(const char *const *__counted_by(nparts) src, const size_t *__counted_by(nparts) n, int nparts);
 
-/* How many processors a build may use: cc runs beside the check, so with more than one the build costs it no time. */
-int manyan_comp_cpus(void);
-
 /* Whether cc is done with b (wait: until it is). */
 int manyan_comp_done(ManyanCompBuild *b, int wait);
 

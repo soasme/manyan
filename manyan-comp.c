@@ -20,7 +20,6 @@ void manyan_comp_abandon(ManyanCompBuild *_Owned b) { free(b); }
 void manyan_comp_stop(ManyanCompBuild *_Nullable b) { (void)b; }
 void *_Nullable manyan_comp_symbol(void *lib, const char *__null_terminated name) { (void)lib, (void)name; return NULL; }
 static int ncpus(void) { return 1; }
-int manyan_comp_cpus(void) { return 1; }
 
 #else
 #include <dlfcn.h>
@@ -73,7 +72,6 @@ static int ncpus(void) {
     long n = sysconf(_SC_NPROCESSORS_ONLN);
     return n < 1 ? 1 : n > 64 ? 64 : (int)n;
 }
-int manyan_comp_cpus(void) { return ncpus(); }
 __unsafe static void *__single _Owned _Nullable library(const char *__null_terminated lib) { return dlopen(lib, RTLD_NOW | RTLD_LOCAL); }
 __unsafe static void *_Nullable symbol(void *lib, const char *__null_terminated name) { return dlsym(lib, name); }
 

@@ -31926,7 +31926,7 @@ static int ly_compiled;
 static void ly_comp_write(void), ly_compile(void);
 static void ly_comp_load(int wait);
 static ManyanCompUnit *ly_unit;   /* the C written, for cc */
-static clock_t ly_unit_due;   /* when cc is started: at once with another processor, else when the check has run twice as long as cc would take */
+static clock_t ly_unit_due;   /* when the check has run twice as long as cc would take */
 static ManyanCompBuild *ly_build;   /* -jit's, until cc is done */
 static unsigned ly_build_tick;
 static clock_t ly_comp_from;   /* when the first state was expanded, plus 1 */
@@ -32603,8 +32603,7 @@ static void ly_comp_write(void) {
         xfree(fv);
     }
     ly_unit = u, ly_build_made = made, ly_build_imade = imade, ly_build_ninv = ninv;
-    /* cc, beside the check on another processor, costs it nothing: built at once; else once the check has run twice as long as cc would take */
-    ly_unit_due = manyan_comp_cpus() > 1 ? 0 : ly_comp_from + 2 * (CLOCKS_PER_SEC / 16 + (clock_t)(manyan_comp_unit_size(u) * CLOCKS_PER_SEC / 125000));
+    ly_unit_due = ly_comp_from + 2 * (CLOCKS_PER_SEC / 16 + (clock_t)(manyan_comp_unit_size(u) * CLOCKS_PER_SEC / 125000));
 }
 
 /* The C written, given to cc in the background. */

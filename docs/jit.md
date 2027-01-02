@@ -18,7 +18,7 @@ name, is the same and will go.
   bits in the successor's words, and `\E` and `\A` over `S \ T`, T a variable,
   run over S and test `\notin T`: the sets themselves are never made.
 - The lowered actions are written as C, which cc builds in the background
-  once the check has run 0.2 s (a short check builds nothing; with one processor only, once the check has run twice as long as cc would take); each action
+  once the check has run 0.2 s (a short check builds nothing); each action
   runs as its code once it is loaded, and before that as its tree. A part
   the code does not write itself is the tree's, by a call back. Code of more
   than 12 KB is cut into parts, one for each processor at most, which cc
