@@ -28769,13 +28769,48 @@ static int lid_encoded(const char *b, size_t n) {
         }
     const char *q = b;
     Arena *saved = arena;
-    arena = &perm_arena;
+    arena = &scratch_arena;   /* lid keeps what of it is new */
     Value *v = decode(&q);
     arena = saved;
     return lid(v);
 }
 
 static int lid_guarded(Value *v);
+
+/* The part y of a value being interned, in the permanent arena. A set, a
+   tuple or a function is the value of its own id, so that equal parts are
+   kept once: a history of records keeps each record once. */
+static Value *lid_part(Value *y) {
+    if (y->kind == V_MODEL) return y;   /* outside the arenas */
+    if (y->kind != V_SET && y->kind != V_TUPLE && y->kind != V_FCN) return kept_for_good(y);
+    int id = lid_guarded(y);
+    return lid_v[id];
+}
+
+static Value **lid_parts(Value **ys, int n) {
+    Value **c = alloc_raw(sizeof(Value *) * (size_t)n);
+    for (int i = 0; i < n; i++) c[i] = lid_part(ys[i]);
+    return c;
+}
+
+/* v in the permanent arena, its parts interned. */
+static Value *lid_keep(Value *v) {
+    if ((v->kind != V_SET && v->kind != V_TUPLE && v->kind != V_FCN) || (v->kind == V_SET && v->u.set.product)) return kept_for_good(v);
+    Value *c = alloc_raw(sizeof(Value));
+    *c = *v;
+    if (v->kind == V_SET) {
+        c->u.set.elems = lid_parts(v->u.set.elems, v->n);
+        return c;
+    }
+    if (v->kind == V_FCN) {
+        if (c->u.fcn.kept != in_order) c->u.fcn.kept = NULL;   /* a state is normalized */
+        c->u.fcn.keys = v->made == MADE_RECORD ? shared_keys(v->u.fcn.keys, v->n) : v->u.fcn.keys;
+        if (c->u.fcn.keys == v->u.fcn.keys) c->u.fcn.keys = lid_parts(v->u.fcn.keys, v->n);
+    }
+    c->u.fcn.vals = lid_parts(v->u.fcn.vals, v->n);
+    return c;
+}
+
 static sigjmp_buf *ly_fail_to;
 static _Noreturn void ly_fail_at(int line);
 
@@ -28794,7 +28829,7 @@ static int lid(Value *v) {
     return id;
 }
 
-static int lid_guarded(Value *v) {
+static void lid_room(void) {   /* for one more id */
     if ((size_t)(lid_n + 1) * 2 > lid_size) {
         size_t size = lid_size ? lid_size * 2 : 1024;
         xfree(lid_enc), xfree(lid_val);
@@ -28805,14 +28840,19 @@ static int lid_guarded(Value *v) {
             if (lid_cls[i] == i) lid_put(lid_val, value_hash(lid_v[i]), i);
         }
     }
+    if (lid_n == lid_cap) lid_cap = lid_cap ? 2 * lid_cap : 256, lid_v = xrealloc(lid_v, sizeof(Value *) * (size_t)lid_cap), lid_cls = xrealloc(lid_cls, sizeof(int) * (size_t)lid_cap);
+}
+
+static int lid_guarded(Value *v) {
+    lid_room();
     uint64_t h = lid_enc_hash(v);
     for (size_t j = h & (lid_size - 1); lid_enc[j]; j = (j + 1) & (lid_size - 1))
         if (lid_same_enc(lid_enc[j] - 1)) return lid_enc[j] - 1;
-    if (lid_n == lid_cap) lid_cap = lid_cap ? 2 * lid_cap : 256, lid_v = xrealloc(lid_v, sizeof(Value *) * (size_t)lid_cap), lid_cls = xrealloc(lid_cls, sizeof(int) * (size_t)lid_cap);
     Arena *saved = arena;
     arena = &perm_arena;
-    Value *kept = kept_for_good(v);
+    Value *kept = lid_keep(v);   /* its parts may be interned first */
     arena = saved;
+    lid_room();
     uint64_t vh = value_hash(kept);   /* what may fail, before it is interned */
     int id = lid_n++, cls = -1;
     lid_v[id] = kept;
