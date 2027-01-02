@@ -264,3 +264,8 @@ CHOOSE x : x \in {1, 2} /\ x > 1
 \E x : x \in {1, 2} /\ x > 0 /\ x < 2
 CHOOSE x : x \in {1, 2}
 \E x : x \in {1, 2}
+(CHOOSE x : TRUE) = (CHOOSE x : TRUE)
+(CHOOSE x : TRUE) # (CHOOSE x : TRUE)
+(CHOOSE x : TRUE) = 1
+(CHOOSE x : TRUE) = (CHOOSE y : TRUE)
+(CHOOSE x : TRUE) = (CHOOSE x : x = x)

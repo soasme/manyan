@@ -352,4 +352,6 @@ CfgRowsSubstWins
 FragSetCase
 FragSetOpArg
 ChooseSelf
+ChooseSelfBad
+ChooseSelfAssumeBad
 ChooseOpen

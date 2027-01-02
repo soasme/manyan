@@ -1336,9 +1336,15 @@ invariant Self proved
 invariant Not proved
 invariant Conj proved
 invariant Imp proved
+invariant All proved
+invariant Cond proved
 invariant Tup proved
 invariant Rec proved
 invariant Nest proved
+ChooseSelfBad
+invariant Never proved
+ChooseSelfAssumeBad
+assumption 1 proved
 ChooseOpen
 assumption 1 not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
 assumption 2 not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
