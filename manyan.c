@@ -27917,20 +27917,11 @@ static Layout *ly_new(int kind, int n) {
     return l;
 }
 
-/* s's elements, listed for good: a layout outlives the arena its set was made in. */
-static Value *ly_univ(Value *s) {
-    Arena *saved = arena;
-    arena = &perm_arena;
-    Value *u = kept_for_good(enumerate(s));
-    arena = saved;
-    return u;
-}
-
 static Layout *ly_atom(Value *s, const char **why) {
     int64_t n = set_size(s);
     if (n < 0 || n > LY_ATOM_MAX) { *why = "a set too large for an atom"; return NULL; }
     Layout *l = ly_new(LY_ATOM, (int)n);
-    l->univ = ly_univ(s);
+    l->univ = enumerate(s);
     l->bits = ly_width(n);
     return l;
 }
@@ -27950,7 +27941,7 @@ static Layout *ly_of(Value *s, const char **why) {
         Layout *e = ly_of(s->u.l.b, why);
         if (!e) return NULL;
         Layout *l = ly_new(LY_FCN, (int)n);
-        l->univ = ly_univ(s->u.l.a);
+        l->univ = enumerate(s->u.l.a);
         l->sub = xcalloc(1, sizeof *l->sub);
         l->sub[0] = e;
         l->bits = 2 + n * e->bits;
@@ -28060,28 +28051,9 @@ typedef struct LyShape {
     int seen, kind;        /* LY_ATOM, LY_FCN, LY_REC, LY_SUBSET, LY_SEQ; -1: of kinds no layout holds */
     List v;                /* LY_ATOM: the values seen */
     Value *first;          /* LY_FCN, LY_REC: the first, whose keys each one has */
-    int over;              /* more distinct values than an atom holds: none kept */
-    int room;              /* values kept before the distinct ones are found again */
     int n, same;           /* LY_SEQ: the longest, and 1 + the length while each has it */
     struct LyShape *sub;   /* LY_FCN, LY_SUBSET, LY_SEQ: its values' or elements'; LY_REC: one per field */
 } LyShape;
-
-static void ly_shape_free(LyShape *s);
-
-/* v among the values of a shape's atom, or of the one it becomes: the distinct ones kept, found again when the list has doubled. */
-static void ly_keep(LyShape *s, Value *v) {
-    if (s->over) return;
-    list_add(&s->v, v);
-    if (s->v.n < s->room) return;
-    Value *r = mk_set(s->v.n);
-    memcpy(r->u.set.elems, s->v.v, sizeof(Value *) * (size_t)s->v.n);
-    s->v.n = set_normalize(r)->n;
-    memcpy(s->v.v, r->u.set.elems, sizeof(Value *) * (size_t)s->v.n);
-    s->room = 2 * s->v.n > 1024 ? 2 * s->v.n : 1024;
-    if (s->v.n <= LY_ATOM_MAX) return;
-    s->over = 1, s->v.n = 0;
-    if (s->kind == LY_ATOM) s->kind = -1;
-}
 
 static void ly_see(LyShape *s, Value *v) {
     int kind = v->kind <= V_MODEL ? LY_ATOM : v->kind == V_SET || v->kind == V_INTERVAL ? LY_SUBSET
@@ -28095,7 +28067,14 @@ static void ly_see(LyShape *s, Value *v) {
     if (kind != s->kind) { s->kind = -1; return; }
     switch (kind) {
     case LY_ATOM:
-        ly_keep(s, v);
+        list_add(&s->v, v);
+        if (s->v.n == 4 * LY_ATOM_MAX) {   /* only the distinct kept */
+            Value *r = mk_set(s->v.n);
+            memcpy(r->u.set.elems, s->v.v, sizeof(Value *) * (size_t)s->v.n);
+            s->v.n = set_normalize(r)->n;
+            memcpy(s->v.v, r->u.set.elems, sizeof(Value *) * (size_t)s->v.n);
+            if (s->v.n > LY_ATOM_MAX) s->kind = -1;
+        }
         return;
     case LY_SUBSET: {
         Value *e = enumerate(v);
@@ -28108,15 +28087,11 @@ static void ly_see(LyShape *s, Value *v) {
         for (int i = 0; i < v->n; i++) ly_see(s->sub, v->u.fcn.vals[i]);
         return;
     default:
-        ly_keep(s, v);
-        int same = v->n == s->first->n;
-        for (int i = 0; same && i < v->n; i++) same = veq(v->u.fcn.keys[i], s->first->u.fcn.keys[i]);
-        if (!same) {   /* records of other fields, or functions of other keys: each value is then one atom */
-            ly_shape_free(s);
-            s->sub = NULL, s->kind = s->over ? -1 : LY_ATOM;
-            return;
+        if (v->n != s->first->n) { s->kind = -1; return; }
+        for (int i = 0; i < v->n; i++) {
+            if (!veq(v->u.fcn.keys[i], s->first->u.fcn.keys[i])) { s->kind = -1; return; }
+            ly_see(&s->sub[kind == LY_REC ? i : 0], v->u.fcn.vals[i]);
         }
-        for (int i = 0; i < v->n; i++) ly_see(&s->sub[kind == LY_REC ? i : 0], v->u.fcn.vals[i]);
     }
 }
 
@@ -28795,7 +28770,7 @@ static int lid_guarded(Value *v);
    tuple or a function is the value of its own id, so that equal parts are
    kept once: a history of records keeps each record once. */
 static Value *lid_part(Value *y) {
-    if (y->kind == V_MODEL) return mk_model((int)y->u.i);   /* outside the arenas: y may be a copy of it, in one */
+    if (y->kind == V_MODEL) return y;   /* outside the arenas */
     if (y->kind != V_SET && y->kind != V_TUPLE && y->kind != V_FCN) return kept_for_good(y);
     int id = lid_guarded(y);
     return lid_v[id];
@@ -29055,9 +29030,6 @@ static int ly_free_let(Expr *e, Ctx c, LyEnv *env, LyEnv **in) {
 
 static Def *ly_free_at[66];   /* ly_free's: at each depth, the function definition it is in */
 
-static int ly_free_next;   /* ly_free: inside a prime, its variables the successor's */
-static int ly_excepts;   /* ly_free: the EXCEPTs it is inside, whose @ is within the expression */
-
 static int ly_free(Expr *e, Ctx c, LyEnv *env, LyEnv **in, int depth) {
     if (!e) return 1;
     if (depth > 64) return 0;
@@ -29066,10 +29038,10 @@ static int ly_free(Expr *e, Ctx c, LyEnv *env, LyEnv **in, int depth) {
     case K_DECL:
         if (ly_free_vars && e->def->kind == D_VAR && e->def->var_index >= 0 && layouts[e->def->var_index] && !ly_priming && !c.inst) {   /* the state's: an input */
             LyEnv *q;
-            for (q = *in; q && (q->d != e->def || q->n->a[0]->next != ly_free_next); q = q->next) {}
+            for (q = *in; q && q->d != e->def; q = q->next) {}
             if (!q) {
                 Ln *v = ln_new(LN_VAR, LT_P, 0);
-                v->k = e->def->var_index, v->l = layouts[v->k], v->next = ly_free_next;
+                v->k = e->def->var_index, v->l = layouts[v->k];
                 q = xcalloc(1, sizeof *q);
                 *q = (LyEnv){.d = e->def, .n = ly_val(v), .next = *in};
                 *in = q;
@@ -29077,13 +29049,6 @@ static int ly_free(Expr *e, Ctx c, LyEnv *env, LyEnv **in, int depth) {
             return 1;
         }
         return e->def->kind == D_CONST;
-    case K_PRIME: {   /* the successor's variables, as inputs of their own */
-        if (!ly_free_vars || ly_priming || ly_free_next) return 0;
-        ly_free_next = 1;
-        int free = ly_free(e->args[0], c, env, in, depth + 1);
-        ly_free_next = 0;
-        return free;
-    }
     case K_BOUND: {
         for (LyEnv *p = env; p; p = p->next)
             if (p->d == e->def) {
@@ -29129,17 +29094,10 @@ static int ly_free(Expr *e, Ctx c, LyEnv *env, LyEnv **in, int depth) {
     case K_IMPLIES: case K_EQUIV: case K_EQ: case K_NEQ: case K_IN: case K_NOTIN: case K_CUP: case K_CAP:
     case K_SETMINUS: case K_SUBSETEQ: case K_SUBSET: case K_UNION: case K_DOMAIN: case K_TIMES:
         break;
-    case X_AT:   /* an EXCEPT's own within e, else the one lowered around e, which e does not compute */
-        return ly_excepts > 0;
     default:
         return 0;
     }
-    for (int i = 0; i < e->n; i++) {
-        ly_excepts += e->kind == X_EXCEPT && i > 0;   /* the function updated is no value */
-        int free = ly_free(e->args[i], c, env, in, depth + 1);
-        ly_excepts -= e->kind == X_EXCEPT && i > 0;
-        if (!free) return 0;
-    }
+    for (int i = 0; i < e->n; i++) if (!ly_free(e->args[i], c, env, in, depth + 1)) return 0;
     for (int i = 0; i < e->nb; i++) if (!ly_free(e->bounds[i].set, c, env, in, depth + 1)) return 0;
     if (e->kind == X_EXCEPT) for (int i = 0; i < e->n - 1; i++) for (int j = 0; j < e->paths[i].n; j++) if (!ly_free(e->paths[i].keys[j], c, env, in, depth + 1)) return 0;
     return 1;
@@ -29172,8 +29130,7 @@ static int ly_shallow_kind(Expr *e) {
     }
 }
 
-/* e's arguments but those in the bit set keep, lowered: the engine computes e from their values, and from the ones in keep as written. */
-static Ln *ly_shallow_of(Expr *e, Ctx c, LyEnv *env, unsigned keep) {
+static Ln *ly_shallow(Expr *e, Ctx c, LyEnv *env) {
     if (!ly_shallow_kind(e)) ly_fail_kind = e->kind == K_CALL ? 1000 + e->def->kind : e->kind, ly_fail();
     if (e->n > 15) ly_fail();
     Ln *x = ln_new(LN_EVAL, ly_boolean_kind(e) ? LT_B : LT_ID, e->n);
@@ -29182,25 +29139,20 @@ static Ln *ly_shallow_of(Expr *e, Ctx c, LyEnv *env, unsigned keep) {
     s->fixed = 0, s->pure = 0, s->apure = 0, s->noisy = 0, s->nanames = 0, s->anames = NULL, s->value = NULL, s->fast = NULL, s->fast_fcn = NULL;
     s->args = xcalloc((size_t)e->n + 1, sizeof *s->args);
     x->z->defs = xcalloc((size_t)e->n + 1, sizeof *x->z->defs);
-    int n = 0;
     for (int i = 0; i < e->n; i++) {
-        if (keep >> i & 1) { s->args[i] = e->args[i]; continue; }
-        x->a[n] = ly_val(ly_lower(e->args[i], c, env));
-        if (x->a[n]->t == LT_P) ly_fail();
+        x->a[i] = ly_val(ly_lower(e->args[i], c, env));
+        if (x->a[i]->t == LT_P) ly_fail();
         Def *d = xcalloc(1, sizeof *d);
         d->kind = D_BOUND, d->var_index = -1;
         Expr *b = xcalloc(1, sizeof *b);
         *b = *e->args[i];
         b->kind = K_BOUND, b->def = d, b->n = 0, b->args = NULL, b->nb = 0, b->bounds = NULL;
         b->fixed = 0, b->pure = 0, b->apure = 0, b->nanames = 0, b->anames = NULL, b->value = NULL, b->fast = NULL, b->fast_fcn = NULL;
-        s->args[i] = b, x->z->defs[n++] = d;
+        s->args[i] = b, x->z->defs[i] = d;
     }
-    x->n = n;
     x->z->e = s, x->z->c = c;
     return x;
 }
-
-static Ln *ly_shallow(Expr *e, Ctx c, LyEnv *env) { return ly_shallow_of(e, c, env, 0); }
 
 static int64_t ly_eval_keyed(Ln *x, const int64_t *key);
 
@@ -29219,13 +29171,6 @@ static Ln *ly_fold(Ln *x) {
 }
 
 static Ln *ly_generic(Expr *e, Ctx c, LyEnv *env);
-static Ln *ly_known(Expr *e, Ctx c, LyEnv *env);
-
-/* Whether e is computed from constants alone, but is not one lowered code can keep: too large to intern. */
-static int ly_unkept(Expr *e, Ctx c, LyEnv *env) {
-    LyEnv *in = NULL;
-    return !(expr_scan(e) & (SCAN_IMPURE | SCAN_PRINTS)) && ly_free(e, c, env, &in, 0) && !in && !ly_known(e, c, env);
-}
 
 /* e's value, if it is computed from constants alone and without error; else NULL. */
 static Ln *ly_known(Expr *e, Ctx c, LyEnv *env) {
@@ -29804,7 +29749,6 @@ static Ln *ly_lower(Expr *e, Ctx c, LyEnv *env) {
         }
         return ly_by_rank(x);
     case K_IN: case K_NOTIN: {
-        if (ly_unkept(e->args[1], c, env)) return ly_shallow_of(e, c, env, 2);   /* a constant set too large to keep: the engine's \in, its set as written */
         a = ly_val(ly_lower(e->args[0], c, env));
         b = ly_lower(e->args[1], c, env);
         if (!(b->t == LT_P && b->l->kind == LY_SUBSET) && !(b->op == LN_CONST && b->t == LT_ID && ly_enumerated(lid_v[b->k])))
@@ -30318,12 +30262,12 @@ static int64_t ly_eval_keyed(Ln *x, const int64_t *key) {
         Ln *in = x->a[i];
         Value *v = in->t == LT_B ? BOOLV(key[i]) : in->t == LT_I ? mk_int(key[i]) : lid_v[key[i]];
         if (x->z->defs[i]->kind == D_VAR) {
-            if (!own) own = ly_own = xcalloc(2 * ((size_t)nvars + 1), sizeof *own);
-            if (!vars++) memset(own, 0, 2 * sizeof *own * (size_t)nvars);
-            own[(in->a[0]->next ? nvars : 0) + x->z->defs[i]->var_index] = v;   /* the successor's after the state's */
+            if (!own) own = ly_own = xcalloc((size_t)nvars + 1, sizeof *own);
+            if (!vars++) memset(own, 0, sizeof *own * (size_t)nvars);
+            own[x->z->defs[i]->var_index] = v;
         } else env = mk_binding(x->z->defs[i], v, env);
     }
-    if (vars) cur_state = own, next_state = own + nvars, gen_target = NULL, memo_epoch++, fast_stamp++;
+    if (vars) cur_state = own, next_state = NULL, gen_target = NULL, memo_epoch++, fast_stamp++;
     sigjmp_buf here, *was = handler;
     int silent = silent_errors;
     handler = &here, silent_errors = 1;
@@ -30603,27 +30547,14 @@ static int ly_b(Ln *x) {
         return (int)(p.w[p.at >> 6] >> (p.at & 63) & 1);
     }
     case LN_INSET: {
-        int cls = lid_cls[ly_value_id(x->a[0])];
-        if (cls >= x->ntab) {   /* by class, 2 bits each */
-            int n = 2 * lid_n + 64;
-            x->z->words = xrealloc(x->z->words, (size_t)n / 32 * 8 + 8);
-            memset(x->z->words + (x->ntab + 31) / 32, 0, ((size_t)n / 32 + 1) * 8 - (size_t)(x->ntab + 31) / 32 * 8);
-            x->ntab = n;
-        }
-        uint64_t *w = x->z->words + cls / 32;
-        int sh = cls % 32 * 2, answer = *w >> sh & 3;
-        if (!answer) {   /* found once for each class */
-            Ln *d = x->a[1];
-            answer = 2;
-            for (int i = 0; i < d->z->ndom; i++) if (lid_cls[d->z->dom[i]] == cls) { answer = 1; break; }
-            if (answer == 2) {   /* not in it: as TLC, only if each element compares with it */
-                if (!ly_scalar(cls)) answer = 3;
-                for (int i = 0; answer == 2 && i < d->z->ndom; i++) if (!ly_scalar(d->z->dom[i]) || lid_v[d->z->dom[i]]->kind != lid_v[cls]->kind) answer = 3;
-            }
-            *w |= (uint64_t)answer << sh;
-        }
-        if (answer == 3) ly_fail();
-        return answer == 1;
+        int64_t id = ly_value_id(x->a[0]);
+        int cls = lid_cls[id];
+        Ln *d = x->a[1];
+        for (int i = 0; i < d->z->ndom; i++) if (lid_cls[d->z->dom[i]] == cls) return 1;
+        /* not in it: as TLC, only if each element compares with it */
+        if (!ly_scalar(cls)) ly_fail();
+        for (int i = 0; i < d->z->ndom; i++) if (!ly_scalar(d->z->dom[i]) || lid_v[d->z->dom[i]]->kind != lid_v[cls]->kind) ly_fail();
+        return 0;
     }
     case LN_EXISTS: case LN_FORALL: {
         int any = x->op == LN_EXISTS;
