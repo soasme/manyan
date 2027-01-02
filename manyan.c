@@ -32475,6 +32475,7 @@ static int ly_comp_node(ManyanCompNode **all, int *n, int *cap, Ln *x) {
     c->op = x->op, c->t = x->t, c->intop = x->intop, c->next = x->next, c->n = x->n, c->k = x->k, c->slot = x->slot, c->ln = x;
     c->nfilt = x->z->nfilt > 0, c->ndom = x->z->ndom, c->tab = &x->tab, c->ntab = &x->ntab, c->ival = &x->z->ival;
     if (x->op == LN_KEPT) c->tab = &x->z->k2, c->ntab = &x->z->stamp, c->ival = &ly_stamp;
+    if (x->op == LN_APPLY) c->tab = &x->a[0]->l->kslot, c->ntab = &x->a[0]->l->nkslot;   /* the slots found by key class, which the code reads in place */
     if (x->z->ndom) c->dom = xcalloc((size_t)x->z->ndom, sizeof *c->dom), memcpy(c->dom, x->z->dom, sizeof *c->dom * (size_t)x->z->ndom);
     Layout *l = x->op == SN_ASSIGN ? layouts[x->k] : x->l;
     if (l) {

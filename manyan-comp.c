@@ -400,7 +400,9 @@ static void place(ManyanCompUnit *u, const Tree *tr, Text *t, const ManyanCompNo
         place(u, tr, t, arg(tr, x, 0));
         put(t, "{ int key = ");
         value_id(u, tr, t, arg(tr, x, 1));
-        put(t, ";\nat += 2 + (int64_t)A->slot_of(T[%d], key) * %lld; }\n", tnum(u, arg(tr, x, 0)->layout), (long long)x->bits);
+        put(t, ";\nint cls = CLS[key], sl = cls < *(int *)T[%d] ? (*(int **)T[%d])[cls] : 0;\n"
+               "at += 2 + (int64_t)(sl > 0 ? sl - 1 : A->slot_of(T[%d], key)) * %lld; }\n",
+            tnum(u, x->ntab), tnum(u, x->tab), tnum(u, arg(tr, x, 0)->layout), (long long)x->bits);
         return;
     case LN_TARGET:
         put(t, "w = NXT(%lld), at = 0;\n", (long long)x->k);
