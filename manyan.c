@@ -31528,7 +31528,7 @@ static int ly_load(StateId idx) {
             for (int j = 0; j < nvars; j++) if (!ly_pack_quiet(layouts[j], st[j], ly_cur[j])) {
                 ly_refused = idx;
                 /* the layouts, inferred from too few states, fit few: lowering costs more than it saves (not where MANYAN_LAYOUT or -jit-check asks for it) */
-                if (++ly_nrefused > 1024 && ly_nrefused > ly_nloaded / 8 && !ly_asked && !jit_check) layout_store = layout_lowering = 0;
+                if (++ly_nrefused > 1024 && ly_nrefused > 8 * ly_nloaded && !ly_asked && !jit_check) layout_store = layout_lowering = 0;
                 return 0;
             }
             break;
