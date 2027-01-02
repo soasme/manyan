@@ -320,6 +320,13 @@ first-class, on the state graph the search already builds:
   Helwer's reachability note encodes as `(Spec /\ F) => []<>P` for a
   machine-closed `F`: a backward search from the `P` states, then the fairness
   part ([#156](https://github.com/soasme/manyan/issues/156)).
+- **CTL.** A spec extends Manyan's module `CTL` and names branching-time
+  properties with `CTL_PROPERTY`, as `AG(EF(HasLeader))` for recoverability,
+  which no TLA⁺ temporal formula states. Labelling on the state graph, and
+  fair CTL under the spec's `WF` and `SF`. Oracle: a small-model comparison
+  in `manyan-sem`, and an established CTL checker's verdicts on the
+  translated test specs. It is opt-in: a spec with no `CTL_PROPERTY` prints
+  what it prints today ([#2150](https://github.com/soasme/manyan/issues/2150)).
 - **Probability.** Actions that choose with weights make a Markov chain
   or decision process: the probability of reaching a state, the expected
   steps to it, exactly, in rationals. Oracle: PRISM or Storm.
@@ -868,6 +875,42 @@ differential sweeps run on `-aot` too. The generated C passes
 in or stay a runtime input is open. It is opt-in, and it stays opt-in until the
 owner says otherwise. A design spec in `specs/aot/` covers build, cache, run
 and the engine fallback, and is in CI before any code.
+
+### CTL
+
+A spec extends a module `CTL` and names branching-time properties with
+`CTL_PROPERTY` ([#2150](https://github.com/soasme/manyan/issues/2150)).
+
+```tla
+---- MODULE Raft ----
+EXTENDS CTL
+HasLeader == leader # Nil
+Recoverable == AG(EF(HasLeader))
+====
+```
+
+```
+SPECIFICATION Spec
+CTL_PROPERTY Recoverable
+```
+
+`AG(EF(P))`, from every reachable state a state where `P` holds is still
+reachable, cannot be a TLA⁺ temporal formula; today it takes a hand-written
+invariant over `TLCGet` or a second spec. `CTL.tla` defines `EX`, `AX`, `EF`,
+`AF`, `EG`, `AG`, `EU` and `AU` over state predicates, and SANY parses it, so
+other tools still load the spec. Manyan gives them their CTL meaning, as TLC
+overrides `TLC.tla`. Labelling on the reachable graph, one predecessor sweep
+per operator, on the graph liveness already stores. `Spec`'s `WF` and `SF`
+restrict the paths: fair SCCs first, then the labelling. A failed `AG` gives a
+trace to a state where the inner formula fails; a failed `EF` says no path
+reaches it. Not in scope: CTL\*, and mixing CTL with `[]` and `<>` in one
+formula. Open: whether the path relation has stuttering steps, or only a self-loop
+on deadlocked states, which changes `EX`, `AX` and `EG`; a property holds when it holds
+in every initial state, by default; which formulas stay sound under `SYMMETRY`
+and `VIEW`, and whether Manyan refuses the rest; and whether `-workers` keeps
+reverse edges or labels after the search. A design spec in `specs/ctl/` covers
+the labelling, the fairness and the stuttering rule, and is in CI before any code.
+It is opt-in.
 
 ### FSST string compression
 

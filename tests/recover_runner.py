@@ -3,6 +3,10 @@ stopped prints, but the initial states, which it does not compute again.
 
 usage: recover_runner.py MANYAN
 
+With RECOVER_SHARD=I/N it runs every Nth case from the Ith (from 0), for
+jobs that split the cases between them. Each case prints a line with its
+time as it ends, so a run that dies names the last one.
+
 Each case checks MODEL with checkpoints (-checkpoint), is killed after
 one, and goes on from it (-recover), with the options of each
 side: other workers, a compressed checkpoint (-gzip), the states in files
@@ -24,6 +28,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 import tmpdirs  # noqa: E402,F401  (#1744)
 
@@ -326,14 +331,19 @@ def forks(engine):
 
 
 def main():
+    sys.stdout.reconfigure(line_buffering=True)
     os.environ["MANYAN_DIST_LEVEL"] = "1"   # every level sent to workers that join
     engine = shlex.split(sys.argv[1])
     engine[0] = str(Path(engine[0]).resolve())
     cases = CASES if forks(engine) else [c for c in CASES if "-coordinator" not in c[1] and isinstance(c[2], int)]
     if len(cases) < len(CASES):   # nor limits a file's size, or runs a shell's gzip
         print(f"recover: {len(CASES) - len(cases)} cases with -coordinator or a checkpoint not written left out: this build cannot fork")
+    shard, shards = map(int, os.environ.get("RECOVER_SHARD", "0/1").split("/"))
+    mine = lambda i: i % shards == shard
+    cases = [c for i, c in enumerate(cases) if mine(i)]
     passed = 0
     for config, checkpointing, last, recovering in cases:
+        start = time.monotonic()
         # "fails" and "leads" checkpoint before a check of liveness fails them:
         # not one from the first 1024 states (#1307), as "prefix" does.
         os.environ["MANYAN_LIVE_LEVEL"] = "1048576" if config in ("fails", "leads") else "1024" if config == "prefix" else ""
@@ -357,9 +367,13 @@ def main():
             passed += bool(same)
             if not same:
                 print(f"FAIL {config} {' '.join(checkpointing)} / {' '.join(recovering)}: " + (f"{got[:3]} {err}" if run else f"no checkpoint {last}"))
+        print(f"recover: {config} {' '.join(checkpointing)} / {' '.join(recovering)}: {time.monotonic() - start:.1f} s")
     os.environ.pop("MANYAN_LIVE_LEVEL", None)
     total = len(cases)
-    for name, test in (("damaged", damaged), ("let go", let_go), ("left behind", left_behind), ("picked", picked), ("simulated", simulated), ("disk full", disk_full)):
+    for i, (name, test) in enumerate((("damaged", damaged), ("let go", let_go), ("left behind", left_behind), ("picked", picked), ("simulated", simulated), ("disk full", disk_full))):
+        if not mine(len(CASES) + i):
+            continue
+        start = time.monotonic()
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             (Path(tmp) / "R.tla").write_text(MODEL.replace("x < 60 /\\ y < 60 /\\ w < 60", "x < 600 /\\ y < 600 /\\ w < 600") if name == "disk full" else MODEL)
             (Path(tmp) / "R.cfg").write_text(CONFIGS["deadlock" if name == "disk full" else "invariant"])
@@ -371,6 +385,7 @@ def main():
         passed += ok
         if not ok:
             print(f"FAIL {name}")
+        print(f"recover: {name}: {time.monotonic() - start:.1f} s")
     print(f"recover {passed:>21}/{total}")
     sys.exit(passed != total)
 

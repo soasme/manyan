@@ -1,0 +1,14 @@
+"Should report error for applying model value to arg"  TRUE
+Error: A non-function (a model value) was applied as a function.
+line 16, col 12 to line 16, col 22 of module etest4_nowarning
+"Should report error for applying model value to arg"  TRUE
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 14, column 9 to line 17, column 51 in etest4_nowarning
+1. Line 14, column 12 to line 14, column 16 in etest4_nowarning
+2. Line 16, column 12 to line 16, column 26 in etest4_nowarning
+3. Line 16, column 12 to line 16, column 22 in etest4_nowarning
+
+0 states generated, 0 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 0.
+exit 75

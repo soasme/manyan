@@ -1,5 +1,35 @@
 Unreleased:
 
+2027-01-02 0.40.2:
+
+Manyan 0.40.2 checks Raft models with a VIEW and a SYMMETRY in a sixth of the instructions, with the same states, and -jit no longer repacks a state per action. It fixes ENABLED through INSTANCE, -nowarning and -coordinator's memory. Install: https://manyan.julin.ai/install.sh
+
+Added:
+
+- `-jit-check` runs `-jit`'s generated code and the engine's own evaluation on every state and stops at the first difference, naming the action, the state and both results (exit 255). A test tool, 1.4 to 3.6 times `-jit`'s instructions (#2120).
+
+Changed:
+
+- Under a VIEW and a SYMMETRY, the least permutation of a state is found by permuting a variable only when a comparison reaches it, and a state made again is not fingerprinted again. Instructions (cachegrind, `-workers 1`), against 0.40.1: PullRaft, PullRaftVariant2, RaftFsync and Raft take 14% to 16%, and RaftWithReconfigJointConsensus 7%. Raft checks in 2.0 seconds where it took 9.7. The state counts are unchanged (#2127).
+- `-jit` decodes a state that its layouts cannot pack once, not once for each action, and stops lowering when they fit almost no state: 3.4 to 4.8 times fewer instructions (cachegrind, `-workers 1`) on counters, symmetry, queue and mutex with `MANYAN_COMP_WAIT=1`, where `-jit` took more than the default engine (#2141, #2135).
+- A LET name or an argument that cannot print, set a register or draw keeps its value where the state being generated changes, as #843 evaluated it again: 1.5% to 3.1% fewer instructions (cachegrind, `-workers 1`) on symmetry, recursion, mutex, counters, marks and walk (#2137, #2121).
+
+Fixed:
+
+- `ENABLED` through an `INSTANCE` whose substitution primes its argument is true where TLC is: a primed parameter is its argument primed. Manyan said false, and failed an invariant TLC holds (#2134, #2107).
+- With `-nowarning`, the initial states and the arguments of an action are evaluated as TLC evaluates them with it, so the states generated and an error's nested positions match TLC's (#2136, #2108).
+- `-coordinator` stores the states workers send with their values interned, as one process does, and frees what it has merged: on a VIEW and SYMMETRY model it peaked at 22.5 MB, as one process does, where it took 1490 MB. A checkpoint it writes is recovered with or without `-coordinator`, and a batch holds 256 states (#2139, #2104).
+- Also: tests/recover_runner.py prints each case's time as it ends (#2133), tests/distributed.py takes a user's own port locks (#2145), docs/jit-profile.md (#2124), and CI's setup-python and cygwin-install-action, and the crate's sha2 0.11 (#2128, #2129, #2130).
+
+2027-01-02 0.40.1:
+
+Manyan 0.40.1 checks a spec with a VIEW and a SYMMETRY up to 5.6 times faster: Raft models take two fifths to a fifth of the CPU they did, with the same states. -jit hashes a small nested value once. Install: https://manyan.julin.ai/install.sh
+
+Changed:
+
+- Under a VIEW and a SYMMETRY, finding a state's least permutation permutes only what holds a model value, stops at the first variable that is greater than the least so far, and keeps what it made for the states of one expansion. In CPU seconds, before and after: RaftWithReconfigJointConsensus 61.4 and 11.0, RaftFsync 15.1 and 5.9, PullRaftVariant2 12.5 and 4.1, PullRaft 8.9 and 3.1, Raft 8.7 and 3.5. The state counts are unchanged (#2103).
+- `-jit` keeps the hash of each value of at most 16 bits by its bits, so a changed variable is hashed from its slots' kept hashes: 7.2% fewer instructions on PaxosCommit and 11.4% fewer on MCKVSSafetySmall (#2070).
+
 2027-01-01 0.40.0:
 
 Manyan 0.40.0 brings -jit, still opt-in: actions, invariants and Init lowered to packed states and compiled C, with the same answers as the default engine. The default engine is unchanged, and checks set operations faster. Install: https://manyan.julin.ai/install.sh

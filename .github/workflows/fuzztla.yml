@@ -34,7 +34,7 @@ env:
   # The branch that scheduled and manual runs check.
   SCHEDULED_REF: main
   # Bump to take FuzzTLA's new generators and findings.
-  FUZZTLA_REV: b7b4710c2845a71f77811d1d93a983f79db15e33
+  FUZZTLA_REV: 49d2d9b0330e51e6b26ad4d96879eb915213d51a
   # Set to "true" once a live scheduled dry run is checked.
   FUZZTLA_FILE: "false"
   MINUTES: ${{ inputs.minutes || (github.event_name == 'push' && '15') || '60' }}
@@ -48,7 +48,7 @@ jobs:
         with: { ref: "${{ (github.event_name == 'push' || github.event_name == 'pull_request') && github.sha || inputs.ref || env.SCHEDULED_REF }}" }
       - uses: actions/checkout@v7
         with: { repository: tlaplus/fuzztla, ref: "${{ env.FUZZTLA_REV }}", path: fuzztla }
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with: { python-version: "3.13" }
       - run: pip install -q -r fuzztla/script/requirements.txt
       - run: python3 tests/fuzztla_file.py
@@ -81,7 +81,7 @@ jobs:
           java-version: "25"
           cache: maven
           cache-dependency-path: fuzztla/pom.xml
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with: { python-version: "3.13" }
       - run: pip install -q -r fuzztla/script/requirements.txt
       - uses: ./.github/actions/tla-tools
