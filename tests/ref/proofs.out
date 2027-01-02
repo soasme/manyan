@@ -1027,24 +1027,24 @@ LandLor
 assumption 1 proved as written
 CaseOp
 deadlock proved as written
-property PTotal proved as written
-property PBad proved as written
+property PTotal proved as written (tsem)
+property PBad proved as written (tsem)
 property POth proved as written
 property PGap not proved: manyan-sem model says unknown: a CASE in a temporal formula whose guards leave a value open at a state
 property PDiffer not proved: manyan-sem model says unknown: a CASE in a temporal formula whose guards leave a value open at a state
 OpNestCl
 deadlock proved as written
-property PNest proved as written
+property PNest proved as written (tsem, spec)
 property PNestY proved as written (tsem, spec)
-property PNest3 proved as written
+property PNest3 proved as written (tsem, spec)
 property PNest3Y proved as written (tsem, spec)
-property PNestBad proved as written
+property PNestBad proved as written (tsem, spec)
 property PNestBadY proved as written (tsem, spec)
-property PCaseNest proved as written
+property PCaseNest proved as written (tsem, spec)
 property PCaseNestY proved as written (tsem, spec)
-property PCaseNestBad proved as written
+property PCaseNestBad proved as written (tsem, spec)
 property PCaseNestBadY proved as written (tsem, spec)
-property POuter proved as written
+property POuter proved as written (tsem, spec)
 property POuterY proved as written (tsem, spec)
 LetLive
 deadlock proved as written
@@ -1061,8 +1061,8 @@ property PConstTrueBad proved as written (tsem, spec)
 property PEnabled proved as written (tsem, spec)
 property PEnabledBad proved as written (tsem, spec)
 property PEnabledNot proved as written (tsem, spec)
-property PConstFalseX proved as written
-property PEnabledX proved as written
+property PConstFalseX proved as written (tsem, spec)
+property PEnabledX proved as written (tsem, spec)
 OpGuard2
 deadlock proved as written
 property PConstFalse proved as written (tsem, spec)
