@@ -306,3 +306,14 @@ unknown: a quantifier or CHOOSE over all values
 3
 TRUE
 undefined: a function applied outside its domain
+Int
+STRING
+Nat
+Nat
+Nat
+unknown: the equality of a set not enumerated
+unknown: a set not enumerated where its elements are needed
+unknown: the operator Id
+Nat
+<a set or function not enumerated>
+undefined: Id, which the expression binds where it has it already

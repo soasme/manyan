@@ -99,23 +99,23 @@ partial def loop (stdin stdout : IO.FS.Stream) : IO Unit := do
   stdout.flush
   loop stdin stdout
 
-/-- `DOMAIN [x \in Nat |-> e]` (or `Int`, `STRING`): ref keeps the set unevaluated, so no value written out says
-what it is, and it means `Nat` (`Spec.Model.model_domain_same`). -/
-def domLazy (e : Expr) : String :=
-  let open_ := "not proved: manyan-sem leaves it open"
-  match e with
-  | .op "DOMAIN" [.bind .fcn x (.name n) b] =>
-    if hx : decide (x ∈ Spec.Model.reserved) = false ∧ (n == "Nat" || n == "Int" || n == "STRING") = true then
-      match evalE e, evalE (.name n) with
-      | .ok v, .ok v' =>
-        if v.code == v'.code then
-          Spec.Model.claim (Spec.Model.model_domain_same.{0} (θ := Spec.Model.letKinds e) (s := .name n) (b := b)
-            (Spec.Model.letKinds_depth e) (by simpa using hx.1)) "proved"
-        else "not proved: not of the fragment"
-      | .error (.undef _), _ => "not proved: manyan-sem leaves it open"
-      | _, _ => open_
-    else "not proved: not of the fragment"
-  | _ => "not proved: not of the fragment"
+/-- A set ref keeps unevaluated, `Nat`, `Int` or `STRING`, that `e` is read through operators (`Spec.Model.lazily?`:
+`DOMAIN [x \in Nat |-> e]`, `LET Id(S) == S IN Id(Nat)`): no value written out says what it is, and it means that
+set (`Spec.Model.model_lazily_same`). -/
+def sameLazy (e : Expr) : String :=
+  let rec go : List String → String
+    | [] => "not proved: not of the fragment"
+    | n :: ns =>
+      if hn : n ∈ ["Nat", "Int", "STRING"] ∧ Spec.Model.lazily? n [] [] e = true then
+        match evalE e, evalE (.name n) with
+        | .ok v, .ok v' =>
+          if v.code == v'.code then
+            Spec.Model.claim (Spec.Model.model_lazily_same.{0} (θ := Spec.Model.letKinds e) (Spec.Model.letKinds_depth e) hn.1 hn.2)
+              "proved"
+          else "not proved: not of the fragment"
+        | _, _ => "not proved: manyan-sem leaves it open"
+      else go ns
+  go ["Nat", "Int", "STRING"]
 
 /-- Whether a theorem says `line`'s answer is right in every model of
 TLAPS's axioms (`Spec.Model.model_value`, `model_same`): each `proved`
@@ -158,7 +158,7 @@ def proofLine (s : String) : String :=
         | .ok v =>
           if hg : Spec.Model.groundCanon? v then
             Spec.Model.claim (Spec.Model.model_setvalue.{0} (θ := Spec.Model.letKinds e) (Spec.Model.letKinds_depth e) hs hv hg) "proved"
-          else domLazy e
+          else sameLazy e
         | .error (.undef _) => undef e
         | .error _ => open_
       else if hp : Spec.Model.partE? (Spec.Model.letKinds e) [] [] e then
@@ -183,7 +183,7 @@ def proofLine (s : String) : String :=
         | .ok _ => Spec.Model.claim (Spec.Model.model_value_lazy.{0} (θ := Spec.Model.letKinds e) (Spec.Model.letKinds_depth e) hl hv) "proved"
         | .error (.undef _) => undef e
         | .error _ => open_
-      else domLazy e
+      else sameLazy e
     | .error why => s!"error: {why}"
 
 def report (v : Verdict) : String :=

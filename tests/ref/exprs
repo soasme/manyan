@@ -306,3 +306,14 @@ LET At(f, k) == f[k] IN \A n \in {1, 2} : LET m(a) == a IN At([i \in Nat |-> i],
 [i \in Nat |-> [j \in Nat |-> i + j]][1][2]
 [i \in Nat |-> [j \in Nat |-> i + j]][1][2] = 3
 [i \in Nat |-> [j \in Nat |-> i + j]][-1][2]
+LET Id(S) == S IN Id(Int)
+LET Id(S) == S IN Id(STRING)
+LET Id(S) == S IN Id(Id(Nat))
+LET F(S) == DOMAIN [x \in S |-> x + 1] IN F(Nat)
+LET F(S) == S IN LET G(T) == T IN G(F(Nat))
+LET Id(S) == S IN Id(Nat) = Id(Int)
+LET Id(S) == S IN 4 \in {2 * x : x \in Id(Nat)}
+LET Id(S) == Id(S) IN Id(Nat)
+LET F(S, T) == T IN F(Int, Nat)
+LET Id(S) == S IN Id(Nat) \cup Id(Int)
+LET Id(S) == S IN LET Id(T) == T IN Id(Nat)

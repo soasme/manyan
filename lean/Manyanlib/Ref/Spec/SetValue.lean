@@ -1,4 +1,5 @@
 import Manyanlib.Ref.Spec.Decide
+import Manyanlib.Ref.Spec.FixRun
 import Manyanlib.Ref.Spec.SetVal
 
 /-!
@@ -216,6 +217,123 @@ theorem model_setsvalue {θ : Kinds} (hk : fuel + 1000 ≤ θ.depth) {e : Expr} 
     (.nil ((mo.defsRep (fun _ h => by cases h)).congr fun x => rfl)) (Nat.le_refl _) cbs ev
   have r' := rs.rep_of_ground hM (groundCanon?_sound gv)
   exact ⟨r'.2.1, r'.2.2⟩
+
+/-- Whether `e` is read as the set `n`, one of `Nat`, `Int` and `STRING`, which ref keeps unevaluated. `Ps` are the names
+bound to `n` and `Xs` the operators that give back the set they are applied to. `e` is `n`, a name of `Ps`, `DOMAIN` of a
+function over such a set, a call of an operator of `Xs` on such a set, or `LET x(p) == d IN b` where `d` reads `p` as
+each of the three sets and `b` reads `x` as an operator of `Xs`. -/
+def lazily? (n : _root_.String) (Xs Ps : List _root_.String) : Expr → Bool
+  | .name g => g == n || decide (g ∈ Ps)
+  | .op "DOMAIN" [.bind .fcn _ s _] => lazily? n Xs Ps s
+  | .op o [a] => decide (o ∈ Xs) && lazily? n Xs Ps a
+  | .letIn x [p] d b =>
+    !decide (x ∈ reserved) && !decide (x ∈ Ps) && !decide (p ∈ reserved) && !decide (p ∈ Xs) &&
+      ["Nat", "Int", "STRING"].all (fun n' => lazily? n' Xs [p] d) && lazily? n (x :: Xs) Ps b
+  | _ => false
+termination_by e => sizeOf e
+decreasing_by all_goals simp_wf <;> omega
+
+theorem builtin_reserved {n : _root_.String} (hn : n ∈ ["Nat", "Int", "STRING"]) : n ∈ reserved := by
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hn
+  rcases hn with rfl | rfl | rfl <;> simp [reserved]
+
+theorem denArgs_lazily {n : _root_.String} {Xs Ps : List _root_.String} {a : Expr} (ha : lazily? n Xs Ps a = true)
+    {ρ : Scope U} (l1 : ρ.lookup n = none) (l3 : ∀ p ∈ Ps, ρ.lookup p = some (.exp (M.free n)))
+    (hd : M.den ρ a = M.free n) : M.denArgs ρ [a] = [.exp (M.free n)] := by
+  cases a with
+  | name g =>
+    simp only [lazily?, Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq] at ha
+    rcases ha with rfl | hq
+    · simp only [denArgs, l1, hd]
+    · simp only [denArgs, l3 _ hq, hd]
+  | op o args => simp only [denArgs, hd]
+  | letIn y qs b c => simp only [denArgs, hd]
+  | _ => simp [lazily?] at ha
+
+/-- What `lazily?` reads as `n` means `n`, where the scope binds neither `n` nor `DOMAIN`, binds each of `Ps` to `n`, and
+each of `Xs` to an operator that gives any of the three sets it is applied to. -/
+theorem den_lazily (hM : M.Axioms) (n : _root_.String) (hn : n ∈ ["Nat", "Int", "STRING"]) (Xs Ps : List _root_.String)
+    (e : Expr) (h : lazily? n Xs Ps e = true) (ρ : Scope U) (l1 : ∀ n' ∈ ["Nat", "Int", "STRING"], ρ.lookup n' = none) (l2 : ρ.lookup "DOMAIN" = none)
+    (l3 : ∀ p ∈ Ps, ρ.lookup p = some (.exp (M.free n)))
+    (l4 : ∀ o ∈ Xs, ∃ f, ρ.lookup o = some (.op f) ∧ ∀ n' ∈ ["Nat", "Int", "STRING"], f [.exp (M.free n')] = M.free n') :
+    M.den ρ e = M.free n := by
+  induction n, Xs, Ps, e using lazily?.induct generalizing ρ with
+  | case1 n Xs Ps g =>
+    rw [lazily?] at h
+    simp only [Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq] at h
+    rw [den]
+    rcases h with rfl | hp
+    · rw [l1 _ hn]
+    · rw [l3 _ hp]
+  | case2 n Xs Ps y s b ih =>
+    rw [lazily?] at h
+    funext m
+    rw [den_coreOp (show "DOMAIN" ∈ coreOps by decide) l2, List.map_cons, List.map_nil, den]
+    exact (DOMAIN_Fcn hM _ _).trans (congrFun (ih hn h ρ l1 l2 l3 l4) m)
+  | case3 n Xs Ps o a hne ih =>
+    rw [lazily?.eq_3 _ _ _ _ _ hne] at h
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+    obtain ⟨ho, ha⟩ := h
+    obtain ⟨f, hf, hfn⟩ := l4 o ho
+    rw [den, hf]
+    simp only
+    rw [denArgs_lazily ha (l1 n hn) l3 (ih hn ha ρ l1 l2 l3 l4)]
+    exact hfn n hn
+  | case4 n Xs Ps x p d b ih1 ih2 =>
+    rw [lazily?] at h
+    simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not, List.all_eq_true] at h
+    obtain ⟨⟨⟨⟨⟨hx, hxP⟩, hp⟩, hpX⟩, hd⟩, hb⟩ := h
+    have hpn : ∀ n' ∈ ["Nat", "Int", "STRING"], p ≠ n' := fun n' hn' e => hp (e ▸ builtin_reserved hn')
+    have hpD : p ≠ "DOMAIN" := fun e => hp (e ▸ reserved_of_core (by decide))
+    have hxD : x ≠ "DOMAIN" := fun e => hx (e ▸ reserved_of_core (by decide))
+    let F : List (Arg U) → Exp U := fun as => M.den (M.bindParams [p] as ++ ρ) d
+    have hF : ∀ n' ∈ ["Nat", "Int", "STRING"], F [.exp (M.free n')] = M.free n' := fun n' hn' => by
+      show M.den (M.bindParams [p] [.exp (M.free n')] ++ ρ) d = M.free n'
+      have hb' : M.bindParams [p] [.exp (M.free n')] = [(p, .exp (M.free n'))] := by simp [bindParams]
+      rw [hb']
+      refine ih1 n' hn' (hd n' hn') ((p, .exp (M.free n')) :: ρ) ?_ ?_ ?_ ?_
+      · intro n'' hn''; rw [lookup_cons_ne (Ne.symm (hpn n'' hn'')) _ _]; exact l1 n'' hn''
+      · rw [lookup_cons_ne (Ne.symm hpD) _ _, l2]
+      · intro q hq; simp at hq; subst hq; simp [List.lookup]
+      · intro o ho
+        obtain ⟨f, hf, hfn⟩ := l4 o ho
+        exact ⟨f, by rw [lookup_cons_ne (fun e => hpX (by rw [← e]; exact ho)) _ _]; exact hf, hfn⟩
+    rw [den]
+    simp only [List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte]
+    refine ih2 hn hb ((x, .op F) :: ρ) ?_ ?_ ?_ ?_
+    · intro n'' hn''; rw [lookup_cons_ne (fun e => hx (by rw [← e]; exact builtin_reserved hn'')) _ _]; exact l1 n'' hn''
+    · rw [lookup_cons_ne (Ne.symm hxD) _ _, l2]
+    · intro q hq; rw [lookup_cons_ne (fun e => hxP (by rw [← e]; exact hq)) _ _, l3 q hq]
+    · intro o ho
+      by_cases e : o = x
+      · subst e; exact ⟨F, by simp [List.lookup], hF⟩
+      · obtain ⟨f, hf, hfn⟩ := l4 o (by simpa [e] using ho)
+        exact ⟨f, by rw [lookup_cons_ne e _ _]; exact hf, hfn⟩
+  | case5 n Xs Ps e h1 h2 h3 h4 =>
+    unfold lazily? at h
+    split at h <;> first | (exfalso; simp_all; done) | skip
+    exact (h4 _ _ _ _ rfl).elim
+
+universe u in
+/-- A set expression that `lazily?` reads as `n`, one of `Nat`, `Int` and `STRING`, which ref keeps unevaluated so
+that no value written out says what it is, means `n` in every model of TLAPS's axioms, at every moment not primed
+(`DOMAIN [x \in Nat |-> e]` whatever `e` is, `LET Id(S) == S IN Id(Nat)`). -/
+theorem model_lazily_same {θ : Kinds} (hk : fuel + 1000 ≤ θ.depth) {n : _root_.String} (hn : n ∈ ["Nat", "Int", "STRING"])
+    {e : Expr} (he : lazily? n [] [] e = true) :
+    ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
+      ∀ m : Moment V, M.sem [] [] e m = M.sem [] [] (.name n) m := by
+  intro V M hM ι hι m
+  have mo : ModOk θ [] [] [] [] [] := modOk?_sound (by simp [modOk?, spanOk?, hk])
+  have hr : EnvRep M ι θ ([] : Env) ({} : World) 0 (opsOf [] []) [] []
+      (M.scopeRec (M.constScope ι [] ++ M.preludeScope) []) :=
+    .nil ((mo.defsRep (fun _ h => by cases h)).congr fun x => rfl)
+  have l1 : ∀ n' ∈ ["Nat", "Int", "STRING"], (M.scopeRec (M.constScope ι [] ++ M.preludeScope) []).lookup n' = none :=
+    fun n' hn' => (hr.lookup_op (builtin_reserved hn') (by simp only [List.mem_cons, List.not_mem_nil, or_false] at hn'; rcases hn' with rfl | rfl | rfl <;> decide)
+      (by rintro rfl; simp at hn')).2
+  have l2 := (hr.lookup_core (show "DOMAIN" ∈ coreOps by decide)).2
+  show M.den (M.scopeRec (M.constScope ι [] ++ M.preludeScope) []) e m =
+    M.den (M.scopeRec (M.constScope ι [] ++ M.preludeScope) []) (.name n) m
+  rw [den_lazily hM n hn [] [] e he _ l1 l2 (fun _ h => by cases h) (fun _ h => by cases h), den, l1 n hn]
 
 universe u in
 /-- `DOMAIN [x \in S |-> e]` means what `S` does, whatever `e` is, in every model of TLAPS's axioms, at every
