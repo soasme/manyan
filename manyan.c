@@ -27893,7 +27893,6 @@ typedef struct Layout {
     int *kslot, nkslot;    /* LY_FCN: the slot of each id class + 1, -1 none, 0 not yet known */
     int irange;            /* LY_ATOM: 1 if its universe is the integers ilo.., 2 not, 0 not known */
     struct LyWords *wc;    /* a value of LY_WORDS_BITS or less: its packed words, by id */
-    struct LyRead *rd;     /* and the ids of the words read as it, by the words */
     uint64_t *wh;          /* a value of LY_SMALL bits or less: its hash by its bits, where whas */
     char *whas;
     uint64_t *whv;         /* wh for ly_hash_all, of the layout permuted by the first permutation: a hash by each permutation */
@@ -27903,7 +27902,6 @@ typedef struct Layout {
 } Layout;
 
 typedef struct LyEnc { char *s; int n; } LyEnc;
-typedef struct LyRead { uint64_t *w, *h; int *id; int *slot; size_t n, cap, size; } LyRead;   /* entry e: the words w[e * nw..], their hash h[e], their value's id[e]; slot: the entries found by hash, e + 1 */
 typedef struct LyWords { int id; union { uint64_t w; uint64_t *p; } u; } LyWords;   /* u.w: a value of a word or less, packed; u.p: of up to LY_WORDS_BITS, its words */
 #define LY_WORDS_BITS 2048
 
@@ -30445,35 +30443,6 @@ static int ly_ids_equal(int a, int b) {
 static Buf ly_read_buf;
 static int64_t *ly_cid;              /* each variable's id, read whole from the state's words */
 static unsigned *ly_cidgen, ly_cgen; /* of the words ly_cgen names, which moves as they do */
-/* The ids of what ly_read has read, by its words, kept in l while they fit the memory held for such work:
-   past it, a value is read by its encoding each time. */
-static void ly_read_keep(Layout *l, const uint64_t *t, uint64_t h, int id) {
-    size_t nw = (size_t)(l->bits + 63) / 64;
-    LyRead *r = l->rd;
-    size_t per = (nw + 1) * sizeof(uint64_t) + 3 * sizeof(int);   /* an entry and its slots */
-    if (per > LY_MEMO_BYTES - ly_memo_bytes) return;
-    ly_memo_bytes += per;
-    if (!r) r = l->rd = xcalloc(1, sizeof *r);
-    if (r->n == r->cap) {
-        r->cap = r->cap ? 2 * r->cap : 256;
-        r->w = xrealloc(r->w, r->cap * nw * sizeof *r->w), r->h = xrealloc(r->h, r->cap * sizeof *r->h), r->id = xrealloc(r->id, r->cap * sizeof *r->id);
-    }
-    if ((r->n + 1) * 2 > r->size) {
-        r->size = r->size ? 2 * r->size : 512;
-        xfree(r->slot);
-        r->slot = xcalloc(r->size, sizeof *r->slot);
-        for (size_t e = 0; e < r->n; e++) {
-            size_t j = r->h[e] & (r->size - 1);
-            while (r->slot[j]) j = (j + 1) & (r->size - 1);
-            r->slot[j] = (int)e + 1;
-        }
-    }
-    size_t e = r->n++, j = h & (r->size - 1);
-    memcpy(r->w + e * nw, t, nw * sizeof *t), r->h[e] = h, r->id[e] = id;
-    while (r->slot[j]) j = (j + 1) & (r->size - 1);
-    r->slot[j] = (int)e + 1;
-}
-
 static int64_t ly_read(Ln *x, LyPlace p) {
     Layout *l = x->l;
     int64_t at = p.at;
@@ -30488,26 +30457,9 @@ static int64_t ly_read(Ln *x, LyPlace p) {
         x->tab[bits] = id + 1;
         return id;
     }
-    if (l->bits > LY_WORDS_BITS) {
-        ly_read_buf.n = 0;
-        ly_emit(l, p.w, &at, &ly_read_buf);
-        return lid_encoded(ly_read_buf.s, ly_read_buf.n);
-    }
-    size_t nw = (size_t)(l->bits + 63) / 64;
-    uint64_t t[LY_WORDS_BITS / 64], h = 0;
-    int64_t q = at;
-    for (size_t i = 0; i < nw; i++) h = fmix(h + (t[i] = ly_get(p.w, &q, l->bits - 64 * (int64_t)i < 64 ? l->bits - 64 * (int64_t)i : 64)));
-    LyRead *r = l->rd;
-    if (r)
-        for (size_t j = h & (r->size - 1); r->slot[j]; j = (j + 1) & (r->size - 1)) {
-            size_t e = (size_t)r->slot[j] - 1;
-            if (r->h[e] == h && !memcmp(r->w + e * nw, t, nw * sizeof *t)) return r->id[e];
-        }
     ly_read_buf.n = 0;
     ly_emit(l, p.w, &at, &ly_read_buf);
-    int id = lid_encoded(ly_read_buf.s, ly_read_buf.n);
-    ly_read_keep(l, t, h, id);
-    return id;
+    return lid_encoded(ly_read_buf.s, ly_read_buf.n);
 }
 
 /* x.f of the record id, kept in x's table by id. */
