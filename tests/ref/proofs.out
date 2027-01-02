@@ -1515,3 +1515,22 @@ assumption 1 not proved: manyan-sem model says unknown: a quantifier or CHOOSE o
 assumption 2 not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
 assumption 3 not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
 assumption 4 not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+ChooseRight
+invariant OrEq proved as written
+invariant OrNe proved as written
+invariant OrIn proved as written
+invariant Imp proved as written
+invariant And proved as written
+invariant OrNot proved as written
+invariant OrSwap proved as written
+invariant Else proved as written
+invariant Then proved as written
+ChooseRightNear
+invariant Alone not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+invariant Undecided not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+invariant AndTrue not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+invariant Taken not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+invariant TakenElse not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+ChooseLeft
+invariant LeftOr not proved: CHOOSE x : TRUE is not of the fragment
+invariant LeftImp not proved: CHOOSE x : TRUE is not of the fragment
