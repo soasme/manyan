@@ -411,7 +411,7 @@ as well, where the arguments are expressions each in the scope it was written in
 `Spec/TemporalRun.lean`): `toLtl` writes an atom with the closures it names wrapped around it as `LET`s
 (`wrapEnv`, `leafAtom`), which mean what the environment binds (`wrapEnv_den`); an argument that is itself
 a name bound to a temporal argument (`Lt(F, G) == F ~> G` applied to `Lt2(A, B) == Lt(A, B)`), a `LAMBDA`,
-or a value a call folds is left to what the theorems said before (`tests/ref/LiveOps`). An operator applied to an argument that calls an operator on it (`N(a) == M(a)`, `N(Y)`), and a `CASE` in either whose guards include a constant or an `ENABLED`, are read the same way (`tests/ref/OpNestCl`, `OpGuard`, `OpGuard2`), the argument a variable or a definition of it. So where `manyan-sem model` says a property holds, it
+or a value a call folds is left to what the theorems said before (`tests/ref/LiveOps`). An operator applied to an argument that calls an operator on it (`N(a) == M(a)`, `N(Y)`), and a `CASE` in either whose guards include a constant or an `ENABLED`, are read the same way (`tests/ref/OpNestCl`, `OpGuard`, `OpGuard2`), the argument a variable or a definition of it, a `TRUE` or `FALSE` in them a constant. So where `manyan-sem model` says a property holds, it
 holds, so defined, of every fair behavior of the specification in every
 model (`model_property_holds_tsem`): it evaluates each atom on each step
 of the graph, and where one has no value, neither has the property

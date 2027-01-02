@@ -689,6 +689,11 @@ MUTANTS = [
       "    | none =>\n      simp only [hl, Option.any_none, Option.isNone_none, Bool.false_or, Bool.true_and, Bool.not_eq_true',\n        Bool.not_eq_eq_eq_not, Bool.not_true] at hC\n      obtain ⟨τb, -, hσ, -⟩ := hc.lookup_none hn\n      exact mo.lookup_var hM (by simpa using hC) (lookup_none_iff.1 hl) f (hσ ▸ hf)\n"],
      ['(defs.lookup g).any (·.1.isEmpty)\n    | _ => true',
       '    | none => simp [hl] at hC\n']),
+    ("a TRUE or FALSE in an operator's body not read against `tsem`", 'Manyanlib/Ref/Spec/TemporalRun.lean',
+     ['if !temporal c ρ 64 e then (match e with | .bool _ => true | _ => clLeafOk? c Mb ρ e) else',
+      '    cases e with\n    | bool g =>\n      rw [tden_quiet M (quiet_sound hMb (show quiet? (quietMb Mb ρ) (.bool g) = true from rfl))]\n      exact leafAtom_bool b\n    | _ =>\n      obtain ⟨hn, hq, hl⟩ := clLeafOk?_iff hb\n      rw [tden_quiet M (quiet_sound hMb hq)]\n      exact leafAtom_cl hc hn hl b'],
+     ['if !temporal c ρ 64 e then clLeafOk? c Mb ρ e else',
+      '    obtain ⟨hn, hq, hl⟩ := clLeafOk?_iff hb\n    rw [tden_quiet M (quiet_sound hMb hq)]\n    exact leafAtom_cl hc hn hl b']),
 ]
 
 def failing():

@@ -1979,7 +1979,7 @@ closures: the connectives, `[]`, `<>`, `~>`, `WF`, `SF` and `IF`; a name of a te
 of an expression that is temporal or quiet, or of an operator of a quiet expression; each part it reads as an atom
 `clLeafOk?`. -/
 def clOk? (ρ : Env) (pos : Bool) (e : Expr) (depth : _root_.Nat := 0) : Bool :=
-  if !temporal c ρ 64 e then clLeafOk? c Mb ρ e else
+  if !temporal c ρ 64 e then (match e with | .bool _ => true | _ => clLeafOk? c Mb ρ e) else
   if _h : depth > 1000 then false else
   temW? (temT T ρ) e && (match e with
     | .op o _ => (ρ.lookup o).isNone
@@ -2078,6 +2078,57 @@ theorem leafAtom_cl {c : Ctx} {ρ : Env} {σ : Scope U} {τ : TScope U}
         (den_op_args hσ.symm hden hshape.1 (fun g h => Expr.noConfusion h) hshape.2
           (fun ps b' h => Expr.noConfusion h)))
     | _ => simp at hy
+
+/-- `TRUE` and `FALSE` as a part of a temporal formula are their values. -/
+theorem atom_bool {σ : Scope U} {g : Bool} (b : Behavior U) : M.atom σ (.bool g) b ↔ g = true := by
+  rw [M.atom_plain (by simp [marksIn])]
+  cases g <;> simp [Model.den]
+  · exact M.falseE
+  · exact rfl
+
+theorem wrapEnv_bool {ρ : Env} {g : Bool} : wrapEnv 64 ρ (.bool g) = some (.bool g) := by
+  rw [show (64 : _root_.Nat) = 63 + 1 from rfl, wrapEnv]
+  simp [valNamed, closureNames, namesIn, dedupNames, wrapSafe, safeOrder]
+
+theorem constBool_bool {w : World} {n : _root_.Nat} {ρ : Env} {g g' : Bool}
+    (h : constBool (tie Oracle.exec w n) ρ (.bool g) = some g') : g' = g := by
+  cases n with
+  | zero => simp [constBool, Ctx.constLevel, tie, Except.toOption, bind, Except.bind] at h
+  | succ n =>
+    have : (tie Oracle.exec w (n + 1)).ev .empty ρ (.bool g) = .ok (.bool g) := by
+      show Val.canon <$> (tie Oracle.exec w n).eval .empty ρ (.bool g) = _
+      simp [Ctx.eval, Val.canon]
+      rfl
+    simp only [constBool, Ctx.constLevel, this] at h
+    simp [Except.toOption, bind, Except.bind, asBool] at h
+    exact (Option.some.inj h).symm
+
+theorem leafAtomOf_bool {ρ : Env} {g : Bool} : (leafAtomOf ρ (.bool g)).1 = .bool g := by
+  unfold leafAtomOf
+  split
+  · simp [enabledArg, wrapEnv_bool]
+  · rfl
+
+/-- The literals `TRUE` and `FALSE`, as `toLtl` writes them, hold where `tden` says they do. -/
+theorem leafAtom_bool {σ : Scope U} {w : World} {n : _root_.Nat} {ρ : Env} {pos g : Bool} (b : Behavior U) :
+    (leafAtom (tie Oracle.exec w n) ρ pos (.bool g)).Sat (AtomSat M ι (M.constScope ι Γ) defs) b ↔
+      (M.atom σ (.bool g) b ↔ pos = true) := by
+  rw [atom_bool]
+  unfold leafAtom
+  cases hc : constBool (tie Oracle.exec w n) ρ (.bool g) with
+  | some g' =>
+    obtain rfl := constBool_bool hc
+    cases g' <;> cases pos <;> simp [Ltl.Sat]
+  | none =>
+    simp only [Ltl.Sat, AtomSat]
+    have key : M.holds (atomIn M ι (M.constScope ι Γ) defs (leafAtomOf ρ (.bool g)).2 (leafAtomOf ρ (.bool g)).1
+        ⟨b 0, b 1, false⟩) ↔ g = true := by
+      rw [leafAtomOf_bool, atomIn_of_none (fun y h => by cases h)]
+      unfold semIn
+      cases g <;> simp [Model.den]
+      · exact M.falseE
+      · exact rfl
+    rw [key]
 
 end ClLeaf
 
@@ -2419,9 +2470,14 @@ theorem toLtl_tden_cl (ρ : Env) {σ : Scope U} {τ : TScope U} (hc : ClEnv M ρ
   cases ht : temporal (tie Oracle.exec w n) ρ 64 e
   · simp only [ht, Bool.not_false, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at h hb
     subst h
-    obtain ⟨hn, hq, hl⟩ := clLeafOk?_iff hb
-    rw [tden_quiet M (quiet_sound hMb hq)]
-    exact leafAtom_cl hc hn hl b
+    cases e with
+    | bool g =>
+      rw [tden_quiet M (quiet_sound hMb (show quiet? (quietMb Mb ρ) (.bool g) = true from rfl))]
+      exact leafAtom_bool b
+    | _ =>
+      obtain ⟨hn, hq, hl⟩ := clLeafOk?_iff hb
+      rw [tden_quiet M (quiet_sound hMb hq)]
+      exact leafAtom_cl hc hn hl b
   simp only [ht, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h hb
   by_cases hd : depth > 1000
   · simp [hd] at hb
