@@ -402,6 +402,12 @@ property AlwaysSecond proved
 property AlwaysDiffers proved
 property AlwaysConn proved
 property AlwaysName proved
+BookLambdaRec
+invariant Own proved
+invariant Clash proved
+deadlock proved
+BookLambdaRecFun
+not proved: Stay \cdot Stay in the next-state action is not of the fragment
 SubsetSet
 invariant Inv proved as written
 invariant Small proved as written
@@ -903,9 +909,13 @@ deadlock proved as written
 ActCdotBadInline
 deadlock proved as written
 ActCdotBadFact
-not proved: (x' = x + Fact(1)) \cdot Inc in the next-state action is not of the fragment
+deadlock proved as written
 ActCdotBadLet
-not proved: LET d == 1 IN (x' = x + d) \cdot Inc in the next-state action is not of the fragment
+deadlock proved as written
+ActCdotChain
+deadlock proved as written
+ActCdotBadFun
+not proved: (x' = x + Fact(1)) \cdot Inc in the next-state action is not of the fragment
 ActCdotRec
 deadlock proved as written
 ActCdotRecIn
@@ -1349,10 +1359,18 @@ invariant InvRecord proved
 invariant InvOutside proved
 invariant InvFcn proved as written
 ExceptSelfKey
-invariant Inv not proved: [i \in Nat |-> i] is not of the fragment
+invariant Inv proved
 ExceptSelfBad
-invariant Inv not proved: its violation, of functions kept unevaluated, is not covered
+invariant Inv proved
 FcnLazyNameFree
+invariant Inv proved
+ExceptSelfKeyPlus
+invariant Inv not proved: manyan-sem model says unknown: a value with a part TLA⁺ leaves open (an integer operand that is not an integer)
+ExceptSelfKeyOp
+invariant Inv not proved: [i \in Nat |-> i] is not of the fragment
+ExceptSelfKeyRec
+invariant Inv proved
+FcnLazyNameOp
 invariant Inv not proved: [i \in Nat |-> i] is not of the fragment
 InstAssumeUndef
 undefined: K!Nope, which InstAssumeUndefK does not define
@@ -1507,3 +1525,22 @@ assumption 1 not proved: manyan-sem model says unknown: a quantifier or CHOOSE o
 assumption 2 not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
 assumption 3 not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
 assumption 4 not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+ChooseRight
+invariant OrEq proved as written
+invariant OrNe proved as written
+invariant OrIn proved as written
+invariant Imp proved as written
+invariant And proved as written
+invariant OrNot proved as written
+invariant OrSwap proved as written
+invariant Else proved as written
+invariant Then proved as written
+ChooseRightNear
+invariant Alone not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+invariant Undecided not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+invariant AndTrue not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+invariant Taken not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+invariant TakenElse not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
+ChooseLeft
+invariant LeftOr not proved: CHOOSE x : TRUE is not of the fragment
+invariant LeftImp not proved: CHOOSE x : TRUE is not of the fragment

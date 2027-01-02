@@ -1,5 +1,6 @@
 ---- MODULE ActCdotBadLet ----
-\* As ActCdotBad, with a LET: an operand's name it binds is no name the search's depth leaves alone: not proved.
+\* As ActCdotBadFact, with a LET in the operand: the names stand for the search's depth, a LET's too, so manyan-sem proof covers it.
+\* ActCdotBadFun is the near miss that stays not proved.
 EXTENDS Naturals
 VARIABLE x
 RECURSIVE Fact(_)

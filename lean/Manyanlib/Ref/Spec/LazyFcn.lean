@@ -33,7 +33,7 @@ theorem soundBelow_all (h : M.Axioms) (hι : M.Fresh ι) (K : _root_.Nat) : Soun
 greater one, from the data `EnvRep.fcn` keeps. -/
 theorem FcnRep.raise_sound (h : M.Axioms) (hι : M.Fresh ι) {O R : List _root_.String} {S : Val} {x f : _root_.String} {b : Expr} {ρc : Env} {ρc' : Scope U}
     {σc : St} {mc : Moment U} {L : Val} {F : U} (hx : x ∉ reserved) (hxR : x ∉ R) (hf : f ∉ reserved)
-    (hfc : θ.fcns f = false) (hfl : θ.flat = false) (hcdu : θ.cdotU = false) (cb : Core θ (f :: O) (f :: R) b) (hs : StRep M ι σc mc)
+    (hfc : θ.fcns f = false) (hfl : θ.flat = false) (cb : Core θ (f :: O) (f :: R) b) (hs : StRep M ι σc mc)
     (hLe : L = .lazy (.fcn S x (.letIn f [] (.name "$self") b) ρc σc))
     (hF : ∀ k a A r, Canon a → Rep M ι a A → (tie Oracle.exec w k).app L a = .ok r →
       Rep M ι r (M.den ((x, .exp fun _ => A) :: ("$self", .exp fun _ => F) :: ρc') (.letIn f [] (.name "$self") b) mc) →
@@ -41,7 +41,7 @@ theorem FcnRep.raise_sound (h : M.Axioms) (hι : M.Fresh ι) {O R : List _root_.
     {N K : _root_.Nat} (hNK : N ≤ K) (hN : FcnRep M ι w N L F) (hrK : EnvRep M ι θ Δ w K O R ρc ρc') :
     FcnRep M ι w K L F :=
   FcnRep.raise h (fun j N' hj' {_ _} σ m hs ρ ρ' e v hr ce ev => ev_sound h hι hw hv hE hs hr hj' ce ev)
-    hx hxR hf hfc hfl hcdu cb hs hLe hF hNK hN hrK
+    hx hxR hf hfc hfl cb hs hLe hF hNK hN hrK
 
 /-- `EnvRep.raise` where no operator is recursive, beside recursive functions: an environment at a depth is one at every
 depth (`EnvRep.raiseFcn`, with `ev_sound`). -/
@@ -97,7 +97,7 @@ theorem defsLRep_of_checkF {Γ : List (_root_.String × Val)}
   have hmem : (p.1, [], q3) ∈ defs := hq
   obtain ⟨hl0, Δ₀, hl', ag⟩ := mo.lookup_def (M := M) hmem (M.constScope ι Γ ++ M.preludeScope)
   have hD := (mo.defsRep hw (N := K + θ.shift w)).congr fun x => (hwd x).symm
-  have hr := EnvRep.nil (w := w) hD fun hc => (mo.modClean hw h hc).congr fun x => (hwd x).symm
+  have hr := EnvRep.nil (w := w) hD
   have hv' : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING", "$any"], x ∉ w.vars := by rw [hwv]; exact mo.hv
   obtain ⟨j, v₀, rfl, e5, rfl⟩ := ev_eval ev
   have hlk : (tie Oracle.exec w j).lookup [] p.1 = some (.expr q3 []) := by
@@ -411,7 +411,7 @@ theorem setFcn_shape {Γ : List (_root_.String × Val)}
   have hmem : (p.1, [], q3) ∈ defs := hq
   obtain ⟨hl0, -⟩ := mo.lookup_def (M := M) hmem (M.constScope ι Γ ++ M.preludeScope)
   have hD := (mo.defsRep hw (N := n + θ.shift w)).congr fun x => (hwd x).symm
-  have hr := EnvRep.nil (w := w) hD fun hc => (mo.modClean hw h hc).congr fun x => (hwd x).symm
+  have hr := EnvRep.nil (w := w) hD
   have hv' : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING", "$any"], x ∉ w.vars := by rw [hwv]; exact mo.hv
   obtain ⟨j, v₀, rfl, e5, rfl⟩ := ev_eval ev
   have hlk : (tie Oracle.exec w j).lookup [] p.1 = some (.expr q3 []) := by

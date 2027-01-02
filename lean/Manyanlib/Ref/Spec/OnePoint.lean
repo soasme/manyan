@@ -85,9 +85,15 @@ def Expr.isKey : Expr → Bool
   | .int _ | .str _ => true
   | _ => false
 
-/-- `[f EXCEPT ![k] = @]` of a function form `f` and a key `k` is `f`. -/
-def Expr.exceptSelf : Expr → Expr
-  | e@(.except f [([k], .name "@")]) => if f.isFcnForm && k.isKey then f else e
+/-- A name among `bs`, the names binders have bound, each to a value and no operator. -/
+def Expr.isBound (bs : List String) : Expr → Bool
+  | .name g => bs.contains g
+  | _ => false
+
+/-- `[f EXCEPT ![k] = @]` of a function form `f` and a key `k` that is a number, a string or a name a binder
+or a variable (`bs`) has bound is `f`. -/
+def Expr.exceptSelf (bs : List String) : Expr → Expr
+  | e@(.except f [([k], .name "@")]) => if f.isFcnForm && (k.isKey || k.isBound bs) then f else e
   | e => e
 
 /-- The mark of a quantifier over all values. -/
@@ -112,11 +118,6 @@ def Expr.letCall : List String → List Expr → Expr → Expr
 /-- A function over all of `Nat`, `Int` or `STRING`, which ref keeps unevaluated. -/
 def Expr.infFcn : Expr → Bool
   | .bind .fcn _ (.name s) _ => s == "Nat" || s == "Int" || s == "STRING"
-  | _ => false
-
-/-- A name among `bs`, the names binders have bound, each to a value and no operator. -/
-def Expr.isBound (bs : List String) : Expr → Bool
-  | .name g => bs.contains g
   | _ => false
 
 /-- Whether the call `x(args)` of `LET x(ps) == b IN ...` is read as the `LET`s of the parameters: each
@@ -213,7 +214,7 @@ def Expr.onePoint (T : List String) (Ig : List (String × List Nat)) : List Stri
   | bs, .record fs => .record (fs.attach.map fun ⟨fe, _⟩ => (fe.1, fe.2.onePoint T Ig bs))
   | bs, .recordSet fs => .recordSet (fs.attach.map fun ⟨fe, _⟩ => (fe.1, fe.2.onePoint T Ig bs))
   | bs, .except f us => (Expr.except (f.onePoint T Ig bs)
-      (us.attach.map fun ⟨q, _⟩ => (q.1.attach.map fun ⟨k, _⟩ => k.onePoint T Ig bs, q.2.onePoint T Ig bs))).exceptSelf
+      (us.attach.map fun ⟨q, _⟩ => (q.1.attach.map fun ⟨k, _⟩ => k.onePoint T Ig bs, q.2.onePoint T Ig bs))).exceptSelf bs
   | bs, .letIn x ps d body => ((Expr.letIn x ps (d.onePoint T Ig (bs.filter (!ps.contains ·)))
       (body.onePoint (if (d.onePoint T Ig (bs.filter (!ps.contains ·))).opens T then x :: T else T) Ig
         (bs.filter (· != x)))).onePointNode bs).unusedLet T
@@ -250,9 +251,9 @@ theorem Expr.onePoint_recordSet (T : List String) (Ig : List (String × List Nat
 
 theorem Expr.onePoint_except (T : List String) (Ig : List (String × List Nat)) (bs : List String) (f : Expr) (us : List (List Expr × Expr)) :
     (Expr.except f us).onePoint T Ig bs =
-      (Expr.except (f.onePoint T Ig bs) (us.map fun q => (q.1.map (Expr.onePoint T Ig bs), q.2.onePoint T Ig bs))).exceptSelf := by
+      (Expr.except (f.onePoint T Ig bs) (us.map fun q => (q.1.map (Expr.onePoint T Ig bs), q.2.onePoint T Ig bs))).exceptSelf bs := by
   rw [Expr.onePoint.eq_6]
-  refine congrArg Expr.exceptSelf (congrArg (Expr.except _) ?_)
+  refine congrArg (Expr.exceptSelf bs) (congrArg (Expr.except _) ?_)
   rw [← List.attach_map_val (l := us) (f := fun q : List Expr × Expr => (q.1.map (Expr.onePoint T Ig bs), q.2.onePoint T Ig bs))]
   refine List.map_congr_left fun q _ => ?_
   rw [← List.attach_map_val (l := q.1.1) (f := Expr.onePoint T Ig bs)]
@@ -341,9 +342,9 @@ def Expr.bindsOk (Ig : List (_root_.String × List _root_.Nat)) (e : Expr) : Boo
 
 /-- `e` with the forms written as their bounded form or value, unless a name it
 binds is one of the operators they are read by, or one of `Ig`; `T` are the names of the definitions that have a
-quantifier over all values. -/
-def Expr.rewriteForms (e : Expr) (T : List String := []) (Ig : List (String × List Nat) := []) : Expr :=
-  if e.bindsOk Ig then e.onePoint T Ig [] else e
+quantifier over all values, and `bs` the names bound to a value around `e`. -/
+def Expr.rewriteForms (e : Expr) (T : List String := []) (Ig : List (String × List Nat) := []) (bs : List String := []) : Expr :=
+  if e.bindsOk Ig then e.onePoint T Ig bs else e
 
 /-- The positions of the parameters of `x(ps) == d` that `d` does not read once it is written with them open:
 `a = a` of a parameter is `TRUE`, and reads no `a`. -/
@@ -361,27 +362,28 @@ def Module.flat? : List (String × List String × Expr) → Bool
 
 /-- What a definition adds to the operators before it that do not read some of their parameters
 (`Expr.callNode`), as `Expr.ignored` gives them, and the definition as it is read. -/
-def Module.ignStep (T : List String) (acc : List (String × List Nat) × List (String × List String × Expr))
+def Module.ignStep (T : List String) (vs : List String) (acc : List (String × List Nat) × List (String × List String × Expr))
     (q : String × List String × Expr) : List (String × List Nat) × List (String × List String × Expr) :=
   let Ig := acc.1.filter (·.1 != q.1)
   let ok := !q.2.1.isEmpty && q.1 != "$self" && q.1 != "@" &&
     q.2.1.all (fun p => !onePointOps.contains p && !(Ig.map (·.1)).contains p) && q.2.2.bindsOk Ig
-  (if ok then (q.1, Expr.ignored T Ig q.2.1 q.2.2) :: Ig else Ig, acc.2 ++ [(q.1, q.2.1, q.2.2.rewriteForms T acc.1)])
+  (if ok then (q.1, Expr.ignored T Ig q.2.1 q.2.2) :: Ig else Ig, acc.2 ++ [(q.1, q.2.1, q.2.2.rewriteForms T acc.1 vs)])
 
 /-- Each of a flat module's definitions with the operators before it that do not read some of their parameters,
 and the definitions as they are read. -/
-def Module.ignoring (T : List String) (defs : List (String × List String × Expr)) :
+def Module.ignoring (T : List String) (vs : List String) (defs : List (String × List String × Expr)) :
     List (String × List Nat) × List (String × List String × Expr) :=
-  defs.foldl (Module.ignStep T) ([], [])
+  defs.foldl (Module.ignStep T vs) ([], [])
 
-/-- `m` with the forms in its definitions and assumptions written as their bounded form or value. -/
+/-- `m` with the forms in its definitions and assumptions written as their bounded form or value, a variable being a
+name bound to a value. -/
 def Module.rewriteForms (m : Module) : Module :=
   let T := m.defs.foldl (fun T q => if q.2.2.opens T then q.1 :: T else T) []
   if Module.flat? m.defs then
-    let r := Module.ignoring T m.defs
+    let r := Module.ignoring T m.vars m.defs
     { m with defs := r.2, assumes := m.assumes.map (·.rewriteForms T r.1) }
   else
-    { m with defs := m.defs.map fun q => (q.1, q.2.1, q.2.2.rewriteForms T), assumes := m.assumes.map (·.rewriteForms T) }
+    { m with defs := m.defs.map fun q => (q.1, q.2.1, q.2.2.rewriteForms T [] m.vars), assumes := m.assumes.map (·.rewriteForms T) }
 
 end Manyanlib.Ref
 
@@ -1073,7 +1075,7 @@ theorem onePoint_name (T : List _root_.String) (Ig : List (_root_.String × List
 theorem isFcnForm_ne {f : Expr} (h : f.isFcnForm = true) : f.argLike = true ∧ f ≠ .name "$any" := by
   cases f <;> simp_all [Expr.isFcnForm, Expr.argLike]
 
-theorem exceptSelf_argLike {e : Expr} : e.exceptSelf.argLike = e.argLike := by
+theorem exceptSelf_argLike {bs : List _root_.String} {e : Expr} : (e.exceptSelf bs).argLike = e.argLike := by
   unfold Expr.exceptSelf
   split
   · next f k =>
@@ -1082,7 +1084,7 @@ theorem exceptSelf_argLike {e : Expr} : e.exceptSelf.argLike = e.argLike := by
     · rfl
   · rfl
 
-theorem exceptSelf_ne_any {f : Expr} {us} : (Expr.except f us).exceptSelf ≠ .name "$any" := by
+theorem exceptSelf_ne_any {bs : List _root_.String} {f : Expr} {us} : (Expr.except f us).exceptSelf bs ≠ .name "$any" := by
   unfold Expr.exceptSelf
   split
   · split
@@ -1243,8 +1245,8 @@ theorem den_isAFcn (h : M.Axioms) {ρ : Scope U} (hρ : OnePointFree ρ) {f : Ex
     rw [tuple_eq h]; exact h.fcnIsAFcn _ _
   | _ => simp [Expr.isFcnForm] at hf
 
-theorem den_exceptSelf (h : M.Axioms) {ρ : Scope U} (hρ : OnePointFree ρ) (e : Expr) :
-    M.den ρ e.exceptSelf = M.den ρ e := by
+theorem den_exceptSelf (h : M.Axioms) {ρ : Scope U} (hρ : OnePointFree ρ) (bs : List _root_.String) (e : Expr) :
+    M.den ρ (e.exceptSelf bs) = M.den ρ e := by
   unfold Expr.exceptSelf
   split
   · next f k =>
@@ -1497,12 +1499,13 @@ decreasing_by all_goals first | (simp_wf; omega) | (decreasing_tactic <;> omega)
 (`Expr.rewriteForms`) with the same meaning, in every model of TLAPS's axioms and every scope
 that binds none of `=`, `/\\`, `=>`, `\\in` and `{}`. -/
 theorem den_rewriteForms (h : M.Axioms) {ρ : Scope U} (hρ : OnePointFree ρ) (e : Expr) (T : List _root_.String := [])
-    (Ig : List (_root_.String × List _root_.Nat) := []) (hI : IgnScope ρ Ig := by exact IgnScope.nil) :
-    M.den ρ (e.rewriteForms T Ig) = M.den ρ e := by
+    (Ig : List (_root_.String × List _root_.Nat) := []) (bs : List _root_.String := [])
+    (hI : IgnScope ρ Ig := by exact IgnScope.nil) (hbs : ∀ g ∈ bs, NotOp ρ g := by simp) :
+    M.den ρ (e.rewriteForms T Ig bs) = M.den ρ e := by
   unfold Expr.rewriteForms
   split
   · next hb =>
-    exact den_onePoint h T Ig [] e hρ hI (fun g hg => absurd hg (List.not_mem_nil)) (bindsOk_iff hb)
+    exact den_onePoint h T Ig bs e hρ hI hbs (bindsOk_iff hb)
   · rfl
 
 
@@ -1544,10 +1547,10 @@ theorem ignOn_def (h : M.Axioms) {ρ : Scope U} (hρ : OnePointFree ρ) {Ig : Li
   rw [List.contains_iff_mem.2 (mentions_allNames hy)] at h1
   cases h1
 
-theorem ignStep_scope (h : M.Axioms) {ρ : Scope U} (hρ : OnePointFree ρ) {T : List _root_.String}
+theorem ignStep_scope (h : M.Axioms) {ρ : Scope U} (hρ : OnePointFree ρ) {T vs : List _root_.String}
     {acc : List (_root_.String × List _root_.Nat) × List (_root_.String × List _root_.String × Expr)}
     (hI : IgnScope ρ acc.1) (x : _root_.String) (ps : List _root_.String) (d : Expr) (hd : x ∉ allNames d) :
-    IgnScope ((x, M.meaningOf ρ x ps d) :: ρ) (Module.ignStep T acc (x, ps, d)).1 := by
+    IgnScope ((x, M.meaningOf ρ x ps d) :: ρ) (Module.ignStep T vs acc (x, ps, d)).1 := by
   have hI' : IgnScope ρ (acc.1.filter (·.1 != x)) := fun p hp => hI p (List.mem_filter.1 hp).1
   have hxI : x ∉ (acc.1.filter (·.1 != x)).map (·.1) := fun hm => by
     obtain ⟨p, hp, e⟩ := List.mem_map.1 hm
@@ -1602,24 +1605,24 @@ theorem flat_scopeRec {ρ : Scope U} {defs : List (_root_.String × List _root_.
     rw [this] at h2; cases h2
   · rw [List.contains_iff_mem.2 (mentions_allNames hm)] at h1; cases h1
 
-theorem ignoring_scope (h : M.Axioms) : ∀ (defs : List (_root_.String × List _root_.String × Expr)) (T : List _root_.String)
+theorem ignoring_scope (h : M.Axioms) : ∀ (defs : List (_root_.String × List _root_.String × Expr)) (T vs : List _root_.String)
     {ρ : Scope U} (acc : List (_root_.String × List _root_.Nat) × List (_root_.String × List _root_.String × Expr)),
     OnePointFree ρ → IgnScope ρ acc.1 → Module.flat? defs = true →
-    IgnScope (M.scopeOf ρ defs) (defs.foldl (Module.ignStep T) acc).1
-  | [], T, ρ, acc, _, hI, _ => hI
-  | (x, ps, d) :: defs, T, ρ, acc, hρ, hI, hf => by
+    IgnScope (M.scopeOf ρ defs) (defs.foldl (Module.ignStep T vs) acc).1
+  | [], T, vs, ρ, acc, _, hI, _ => hI
+  | (x, ps, d) :: defs, T, vs, ρ, acc, hρ, hI, hf => by
     simp only [Module.flat?, Bool.and_eq_true, Bool.not_eq_true'] at hf
     obtain ⟨⟨⟨h1, _⟩, h3⟩, h4⟩ := hf
     rw [scopeOf_cons, List.foldl_cons]
-    refine ignoring_scope h defs T _ (hρ.cons (fun hm => by rw [List.contains_iff_mem.2 hm] at h3; cases h3) _)
+    refine ignoring_scope h defs T vs _ (hρ.cons (fun hm => by rw [List.contains_iff_mem.2 hm] at h3; cases h3) _)
       (ignStep_scope h hρ hI x ps d (fun hm => by rw [List.contains_iff_mem.2 hm] at h1; cases h1)) h4
 
 /-- The scope of a flat module's definitions, above constants `κ` that bind none of the operators the forms are read
 by, binds each operator `Module.ignoring` gives to one that reads none of its arguments at the positions given. -/
-theorem ignScope_scopeRec (h : M.Axioms) {κ : Scope U} (hκ : OnePointFree κ) (T : List _root_.String)
+theorem ignScope_scopeRec (h : M.Axioms) {κ : Scope U} (hκ : OnePointFree κ) (T vs : List _root_.String)
     (defs : List (_root_.String × List _root_.String × Expr)) (hf : Module.flat? defs = true) :
-    IgnScope (M.scopeRec κ defs) (Module.ignoring T defs).1 := by
+    IgnScope (M.scopeRec κ defs) (Module.ignoring T vs defs).1 := by
   rw [flat_scopeRec hf]
-  exact ignoring_scope h defs T ([], []) hκ IgnScope.nil hf
+  exact ignoring_scope h defs T vs ([], []) hκ IgnScope.nil hf
 
 end Manyanlib.Ref.Spec.Model
