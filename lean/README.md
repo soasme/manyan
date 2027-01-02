@@ -172,7 +172,9 @@ branch that is taken, a non-empty set and the like stay `unknown` (`tests/ref/Ch
 `CHOOSE` that is an argument of an operator the module defines that does not read it (`Const(a) == 1`,
 `Same(a) == a = a`): the argument is `TRUE` (`Expr.callNode`, with the operators `Module.ignoring` gives of a module
 that is `Module.flat?`; `ignScope_scopeRec` says the module's scope binds each to one that reads none of those
-arguments). Not read yet, though `ref` answers: the side of a `\/` that the state decides (`tests/ref/ChooseOutside`).
+arguments). An invariant `(CHOOSE x : P) \in S \/ b`, or its name, is proved where `b` is an atom that is `TRUE` of each
+state: `ref` has no value for the side with the `CHOOSE` (`OpenE`, `ev_open`), so `TRUE` of `b` decides it (`InvE.orOpen`,
+`orOpen_den`); where `b` is not `TRUE`, the answer is `unknown` (`tests/ref/ChooseOutside`, `ChooseNear`).
 `CHOOSE x : x \in S /\ P`, which has several values, and any other quantifier over all
 values stay `unknown`. A module's definitions and assumptions are read so (`Module.rewriteForms`,
 in `checked`), and its lines are `proved`, not `proved as written`: nothing yet says the module

@@ -1365,7 +1365,7 @@ invariant Unused proved
 invariant Param proved
 invariant DeadIf proved
 invariant EmptyAll proved
-invariant StateOr not proved: CHOOSE x : TRUE is not of the fragment
+invariant StateOr proved
 ChooseNear
 invariant TakenIf not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
 invariant NonEmptyAll not proved: manyan-sem model says unknown: a quantifier or CHOOSE over all values
