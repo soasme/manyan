@@ -27860,6 +27860,7 @@ enum { LY_ATOM, LY_FCN, LY_REC, LY_SUBSET, LY_SEQ };
 static struct Layout **ly_syml;   /* under SYMMETRY, each variable's layout once for each permutation (ly_permuted) */
 #define LY_ATOM_MAX 65536   /* elements of an atom's universe */
 #define LY_SLOTS_MAX 4096   /* keys of a function, elements of a subset's universe */
+#define LY_SMALL 16   /* bits: a value of so few has its hash kept, by its bits (ly_hash) */
 #define LY_SEQ_CAP 16       /* cells of a sequence: a longer one is the engine's (specs/seq-layout) */
 
 typedef struct Layout {
@@ -27909,7 +27910,7 @@ static Layout **layouts;   /* each variable's, NULL if none */
 static const char **layout_why;   /* why a variable has none */
 static Expr **layout_from;        /* the conjunct x \in S or x \subseteq S it was taken from: true of every state that packs */
 
-static int ly_width(int64_t n) { int b = 0; while (((int64_t)1 << b) < n) b++; return b; }
+static int ly_width(int64_t n) { return n <= 1 ? 0 : 64 - __builtin_clzll((uint64_t)n - 1); }
 
 static Layout *ly_new(int kind, int n) {
     Layout *l = xcalloc(1, sizeof *l);
@@ -28214,7 +28215,7 @@ static void ly_put(uint64_t *w, int64_t *at, int64_t width, uint64_t v) {
     *at += width;
 }
 
-static uint64_t ly_get(const uint64_t *w, int64_t *at, int64_t width) {
+static inline uint64_t ly_get(const uint64_t *w, int64_t *at, int64_t width) {
     if (!width) return 0;
     int64_t i = *at >> 6, s = *at & 63;
     uint64_t v = w[i] >> s;
@@ -28411,15 +28412,25 @@ static void ly_slot_tables(Layout *l) {
     }
 }
 
-/* What the first n slots of l add to its hash: by that table, else slot by slot. */
+/* What the first n slots of l add to its hash: by that table, else slot by slot,
+   a slot of few bits by the hash kept for its bits. */
 static uint64_t ly_slots_sum(Layout *l, const uint64_t *w, int64_t *at, int64_t n) {
     uint64_t sum = 0;
-    ly_slot_tables(l);
+    if (!l->ph && !l->noph) ly_slot_tables(l);
+    if (l->ph) {
+        for (int j = 0; j < n; j++) sum += l->ph[l->poff[j] + ly_get(w, at, ly_slot(l, j)->bits)];
+        return sum;
+    }
     for (int j = 0; j < n; j++) {
         Layout *e = ly_slot(l, j);
-        if (l->ph) { sum += l->ph[l->poff[j] + ly_get(w, at, e->bits)]; continue; }
         uint64_t y;
+        if (e->wh && e->kind != LY_ATOM && e->bits <= LY_SMALL) {
+            int64_t a = *at;
+            uint64_t k = ly_get(w, &a, e->bits);
+            if (e->whas[k]) { *at = a, y = e->wh[k]; goto found; }
+        }
         ly_hash(e, w, at, &y);
+    found:
         sum += wymix(l->kh[j] ^ 0x8ebc6af09c88c6e3ULL, y ^ 0x589965cc75374cc3ULL);
     }
     return sum;
@@ -28450,14 +28461,16 @@ static uint64_t ly_hash_walk(Layout *l, const uint64_t *w, int64_t *at, uint64_t
     }
     case LY_SEQ: {   /* a function of 1..len: its first len cells */
         int64_t len = (int64_t)ly_get(w, at, ly_width(l->n + 1)), end = *at + l->n * l->sub[0]->bits;
-        ly_keys(l);
-        sum = ly_slots_sum(l, w, at, len);
+        if (len) {
+            if (!l->kh) ly_keys(l);
+            sum = ly_slots_sum(l, w, at, len);
+        }
         *at = end;
         return *x = fmix(sum ^ (0x06 | (uint64_t)len << 8));
     }
     default: {
         *at += 2;   /* a tuple or a function: they hash alike */
-        ly_keys(l);
+        if (!l->kh) ly_keys(l);
         sum = ly_slots_sum(l, w, at, l->n);
         h = fmix(sum ^ (0x06 | (uint64_t)l->n << 8));
         return *x = h;
@@ -28468,7 +28481,6 @@ static uint64_t ly_hash_walk(Layout *l, const uint64_t *w, int64_t *at, uint64_t
 /* l's hash of the value in w at *at. A value of few bits has its hash kept,
    by its bits: a function's slots, a record's fields, a set's, hashed once
    for each of the values they take, not each time a state holds one. */
-#define LY_SMALL 16
 
 /* What lowered code keeps to save work, all of it together, is held to
    LY_MEMO_BYTES (as outside_held's table is): past it, a table of hashes
@@ -28492,7 +28504,7 @@ static int ly_memo(Layout *l, uint64_t **h, char **has, size_t per) {
 }
 
 static uint64_t ly_hash(Layout *l, const uint64_t *w, int64_t *at, uint64_t *x) {
-    if (l->kind == LY_ATOM || l->bits > LY_SMALL || !ly_memo(l, &l->wh, &l->whas, 1)) return ly_hash_walk(l, w, at, x);
+    if (l->kind == LY_ATOM || l->bits > LY_SMALL || !(l->wh || ly_memo(l, &l->wh, &l->whas, 1))) return ly_hash_walk(l, w, at, x);
     int64_t from = *at, s = from & 63;
     uint64_t k = w[from >> 6] >> s;
     if (s + l->bits > 64) k |= w[(from >> 6) + 1] << (64 - s);
