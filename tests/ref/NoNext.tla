@@ -1,6 +1,6 @@
 ---- MODULE NoNext ----
-\* A specification with no next-state action: no theorem speaks of a
-\* deadlock, which ref does not look for.
+\* No initial state and no next-state action: TLC finds no state and no error,
+\* so no state deadlocks.
 VARIABLE x
 Spec == x \in {}
 ====

@@ -684,6 +684,8 @@ MUTANTS = [
      '      if let .error _ := checkValue e then open_ else\n      if hc', '      if hc'),
     ("two values compared not read for a name they bind twice before their proof line", 'Main.lean',
      'checkValue e₁ *> checkValue e₂', 'checkValue e₁'),
+    ("no deadlock proved of a model with no next-state action only where it has no initial state", 'Manyanlib/Ref/Spec/Report.lean',
+     'if v.init == 0 then', 'if v.init != 0 then'),
 ]
 
 def failing():

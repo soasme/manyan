@@ -2,6 +2,7 @@ import Manyanlib.Ref.Spec.Written
 import Manyanlib.Ref.Spec.TemporalRun
 import Manyanlib.Ref.Spec.OpenRun
 import Manyanlib.Ref.Spec.LazyWalk
+import Manyanlib.Ref.Spec.NoInit
 import Manyanlib.Ref.Spec.LazyFcn
 import Manyanlib.Ref.Spec.FcnDepth
 import Manyanlib.Ref.Spec.Unread
@@ -400,7 +401,14 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
         s!"invariant {x} not proved: {shortly (atomWhy θ defs O' Rs e)} is not of the fragment") ++
     (if hdl : md.deadlock then
       [answeredOnly noDeadlock "deadlock" <| match hna : md.next with
-      | none => "deadlock not proved: there is no next-state action"
+      | none =>
+        -- no initial state, so no state to deadlock (`model_no_init`); with one and no action, TLC errors
+        match answer with
+        | .ok (.whole v) =>
+          if v.init == 0 then
+            claim (fun r h hz => model_no_init.{0} hsub hw hmd hord hok hspec (r := r) h hz) "deadlock proved"
+          else "deadlock not proved: there is no next-state action"
+        | _ => "deadlock not proved: there is no next-state action"
       | some a =>
         if hn : nextOk? θ O' Rs md then
           let line := claim (P := _ ∧ _)
