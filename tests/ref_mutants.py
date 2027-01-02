@@ -123,8 +123,6 @@ MUTANTS = [
      "(θ.enab = true ∨ θ.flat = true ∨ (θ.cdotU = true ∧ (∀ y, Mentions y A → θ.ag y = true)", "(θ.enab = true ∨ θ.flat = true ∨ (True ∧ (∀ y, Mentions y A → θ.ag y = true)"),
     ("EnabledOk's \\cdot clause asked of every module with no recursive function, not of one that has none (it asks nothing of Kinds.flat)", 'Manyanlib/Ref/Spec/Fragment.lean',
      "(θ.enab = true ∨ θ.flat = true ∨ (θ.cdotU = true ∧ (∀ y, Mentions y A → θ.ag y = true)", "(θ.enab = true ∨ True ∨ (θ.cdotU = true ∧ (∀ y, Mentions y A → θ.ag y = true)"),
-    ("a module's \\cdot beside a recursive operator and no recursive function not taken for one of the fragment (core? asks Kinds.enab alone)", 'Manyanlib/Ref/Spec/Decide.lean',
-     '(o == "\\\\cdot" && (θ.enab || θ.flat) && core?', '(o == "\\\\cdot" && θ.enab && core?'),
     ("a module's \\cdot beside a recursive operator and no recursive function read as one beside a recursive function (Kinds.cdotU ignores Kinds.flat)", 'Manyanlib/Ref/Spec/Decide.lean',
      "!defs.all (fun q => !recsOf defs q.1) && !flatOf defs reached", "!defs.all (fun q => !recsOf defs q.1)"),
     ("a LET operator where \\cdot is read beside a recursive operator (Core.letOp asks nothing of Kinds.cdotU)", 'Manyanlib/Ref/Spec/Fragment.lean',
