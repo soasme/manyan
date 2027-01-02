@@ -262,6 +262,11 @@ namespace Manyanlib.Ref
 -- An invariant `ref model` reports violated, of a module and specification of the fragment, the invariant of it
 -- or `ENABLED` of it (`InvE`), is false at a state a run of the specification reaches, in every model where the
 -- constants are as ref has them (`Manyanlib/Ref/Spec/Complete.lean`).
+-- `InvE` has also `a \/ b` of a side `a` ref has no value for, `(CHOOSE x : P) \in S` or `\notin` of a `CHOOSE` over all values
+-- that `unbind?` does not read as bounded (`OpenE`), and an atom `b`, and the name of a definition that is one: whatever `S` is,
+-- ref has no value for `a` (`ev_open`), so where it finds the disjunction TRUE it is `b` that it finds TRUE
+-- (`connective_or_open`), and every model has the disjunction TRUE (`orOpen_den`, used by `invE_den`).
+#assert_axioms Spec.Model.ev_open Spec.Model.connective_or_open Spec.Model.orOpen_den
 #assert_axioms Spec.Model.ModOk.lookup_def Spec.Model.invariant_den
 #assert_axioms Spec.Model.invariant_violated
 -- An invariant `ref model` reports not violated holds at every state of every behavior of the specification, in
