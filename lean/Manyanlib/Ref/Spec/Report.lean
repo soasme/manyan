@@ -400,7 +400,14 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
         s!"invariant {x} not proved: {shortly (atomWhy θ defs O' Rs e)} is not of the fragment") ++
     (if hdl : md.deadlock then
       [answeredOnly noDeadlock "deadlock" <| match hna : md.next with
-      | none => "deadlock not proved: there is no next-state action"
+      | none =>
+        -- no initial state, so no state to deadlock (`model_no_initial_state`); with one and no action, TLC errors
+        match answer with
+        | .ok (.whole v) =>
+          if v.states == 0 then
+            claim (fun r h hs => model_no_initial_state.{0} hsub hw hmd hord hok hspec (r := r) h hs) "deadlock proved"
+          else "deadlock not proved: there is no next-state action"
+        | _ => "deadlock not proved: there is no next-state action"
       | some a =>
         if hn : nextOk? θ O' Rs md then
           let line := claim (P := _ ∧ _)

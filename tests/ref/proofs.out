@@ -720,7 +720,11 @@ deadlock proved
 OpBare
 invariant Inv proved as written
 NoNext
+deadlock proved
+NoNextInit
 deadlock not proved: there is no next-state action
+NoNextCons
+deadlock proved
 ExtLocal
 assumption 1 proved as written
 invariant Inv proved as written
