@@ -4,14 +4,17 @@ Quint checks a model with one of two checkers, TLC or Apalache. This page
 measures whether Manyan can stand between them: Quint hands a model to Manyan,
 Manyan runs the checker that `-backend NAME[@VERSION]` names
 ([backends.md](backends.md)), and Quint gets the checker's verdict, trace and
-exit status back as it reads them today. Nothing here is built. It is a
-measure of what works now, the gaps, and the plan that closes them. Manyan is
+exit status back as it reads them today. The hand-off itself is not built. This page is a
+measure of what works now, the gaps, and the plan that closes them; two of its steps are
+general features of Manyan, built: `-length N` for a checker of TLC's family, and `-run-dir DIR` for
+its counterexample ([backends.md](backends.md#options-that-depend-on-the-checker)). Manyan is
 before 1.0, so all of this can change. The design is the TLA⁺ spec in
 [`specs/quint-routing`](../specs/quint-routing/QuintRouting.tla).
 
 Measured on Linux x86-64 with Quint 0.35.1, Manyan 0.40.2, Apalache 0.62.4
 (Quint's own default), TLC 1.8.0-pre+26dcc43, tlc-rs 0.10.1 and bbcvc-tla-rs
-0.3.0. 32 Quint commands, each run straight and through Manyan.
+0.3.0. 32 Quint commands, each run straight and through Manyan. The cells
+`B` and `I` were measured again with Manyan 0.40.3 and `-length` and `-run-dir`.
 
 ## Count
 
@@ -27,13 +30,16 @@ writes ITF, the same ITF.
 |---|---:|---:|
 | Quint 0.35.1 to Manyan, as it is: no way to hand a request over | **0** | 177 |
 | the request Quint builds, given to `manyan` by hand, today | 41 | 177 |
-| the same, with `Apalache.tla` and `Variants.tla` beside the spec | 124 | 177 |
+| the same, with `Apalache.tla` and `Variants.tla` beside the spec | 133 | 177 |
 
 The first row is the count of the goal. It is 0 because Quint has no way to
 reach Manyan (`quint verify --help` lists the backends `apalache`, `tlc` and
 `veil`, and `manyan -help` has no option for a server endpoint). The other two
 rows are what Manyan does with the request once it has it: each equal cell
-there is one the plan does not have to build.
+there is one the plan does not have to build. The 9 cells that `-length` and `-run-dir`
+made equal (legend `B` and `I`) are in the second of them only: the request
+carries `-length N` for Quint's `--max-steps N` (10 if it gives none), and
+`-run-dir` for `--out-itf`, as a hand-made request would (plan, step 4).
 
 Not measured, and not in the 177: `quint run` (it simulates with Quint's own
 evaluator and calls no checker); Quint's `--backend veil`; the other twenty
@@ -68,8 +74,8 @@ the first thing that differs:
 
 - `M`: `Apalache.tla` or `Variants.tla` not found (Manyan's explicit check and every `-backend` TLC-family checker; Apalache and `manyan -symbolic` have them built in).
 - `F`: a flag of Quint's with no counterpart in the request: it is dropped, and the check runs without it.
-- `B`: bounded against unbounded: Quint's Apalache stops at `--max-steps`, a TLC-family checker explores every state; with no invariant it does not end in 60 s.
-- `I`: the checker writes no ITF (`--out-itf`).
+- `B`: bounded against unbounded: Quint's Apalache stops at `--max-steps`, a TLC-family checker explores every state; with no invariant it does not end in 60 s. Closed by `-length N`: no cell has it now.
+- `I`: the checker writes no ITF (`--out-itf`). Closed by `-run-dir DIR`: no cell has it now.
 - `R`: the checker rejects the request: TLC-family checkers a spec with no variable; Apalache a temporal property with fairness.
 - `T`: a violation with no trace.
 - `N`: Apalache's command line does not read Quint's JSON (exit 150), and `-backend apalache` refuses the invariant name `q::inv` before it runs anything.
@@ -79,14 +85,14 @@ the first thing that differs:
 |---|---|---|---|---|---|---|---|---|
 | `violate` | `quint verify violateOnFive.qnt --backend apalache  --invariant inv` | violation, exit 1 | =/= | M/= | =/= | N | M/= | M/= |
 | `violate-tlc` | `quint verify violateOnFive.qnt --backend tlc  --invariant inv` | violation, exit 1 | M/= | M/= | =/= | - | M/= | M/= |
-| `maxsteps-apa` | `quint verify violateOnFive.qnt --backend apalache  --invariant inv --max-steps 3` | ok, exit 0 | =/= | M/B | =/= | N | M/B | M/B |
+| `maxsteps-apa` | `quint verify violateOnFive.qnt --backend apalache  --invariant inv --max-steps 3` | ok, exit 0 | =/= | M/= | =/= | N | M/= | M/= |
 | `maxsteps-tlc` | `quint verify violateOnFive.qnt --backend tlc  --invariant inv --max-steps 3` | violation, exit 1 | M/= | M/= | =/= | - | M/= | M/= |
 | `pass` | `quint verify properties.qnt --backend apalache --main properties --max-steps 3 --invariant nonNegative` | ok, exit 0 | =/= | M/= | =/= | N | M/= | M/= |
 | `pass-tlc` | `quint verify tlcCounter.qnt --backend tlc  --invariant inv` | ok, exit 0 | M/= | M/= | =/= | - | M/= | M/= |
 | `initstep` | `quint verify defaultOpNames.qnt --backend apalache  --init myInit --step myStep` | ok, exit 0 | =/= | M/R | =/= | N | M/R | M/R |
 | `invariants` | `quint verify properties.qnt --backend apalache --main properties --max-steps 3 --invariants nonNegative belowFive` | ok, exit 0 | =/= | M/= | =/= | N | M/= | M/= |
 | `invariants-tlc` | `quint verify properties.qnt --backend tlc --main properties --max-steps 3 --invariants nonNegative belowFive` | ok, exit 0 | M/= | M/= | =/= | - | M/= | M/= |
-| `noinv` | `quint verify violateOnFive.qnt --backend apalache  --no-invariant` | ok, exit 0 | =/= | M/B | =/= | N | M/B | M/B |
+| `noinv` | `quint verify violateOnFive.qnt --backend apalache  --no-invariant` | ok, exit 0 | =/= | M/= | =/= | N | M/= | M/= |
 | `deadlock` | `quint verify deadlock.qnt --backend apalache  ` | violation, exit 1 | =/= | M/= | =/= | N | M/= | M/= |
 | `deadlock-tlc` | `quint verify deadlock.qnt --backend tlc  ` | ok, exit 0 | M/= | M/= | =/= | - | M/= | M/= |
 | `temporal-ok` | `echo y \| quint verify temporalTest.qnt --backend apalache  --temporal eventuallyOne` | ok, exit 0 | =/= | M/= | =/= | N | M/= | M/= |
@@ -96,7 +102,7 @@ the first thing that differs:
 | `inductive` | `quint verify ewd840.qnt --backend apalache --main ewd840_3 --invariant TerminationDetection --inductive-invariant "TypeOK and Inv"` | ok, exit 0 | F/F | M/F | F/F | N | M/F | M/F |
 | `main-tlc` | `quint verify ewd840.qnt --backend tlc --main ewd840_3 --invariant TerminationDetection` | ok, exit 0 | M/= | M/= | =/= | - | M/= | M/= |
 | `random` | `quint verify violateOnFive.qnt --backend apalache  --invariant inv --random-transitions` | violation, exit 1 | F/F | M/F | F/F | N | M/F | M/F |
-| `outitf` | `quint verify violateOnFive.qnt --backend apalache  --invariant inv --out-itf out.itf.json` | violation, exit 1 | =/= | M/I | =/= | N | M/I | M/I |
+| `outitf` | `quint verify violateOnFive.qnt --backend apalache  --invariant inv --out-itf out.itf.json` | violation, exit 1 | =/= | M/= | =/= | N | M/= | M/= |
 | `observation` | `quint verify properties.qnt --backend apalache --main properties --max-steps 3 --observation two` | ok, exit 0 | =/= | M/= | =/= | N | M/= | M/= |
 | `observation-tlc` | `quint verify properties.qnt --backend tlc --main properties --max-steps 3 --observation two` | ok, exit 0 | M/= | M/= | =/= | - | M/= | M/= |
 | `apa-config` | `quint verify deadlock.qnt --backend apalache  --apalache-config apa.json` | ok, exit 0 | F/F | M/F | F/F | N | M/F | M/F |
@@ -126,15 +132,15 @@ fetch Apalache.
 
 ## Gaps
 
-By cells still unequal, most first. Each number is of the 53 that differ with the
-modules.
+By cells still unequal, most first. Each number is of the 44 that differ with the
+modules (53 before `-length` and `-run-dir`).
 
 1. **No hand-off** (177 of 177 end to end). Quint 0.35.1 has no `--backend manyan` and Manyan serves no endpoint for Quint's Apalache client.
 2. **The two modules** (83 cells, as it is). Quint's TLA⁺ names `Apalache` and `Variants`. Manyan's explicit check says `Cannot find source file for module Variants`, and the TLC-family checkers fail the same way, exit 150. With both files beside the spec, 83 more cells are equal. Manyan has them built in for `-typecheck` and `-symbolic` only ([manual.md](manual.md#type-checking-experimental)).
 3. **Flags with no counterpart** (20): `--inductive-invariant`, `--random-transitions`, `--server-endpoint`, `--apalache-config`. `-backend apalache` has no option for Apalache's `simulate` or a config file. Quint's config `{"checker": {"no-deadlock": true}}` turns off the deadlock check, and the request given to Manyan keeps it: it says violation, exit 11, where Quint says ok.
 4. **Quint's own request reaches only Apalache's server** (17). Apalache's command line cannot read the IR (`apalache-mc check --init=q::init --next=q::step --inv=q::inv spec.json` exits 150: `Error parsing file`), so the IR can only travel over gRPC, and `-backend` runs the command line.
-5. **Bounded and unbounded** (6). `--max-steps 3` is a pass in Apalache and `-backend tlc` reports the violation at step 5, and with `--no-invariant` a TLC-family run on a counter does not end. `-length` is refused for them ([backends.md](backends.md#tlc-tlc-rs-and-bbcvc-tla-rs)).
-6. **No ITF from a TLC-family checker** (3), which Quint's `--out-itf` needs.
+5. **Bounded and unbounded** (0, was 6). `--max-steps 3` is a pass in Apalache and `-backend tlc` reported the violation at step 5, and with `--no-invariant` a TLC-family run on a counter did not end. Closed by `-length N`, which a TLC-family checker is given as a generated depth constraint ([backends.md](backends.md#options-that-depend-on-the-checker)): with `-length 3` the 6 cells are equal (`violateOnFive`: `-length 3` is ok, `-length 4` a violation, as Apalache; `-length 10` with no invariant ends, ok).
+6. **No ITF from a TLC-family checker** (0, was 3). Closed by `-run-dir DIR`, which writes the text trace as ITF: the same 5 states as Quint's `--out-itf`, for TLC, tlc-rs and bbcvc-tla-rs.
 7. **Checker limits** (7, not closable by routing): TLC-family checkers reject a module with no variable (3); Apalache rejects fairness in a temporal property (4), with exit 255. Each is an error, not a pass.
 
 ## Plan
@@ -148,8 +154,8 @@ In this order. Each step's count is the end-to-end count after it, of 177.
 | 2. **Manyan serves Quint's Apalache endpoint**: gRPC `CmdExecutor.Run` with server reflection at `--server-endpoint`, `CHECK` and `TLA` passed to an `apalache-mc server` that Manyan installs with `-backend-install apalache@VERSION` (`--apalache-version`). Quint's JSON reaches Apalache in its own form, with no change to Quint | 17 |
 | 3. **`quint verify --backend manyan`** forwards `-backend NAME[@VERSION]`: the TLC-family checkers get the TLA⁺ from step 2's `TLA`, with a file and a `.cfg` as in the table, and the modules of step 1; Apalache is step 2's. This is a change in Quint's repository: ask its maintainers before starting | 141 |
 | 4. **A flag map for each checker**, in [backends.md](backends.md#options): `--max-steps` to `--length`, `--init` and `--step` to the `.cfg`, `--invariant(s)`, `--temporal` and `--observation` to `INVARIANT` and `PROPERTY`, `--random-transitions` to `-simulate` or Apalache's `simulate`, `--apalache-config` keys (`no-deadlock` to `-deadlock`), `--inductive-invariant` as three runs in the order Quint makes them, `--server-endpoint` read by step 2. A flag a checker has no counterpart for is refused and nothing runs | 161 |
-| 5. **An explicit-state meaning for bounds**: `--max-steps N` is a depth bound of N steps where the domains are finite, for a TLC-family checker as a generated depth constraint, and for Manyan's own check as a bound on the search; where they are not finite, Manyan says why and exits 255 | 167 |
-| 6. **ITF only where a checker differs**: a TLC-family trace (text) becomes ITF for `--out-itf`; Apalache's and Manyan's `-symbolic` ITF pass unchanged | 170 |
+| 5. **An explicit-state meaning for bounds** (built: `-length N`, [manual.md](manual.md#bounded-search)): `--max-steps N` is a depth bound of N steps, for a TLC-family checker as a generated depth constraint, and for Manyan's own check as a bound on the search. It does not make a step with infinitely many successors finite: such a check still does not end | 167 |
+| 6. **ITF only where a checker differs** (built: `-run-dir DIR`, [manual.md](manual.md#counterexamples-in-itf)): a TLC-family trace (text) becomes ITF for `--out-itf`; Apalache's and Manyan's `-symbolic` ITF pass unchanged | 170 |
 | 7. **Errors and exit codes**: the checker's status goes back unchanged (Manyan's statuses, [manual.md](manual.md#exit-statuses)); a checker that is missing, refused, or killed is 255 with the reason on standard error, and is never a pass (the spec's `NeverPass`); Quint's `Invariant X is violated` line stays in the output. This already holds for the five checkers measured, so no count rises; the step makes it a test | 170 |
 
 What is left is the 7 checker limits of gap 7, so the plan ends at
@@ -248,11 +254,11 @@ manyan -backend bbcvc-tla-rs -deadlock -config violateOnFive.cfg violateOnFive  
 quint verify violateOnFive.qnt --backend apalache  --invariant inv --max-steps 3    # ok, exit 0
 quint verify violateOnFive.qnt --backend tlc  --invariant inv --max-steps 3    # the TLA+ and .cfg Quint gives TLC (recorded by the java shim)
 manyan -symbolic -length 3 -config violateOnFive.cfg violateOnFive -run-dir run    # exit 0, ok; raw =, with modules =
-manyan -backend tlc -config violateOnFive.cfg violateOnFive    # exit 12, violation; raw M, with modules B
+manyan -backend tlc -length 3 -config violateOnFive.cfg violateOnFive    # exit 0, ok; raw M, with modules =
 manyan -backend apalache@0.62.4 -length 3 -config violateOnFive.cfg violateOnFive    # exit 0, ok; raw =, with modules =
 manyan -backend apalache@0.62.4 -length 3 -inv q::inv -- --init=q::init --next=q::step spec.json    # Quint's IR, exit 255
-manyan -backend tlc-rs -config violateOnFive.cfg violateOnFive    # exit 12, violation; raw M, with modules B
-manyan -backend bbcvc-tla-rs -config violateOnFive.cfg violateOnFive    # exit 12, violation; raw M, with modules B
+manyan -backend tlc-rs -length 3 -config violateOnFive.cfg violateOnFive    # exit 0, ok; raw M, with modules =
+manyan -backend bbcvc-tla-rs -length 3 -config violateOnFive.cfg violateOnFive    # exit 0, ok; raw M, with modules =
 ```
 ```
 # maxsteps-tlc
@@ -319,11 +325,11 @@ manyan -backend bbcvc-tla-rs -deadlock -config properties.cfg properties    # ex
 quint verify violateOnFive.qnt --backend apalache  --no-invariant    # ok, exit 0
 quint verify violateOnFive.qnt --backend tlc  --no-invariant    # the TLA+ and .cfg Quint gives TLC (recorded by the java shim)
 manyan -symbolic -length 10 -config violateOnFive.cfg violateOnFive -run-dir run    # exit 0, ok; raw =, with modules =
-manyan -backend tlc -config violateOnFive.cfg violateOnFive    # exit 124, failure; raw M, with modules B
+manyan -backend tlc -length 10 -config violateOnFive.cfg violateOnFive    # exit 0, ok; raw M, with modules =
 manyan -backend apalache@0.62.4 -length 10 -config violateOnFive.cfg violateOnFive    # exit 0, ok; raw =, with modules =
 manyan -backend apalache@0.62.4 -length 10 -inv  -- --init=q::init --next=q::step spec.json    # Quint's IR, exit 255
-manyan -backend tlc-rs -config violateOnFive.cfg violateOnFive    # exit 124, failure; raw M, with modules B
-manyan -backend bbcvc-tla-rs -config violateOnFive.cfg violateOnFive    # exit 124, failure; raw M, with modules B
+manyan -backend tlc-rs -length 10 -config violateOnFive.cfg violateOnFive    # exit 0, ok; raw M, with modules =
+manyan -backend bbcvc-tla-rs -length 10 -config violateOnFive.cfg violateOnFive    # exit 0, ok; raw M, with modules =
 ```
 ```
 # deadlock
@@ -421,11 +427,11 @@ manyan -backend bbcvc-tla-rs -config violateOnFive.cfg violateOnFive    # exit 1
 quint verify violateOnFive.qnt --backend apalache  --invariant inv --out-itf out.itf.json    # violation, exit 1, 5 states
 quint verify violateOnFive.qnt --backend tlc  --invariant inv --out-itf out.itf.json    # the TLA+ and .cfg Quint gives TLC (recorded by the java shim)
 manyan -symbolic -length 10 -config violateOnFive.cfg violateOnFive -run-dir run    # exit 12, violation; raw =, with modules =
-manyan -backend tlc -config violateOnFive.cfg violateOnFive    # exit 12, violation; raw M, with modules I
+manyan -backend tlc -run-dir run -config violateOnFive.cfg violateOnFive    # exit 12, violation; raw M, with modules =, run/violation.itf.json has Quint's 5 states
 manyan -backend apalache@0.62.4 -length 10 -config violateOnFive.cfg violateOnFive    # exit 12, violation; raw =, with modules =
 manyan -backend apalache@0.62.4 -length 10 -inv q::inv -- --init=q::init --next=q::step spec.json    # Quint's IR, exit 255
-manyan -backend tlc-rs -config violateOnFive.cfg violateOnFive    # exit 12, violation; raw M, with modules I
-manyan -backend bbcvc-tla-rs -config violateOnFive.cfg violateOnFive    # exit 12, violation; raw M, with modules I
+manyan -backend tlc-rs -run-dir run -config violateOnFive.cfg violateOnFive    # exit 12, violation; raw M, with modules =, the same 5 states
+manyan -backend bbcvc-tla-rs -run-dir run -config violateOnFive.cfg violateOnFive    # exit 12, violation; raw M, with modules =, the same 5 states
 ```
 ```
 # observation
