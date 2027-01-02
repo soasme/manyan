@@ -4,9 +4,10 @@ Quint checks a model with one of two checkers, TLC or Apalache. This page
 measures whether Manyan can stand between them: Quint hands a model to Manyan,
 Manyan runs the checker that `-backend NAME[@VERSION]` names
 ([backends.md](backends.md)), and Quint gets the checker's verdict, trace and
-exit status back as it reads them today. Nothing here is built. It is a
-measure of what works now, the gaps, and the plan that closes them. Manyan is
-before 1.0, so all of this can change. The design is the TLA⁺ spec in
+exit status back as it reads them today. This page measures what worked
+before `manyan -quint-server` ([Use](#use)), the gaps, the plan that closes
+them, and what the server closes ([After](#after)). Manyan is before 1.0, so
+all of this can change. The design is the TLA⁺ spec in
 [`specs/quint-routing`](../specs/quint-routing/QuintRouting.tla).
 
 Measured on Linux x86-64 with Quint 0.35.1, Manyan 0.40.2, Apalache 0.62.4
@@ -155,6 +156,124 @@ In this order. Each step's count is the end-to-end count after it, of 177.
 What is left is the 7 checker limits of gap 7, so the plan ends at
 170 of 177. The twenty checkers not measured, `quint run` and Veil
 need the same measure first; only then can the table say what they raise.
+
+Where the steps stand ([Use](#use), [After](#after)):
+
+| step | now |
+|---|---|
+| 1. The two modules | Built in for the explicit check (#2165), and written beside the model by `-quint-server` for the TLC family. `manyan -backend tlc` by hand still hands them none: the by-hand counts above are as measured. |
+| 2. Quint's Apalache endpoint | Done: `manyan -quint-server`, reflection, `CHECK` for any checker, every other command to Apalache. |
+| 3. `quint verify --backend manyan` | Not started: a change in Quint's repository, to ask its maintainers about first. |
+| 4. A flag map | Done in the server, for what a request holds: `length`, `init`, `next`, `inv`, `temporal`, `no-deadlock`, `search.simulation`; any other key is refused. `--inductive-invariant` is Quint's three `CHECK`s, so it needs nothing more. |
+| 5. Bounds | Done: `--max-steps N` is a constraint on `TLCGet("level")` for every checker. Where the domains are not finite, the checker's own error comes back (a failure), not a reason of Manyan's. |
+| 6. ITF | Done: a trace of TLC's text is ITF, by the variables' types in Apalache's TLA⁺. |
+| 7. Errors | A missing checker is exit 255 before the endpoint opens (tested); a checker that fails or is killed is a failure in Quint (`NeverPass`); not separately tested. |
+
+## Use
+
+```sh
+manyan -quint-server -backend tlc &
+quint verify spec.qnt --invariant inv --server-endpoint localhost:8822
+```
+
+`manyan -quint-server [-backend NAME[@VERSION]] [-port N]` is the endpoint
+Quint's `verify` reaches with `--server-endpoint`: Apalache's gRPC API, with
+server reflection, on 127.0.0.1 (port 8822 unless `-port` says; `-port 0`
+takes a free one and prints it). Apalache's server runs beside it, installed
+as `-backend-install` installs a checker. Quint changes nothing: it is given
+an endpoint, as it is for its own Apalache.
+
+Without `-backend` the endpoint is Apalache's: what Quint asks is answered as
+it is asked. With `-backend NAME[@VERSION]`, each `CHECK` goes to that checker,
+and every other command (`TLA` is the one Quint's TLC path asks) to Apalache.
+A `CHECK` for a checker that reads TLA⁺ and a `.cfg` (`manyan`, `tlc`, `tlc-rs`,
+`bbcvc-tla-rs`) is:
+
+1. The model's TLA⁺, from Apalache's `TLA`, after the assignments of the
+   definitions `q::init` uses are made equalities: the initial states come
+   from a predicate, as Quint does before its own run of TLC. An action used
+   for both init and step is refused, as Quint refuses it.
+2. The `.cfg` Quint writes for TLC (`INIT`, `NEXT`, `INVARIANT`, `PROPERTY`),
+   and the bound of Apalache's: `--max-steps N` is
+   `CONSTRAINT TLCGet("level") <= N`, so that states at step N are checked and
+   not left; `no-deadlock` of `--apalache-config` is `-deadlock`;
+   `--random-transitions` is `-simulate num=100 -depth N`. `Apalache.tla` and
+   `Variants.tla` are written beside it for the checkers that have not got them.
+3. `manyan -backend NAME -config ...` (Manyan's own check for `manyan`), in a
+   directory of its own. Its status 0 is a success; 11, 12 and 13 with a trace
+   are a counterexample, the trace as ITF with the types of Apalache's TLA⁺
+   (lists, tuples, sets, maps, records, variants as Apalache writes them); any
+   other status is an error with the last lines the checker wrote, which Quint
+   reads as a failure. A checker that is not installed ends the server before
+   it listens, exit 255. Nothing is a pass but status 0.
+4. Any other option of the request (another `--apalache-config` key) is
+   refused, and nothing runs: the spec's `Refuse`.
+
+## After
+
+`make test-quint-net` (`tests/quint_route.py`) runs each row as `quint verify`
+runs it on its own Apalache and through `manyan -quint-server -backend NAME`
+for each checker, Quint 0.35.1, Apalache 0.62.4, TLC 1.8.0-pre+26dcc43,
+tlc-rs 0.10.1, bbcvc-tla-rs 0.3.0. A cell is equal when Quint reads the same
+verdict and exit status and, for a violation, the same trace state for state
+(a lasso, a random run and a `nondet` choice only a trace). It is measured on
+the 17 rows that Quint sends to Apalache's server, which are the rows that
+reach Manyan without a change to Quint.
+
+| row | Quint straight | apalache (IR) | manyan | tlc | tlc-rs | bbcvc-tla-rs |
+|---|---|---|---|---|---|---|
+| `violate` | violation, exit 1 | = | = | = | = | = |
+| `maxsteps-apa` | ok, exit 0 | = | = | = | = | = |
+| `pass` | ok, exit 0 | = | = | = | = | = |
+| `initstep` | ok, exit 0 | = | = | = | = | = |
+| `invariants` | ok, exit 0 | = | = | = | = | = |
+| `noinv` | ok, exit 0 | = | = | = | = | = |
+| `deadlock` | violation, exit 1 | = | = | = | = | = |
+| `temporal-ok` | ok, exit 0 | = | = | = | = | = |
+| `temporal-bad` | violation, exit 1 | = | = | = | = | = |
+| `inductive` | ok, exit 0 | = | = | = | = | = |
+| `random` | violation, exit 1 | = | = | = | = | ≠ |
+| `outitf` | violation, exit 1 | = | = | = | = | = |
+| `observation` | observed, exit 0 | = | = | = | = | = |
+| `apa-config` | ok, exit 0 | = | = | = | = | = |
+| `endpoint` | violation, exit 1 | = | = | = | = | = |
+| `ex-binsearch` | ok, exit 0 | = | = | = | = | = |
+| `ex-booleans` | ok, exit 0 | = | = | = | = | = |
+| `maxsteps-4` | ok, exit 0 | = | = | = | = | = |
+| `maxsteps-5` | violation, exit 1 | = | = | = | = | = |
+| `structures` | violation, exit 1 | = | = | = | = | = |
+| `sumtype` | violation, exit 1 | = | = | = | = | = |
+| `choice` | violation, exit 1 | = | = | = | = | = |
+
+`=` is equal, `≠` is not: bbcvc-tla-rs has no `-simulate`, so `--random-transitions`
+is an error there, and not a pass. The last five rows are not among the 32:
+`maxsteps-4` and `maxsteps-5` pin the bound (the violation is at step 5: a checker
+that is a step off finds it with 4), `structures` and `sumtype` carry sets,
+maps, records, lists, tuples and variants through ITF, and `choice` a `nondet`.
+
+The models of the rows are small ones in `tests/quint`, written for this page:
+Quint's own fixtures and examples were not readable where it was measured, so
+the rows `ex-binsearch` and `ex-booleans` are stand-ins and the others of
+`ex-*`, and `missing`, are not measured. So the count of 177 after, which is
+the 17 rows above on these models and nothing else, against the 0 before:
+
+| checker | cells | before | after |
+|---|---:|---:|---:|
+| `manyan` | 32 | 0 | 17 |
+| `tlc` | 32 | 0 | 17 |
+| `apalache` (TLA⁺ and Quint's IR) | 32 + 17 | 0 | 17 (the IR) |
+| `tlc-rs` | 32 | 0 | 17 |
+| `bbcvc-tla-rs` | 32 | 0 | 16 |
+| all | 177 | 0 | **84** |
+
+What is left is 93 cells. 75 are of the 15 rows that Quint does not send to
+Apalache's server (the 14 that run `--backend tlc`, and `missing`): Quint runs
+TLC itself there, in its own `java`, from a jar of the Apalache it fetched, and
+asks the server only for the TLA⁺. That is step 3 of the plan, a change in
+Quint's repository that is not started: its maintainers are to be asked first.
+17 are the TLA⁺ cells of Apalache's column in the 17 rows that are reached: a
+`CHECK` for Apalache is Quint's IR, and only step 3 can give it the TLA⁺. One
+is the `bbcvc-tla-rs` limit above.
 
 ## Measure again
 
