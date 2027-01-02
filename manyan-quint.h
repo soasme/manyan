@@ -569,7 +569,7 @@ static int q_exec(char **argv, const char *dir, CliBuf *out) {
 /* The types Apalache's TLA+ gives the variables, in its comments: what tells
    a sequence of TLC's text (<<...>>) from a tuple, and a function from a
    record ([x |-> 1]). kind: i, b, s the scalars, S a set, Q a sequence, F a
-   function, R a record, T a tuple, ? any other. */
+   function, R a record, T a tuple, V a variant (Tag(T) | ...), ? any other. */
 typedef struct QType { char kind; int n; struct QType **sub; char **name; } QType;
 
 static QType *q_any(char kind) {
@@ -583,7 +583,7 @@ static void q_skip(const char **p) { *p += strspn(*p, " \n"); }
 static int q_word(const char **p, const char *word) {
     size_t n = strlen(word);
     q_skip(p);
-    if (strncmp(*p, word, n)) return 0;
+    if (strncmp(*p, word, n) || (isalpha((unsigned char)word[n - 1]) && (isalnum((unsigned char)(*p)[n]) || (*p)[n] == '_'))) return 0;
     *p += n;
     return 1;
 }
@@ -623,8 +623,17 @@ static QType *q_type(const char **p) {
         }
         q_word(p, ">>");
     } else {
-        t = q_any('?');
-        *p += strspn(*p, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_");
+        size_t k = strspn(*p, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_");
+        t = q_any(k && (*p)[k] == '(' ? 'V' : '?');
+        for (; t->kind == 'V' && k && (*p)[k] == '('; q_skip(p)) {   /* Tag(T) | Tag(T) ... */
+            t->name = cli_realloc(t->name, sizeof *t->name * (size_t)(t->n + 1)), t->sub = cli_realloc(t->sub, sizeof *t->sub * (size_t)(t->n + 1));
+            t->name[t->n] = cli_strndup(*p, k), *p += k + 1;
+            t->sub[t->n++] = q_type(p);
+            q_word(p, ")");
+            if (!q_word(p, "|")) break;
+            q_skip(p), k = strspn(*p, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_");
+        }
+        if (t->kind == '?') *p += k;
     }
     if (q_word(p, "->")) {   /* a function from t */
         QType *f = q_any('F');
@@ -675,6 +684,20 @@ static int q_value(const char **p, CliBuf *o, const QType *t) {
             } else if (!q_value(p, o, kind == 'T' && tuple ? q_sub(t, i) : q_sub(t, 0))) return 0;
         }
         put_string(o, !tuple ? "]}" : kind == 'Q' ? "]" : "]}"), *p += tuple ? 2 : 1;
+        return 1;
+    }
+    if (*s == '[' && kind == 'V') {   /* Manyan's Variant: a record of one field, named by its tag */
+        const char *name = s + 1;
+        size_t n = strspn(name, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_");
+        const QType *alt = q_any('?');
+        for (int k = 0; k < t->n; k++) if (strlen(t->name[k]) == n && !strncmp(t->name[k], name, n)) alt = t->sub[k];
+        if (!n || strncmp(name + n + strspn(name + n, " "), "|->", 3)) return 0;
+        put_string(o, "{\"tag\":"), put_json_bytes(o, name, n), put_string(o, ",\"value\":");
+        *p = name + n + strspn(name + n, " ") + 3;
+        if (!q_value(p, o, alt)) return 0;
+        *p += strspn(*p, " ");
+        if (**p != ']') return 0;
+        put_string(o, "}"), (*p)++;
         return 1;
     }
     if (*s == '[') {
@@ -951,6 +974,8 @@ static void q_check(const char *backend, CliJson *request, const char *dir, CliB
     put_format(&cfg, "INIT %s\nNEXT %s\n", q_name(init ? init : "q::init"), q_name(next ? next : "q::step"));
     if (length && length->kind == 'n') put_string(&cfg, "CONSTRAINT q_depth\n");
     CliJson *inv = cli_json_get(checker, "inv"), *temporal = cli_json_get(checker, "temporal");
+    for (int i = 0; inv && i < inv->n; i++) if (inv->v[i]->kind != 's') { q_refuse(r, "an invariant of the request is not a name"); return; }
+    for (int i = 0; temporal && i < temporal->n; i++) if (temporal->v[i]->kind != 's') { q_refuse(r, "a temporal property of the request is not a name"); return; }
     for (int i = 0; inv && i < inv->n; i++) put_format(&cfg, "INVARIANT %s\n", q_name(inv->v[i]->s));
     for (int i = 0; temporal && i < temporal->n; i++) put_format(&cfg, "PROPERTY %s\n", q_name(temporal->v[i]->s));
     CliJson *nodl = cli_json_get(checker, "no-deadlock");
