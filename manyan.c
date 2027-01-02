@@ -28461,13 +28461,10 @@ static uint64_t ly_hash_walk(Layout *l, const uint64_t *w, int64_t *at, uint64_t
    for each of the values they take, not each time a state holds one. */
 #define LY_SMALL 16
 
-/* What lowered code keeps to save work, all of it together, is held to
-   LY_MEMO_BYTES (as outside_held's table is): past it, a table of hashes
-   is not made and a memo of evaluations does not grow, and what they would
-   have kept is found again each time. The tables of hashes by a layout's
-   bits are permutations x 2^bits words, too much for many symmetric values;
-   the memo of a generic evaluation has an entry for each value its inputs
-   take, each state's history among them. */
+/* The tables of hashes by a layout's bits are permutations x 2^bits words,
+   too much for many symmetric values: all of them together are held to
+   LY_MEMO_BYTES, and past it a table is not made and the values of its
+   layout are walked each time. */
 #define LY_MEMO_BYTES ((size_t)128 << 20)
 static size_t ly_memo_bytes;
 
@@ -30195,7 +30192,23 @@ static LyPlace ly_place(Ln *x) {
     ly_fail();
 }
 
-typedef struct LyMemo { size_t size, n; int64_t *keys; int64_t *vals; int width; } LyMemo;
+/* The evaluations the engine does for lowered code, kept by their inputs'
+   ids (or Booleans' or integers' values), as words of 32 bits, a slot
+   width keys and a value, empty where the value is LY_MEMO_NONE. Many
+   states hold one history, so the same key is asked again (by 2 of 3 of
+   the asks in MCSequential), and a node whose entries are not asked again
+   is not kept: its table is dropped once it has as many entries as
+   LY_MEMO_TRIAL, and not 1 in LY_MEMO_HITS of the asks since found one. */
+#define LY_MEMO_NONE INT32_MIN
+#define LY_MEMO_TRIAL 4096
+#define LY_MEMO_HITS 8
+typedef struct LyMemo {
+    size_t size, n, asked, found, trial;   /* slots, entries; asks and finds since its table was made; n at the next trial */
+    int32_t *slots;
+    int width, off;
+    int64_t last[16], last_val;   /* the last key asked, and its value: the state asks it again */
+    int has_last;
+} LyMemo;
 
 /* Whether v holds no lazy value, however deep. */
 static int ly_concrete(Value *v, int depth) {
@@ -30207,6 +30220,48 @@ static int ly_concrete(Value *v, int depth) {
             if ((v->kind == V_FCN && !ly_concrete(v->u.fcn.keys[i], depth + 1)) || !ly_concrete(v->u.fcn.vals[i], depth + 1)) return 0;
     }
     return 1;
+}
+
+static int64_t ly_memo_last(LyMemo *m, const int64_t *key, int64_t v) {
+    memcpy(m->last, key, sizeof(int64_t) * (size_t)m->width);
+    m->last_val = v, m->has_last = 1;
+    return v;
+}
+
+static int ly_memo_fits(int64_t v) { return v == (int32_t)v && v != LY_MEMO_NONE; }
+
+/* key, asked with hash h and found to be r, kept unless the node is not. */
+static void ly_memo_put(LyMemo *m, int width, const int64_t *key, uint64_t h, int64_t r) {
+    if (m->off || !ly_memo_fits(r)) return;
+    for (int i = 0; i < width; i++) if (!ly_memo_fits(key[i])) return;
+    if (m->n >= m->trial) {   /* a table that is not asked again is dropped, and the node's asks go to the engine */
+        m->trial *= 2;
+        if (m->found * LY_MEMO_HITS < m->asked) {
+            xfree(m->slots), m->slots = NULL, m->size = m->n = 0, m->off = 1;
+            return;
+        }
+    }
+    if (!m->size || (m->n + 1) * 4 > m->size * 3) {   /* grown, its entries put again */
+        size_t size = m->size ? m->size * 2 : 64, w = (size_t)width + 1;
+        int32_t *g = xmalloc(size * w * sizeof *g);
+        for (size_t j = 0; j < size; j++) g[j * w + (size_t)width] = LY_MEMO_NONE;
+        for (size_t j = 0; j < m->size; j++) {
+            const int32_t *k = m->slots + j * w;
+            if (k[width] == LY_MEMO_NONE) continue;
+            uint64_t gh = 0;
+            for (int i = 0; i < width; i++) gh = fmix(gh + (uint64_t)(int64_t)k[i]);
+            size_t t = gh & (size - 1);
+            while (g[t * w + (size_t)width] != LY_MEMO_NONE) t = (t + 1) & (size - 1);
+            memcpy(g + t * w, k, w * sizeof *g);
+        }
+        xfree(m->slots);
+        m->slots = g, m->size = size;
+    }
+    size_t w = (size_t)width + 1, j = h & (m->size - 1);
+    while (m->slots[j * w + (size_t)width] != LY_MEMO_NONE) j = (j + 1) & (m->size - 1);
+    for (int i = 0; i < width; i++) m->slots[j * w + (size_t)i] = (int32_t)key[i];
+    m->slots[j * w + (size_t)width] = (int32_t)r;
+    m->n++;
 }
 
 static Value **ly_own;   /* the state ly_eval_generic computes in: its inputs' variables */
@@ -30228,19 +30283,22 @@ static __attribute__((noinline)) int64_t ly_eval_generic(Ln *x) {   /* out of ly
 static int64_t ly_eval_keyed(Ln *x, const int64_t *key) {
     if (x->n > 15) ly_fail();
     LyMemo *m = x->z->memo;
-    if (!m) {
-        m = x->z->memo = xcalloc(1, sizeof *m);
-        m->width = x->n;
-        m->size = 64;
-        m->keys = xcalloc(m->size * (size_t)(m->width + 1), sizeof(int64_t));
-        m->vals = xcalloc(m->size, sizeof(int64_t));
-    }
+    if (!m) m = x->z->memo = xcalloc(1, sizeof *m), m->width = x->n, m->trial = LY_MEMO_TRIAL;
+    if (m->has_last && !memcmp(m->last, key, sizeof(int64_t) * (size_t)x->n)) return m->last_val;
     uint64_t h = 0;
     for (int i = 0; i < x->n; i++) h = fmix(h + (uint64_t)key[i]);
-    for (size_t j = h & (m->size - 1);; j = (j + 1) & (m->size - 1)) {
-        int64_t *k = m->keys + j * (size_t)(m->width + 1);
-        if (!k[0]) break;
-        if (!memcmp(k + 1, key, sizeof(int64_t) * (size_t)x->n)) return m->vals[j];
+    if (m->size) {
+        m->asked++;
+        for (size_t j = h & (m->size - 1);; j = (j + 1) & (m->size - 1)) {
+            const int32_t *k = m->slots + j * (size_t)(m->width + 1);
+            if (k[m->width] == LY_MEMO_NONE) break;
+            int same = 1;
+            for (int i = 0; same && i < m->width; i++) same = k[i] == key[i];
+            if (same) {
+                m->found++;
+                return ly_memo_last(m, key, k[m->width]);
+            }
+        }
     }
     /* computed by the engine, its inputs bound: a state variable's as a
        state of its own, which the engine's caches of the state (memo_epoch,
@@ -30279,32 +30337,8 @@ static int64_t ly_eval_keyed(Ln *x, const int64_t *key) {
         r = v->u.i;
     } else r = lid(v);
     eval_restore(es);
-    size_t table = m->size * (size_t)(m->width + 2) * sizeof(int64_t);   /* its keys and values */
-    if ((m->n + 1) * 2 > m->size && table > LY_MEMO_BYTES - ly_memo_bytes) return r;   /* not kept */
-    if ((m->n + 1) * 2 > m->size) {   /* grown, its entries put again */
-        ly_memo_bytes += table;
-        LyMemo g = {m->size * 2, 0, NULL, NULL, m->width};
-        g.keys = xcalloc(g.size * (size_t)(g.width + 1), sizeof(int64_t)), g.vals = xcalloc(g.size, sizeof(int64_t));
-        for (size_t j = 0; j < m->size; j++) {
-            int64_t *k = m->keys + j * (size_t)(m->width + 1);
-            if (!k[0]) continue;
-            uint64_t gh = 0;
-            for (int i = 0; i < m->width; i++) gh = fmix(gh + (uint64_t)k[1 + i]);
-            size_t t = gh & (g.size - 1);
-            while (g.keys[t * (size_t)(g.width + 1)]) t = (t + 1) & (g.size - 1);
-            memcpy(g.keys + t * (size_t)(g.width + 1), k, sizeof(int64_t) * (size_t)(g.width + 1));
-            g.vals[t] = m->vals[j], g.n++;
-        }
-        xfree(m->keys), xfree(m->vals);
-        *m = g;
-    }
-    size_t j = h & (m->size - 1);
-    while (m->keys[j * (size_t)(m->width + 1)]) j = (j + 1) & (m->size - 1);
-    int64_t *k = m->keys + j * (size_t)(m->width + 1);
-    k[0] = 1;
-    memcpy(k + 1, key, sizeof(int64_t) * (size_t)x->n);
-    m->vals[j] = r, m->n++;
-    return r;
+    ly_memo_put(m, x->n, key, h, r);
+    return ly_memo_last(m, key, r);
 }
 
 static int ly_b(Ln *x);
@@ -31787,38 +31821,6 @@ static int ly_init_held(StateId idx) {
     return 1;
 }
 
-/* The successors outside the model whose invariants held, as the words
-   say: by fingerprint and a hash of the words, as outside_held keeps the
-   engine's. */
-static uint64_t *ly_outside;
-static size_t ly_capoutside, ly_noutside;
-
-static int ly_outside_held(int j, uint64_t fp, int add) {
-    const uint64_t *w = ly_out + (size_t)j * (size_t)ly_words;
-    uint64_t h = 0x9e3779b97f4a7c15ULL;
-    for (int i = 0; i < ly_words; i++) h = wymix(h ^ w[i], 0xa0761d6478bd642fULL + (uint64_t)i);
-    if (!fp && !h) h = 1;
-    if (add && (ly_noutside + 1) * 2 > ly_capoutside && ly_capoutside >= (size_t)1 << 23) add = 0;   /* 128 MB: none more, as outside_held's */
-    if (add && (ly_noutside + 1) * 2 > ly_capoutside) {
-        size_t cap = ly_capoutside ? ly_capoutside * 2 : 1024;
-        uint64_t *t = xcalloc(2 * cap, sizeof *t);
-        for (size_t i = 0; i < ly_capoutside; i++)
-            if (ly_outside[2 * i] || ly_outside[2 * i + 1]) {
-                size_t k = ly_outside[2 * i] & (cap - 1);
-                while (t[2 * k] || t[2 * k + 1]) k = (k + 1) & (cap - 1);
-                t[2 * k] = ly_outside[2 * i], t[2 * k + 1] = ly_outside[2 * i + 1];
-            }
-        xfree(ly_outside);
-        ly_outside = t, ly_capoutside = cap;
-    }
-    if (!ly_capoutside) return 0;
-    size_t k = fp & (ly_capoutside - 1);
-    for (; ly_outside[2 * k] || ly_outside[2 * k + 1]; k = (k + 1) & (ly_capoutside - 1))
-        if (ly_outside[2 * k] == fp && ly_outside[2 * k + 1] == h) return 1;
-    if (add) ly_outside[2 * k] = fp, ly_outside[2 * k + 1] = h, ly_noutside++;
-    return 0;
-}
-
 /* Successor j, new, added as its words, as next_emit adds one that passes
    its checks. */
 static void ly_add(int j, uint64_t fp) {
@@ -32402,8 +32404,8 @@ static int ly_expand(StateId idx, int a) {
             continue;
         }
         /* As next_emit: outside the model, not kept, its invariants checked
-           the first time it is found. */
-        if (in == 0 && (ly_outside_held(j, fp, 0) || (ly_checks(j, nconstraints, checks, 0) == 1 && !ly_outside_held(j, fp, 1)))) {
+           each time it is found, as TLC does. */
+        if (in == 0 && ly_checks(j, nconstraints, checks, 0) == 1) {
             succ_count++, generated++, violation_fresh = 0;
             ly_noutside_found++;
             continue;
@@ -32618,7 +32620,7 @@ static void layout_reset(void) {
     LZ(ly_acts); LZ(ly_ninit_held); LZ(ly_asked); LZ(ly_syml); LZ(ly_vh); LZ(ly_vq); LZ(ly_sfps); LZ(ly_csym); LZ(ly_inv_code); LZ(ly_init_run); LZ(ly_init_code); LZ(ly_build_init); LZ(ly_compiled); LZ(ln_chunk); LZ(ln_left); LZ(ln_cold); LZ(ln_cold_left); LZ(ly_build_tick); LZ(ly_unit); LZ(ly_unit_due); LZ(ly_build_t); LZ(ly_build_made); LZ(ly_build_imade); LZ(ly_build_ninv); LZ(ly_comp_from); LZ(ly_why); LZ(ly_words); LZ(ly_cw); LZ(ly_nw); LZ(ly_cid); LZ(ly_cidgen); LZ(ly_cgen); LZ(ly_out); LZ(ly_nout); LZ(ly_capout); LZ(ly_nrefused); LZ(ly_nloaded); ly_loaded = ly_refused = -1;
     LZ(ly_chash); LZ(ly_chashed); LZ(ly_csum); LZ(ly_cn); LZ(ly_csummed);
     LZ(ly_invs); LZ(ly_invs_known); LZ(ly_ifilt); LZ(ly_ninit_cands); LZ(ly_ninit_packed); LZ(ly_nifilt_asked); LZ(ly_nifilt); LZ(ly_inv_slots); LZ(ly_nknown); LZ(ly_nadded); LZ(ly_noutside_found); LZ(ly_nengine); LZ(ly_inv_why);
-    LZ(ly_memo_bytes); LZ(ly_outside); LZ(ly_capoutside); LZ(ly_noutside); LZ(ly_compared); LZ(ly_mismatched); LZ(ly_cmp_j); LZ(ly_cmp_bad); LZ(init_tab_now); LZ(init_cmp_tabs); LZ(init_cmp_all); LZ(init_cmp_ids); LZ(init_cmp_n); LZ(init_cmp_j); LZ(init_cmp_bad);
+    LZ(ly_memo_bytes); LZ(ly_compared); LZ(ly_mismatched); LZ(ly_cmp_j); LZ(ly_cmp_bad); LZ(init_tab_now); LZ(init_cmp_tabs); LZ(init_cmp_all); LZ(init_cmp_ids); LZ(init_cmp_n); LZ(init_cmp_j); LZ(init_cmp_bad);
 #undef LZ
 }
 
