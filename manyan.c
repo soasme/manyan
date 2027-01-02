@@ -7517,11 +7517,11 @@ static Module *read_module(int name, Module *from) {
     int standard = 0, supplied = file != NULL;
     if (file) text = file;
     else {
-        for (int i = 0; standard_modules[i].name; i++)
+        sprintf(path, "%s.tla", S(name));
+        text = file = monolith_module(S(name));   /* as TLC, a module of the spec's own file before a standard one */
+        for (int i = 0; !text && standard_modules[i].name; i++)
             if (strcmp(standard_modules[i].name, S(name)) == 0) { text = standard_modules[i].text; standard = 1; }
         for (int i = 0; !text && i < nlibrary; i++) if (strcmp(library[i].name, S(name)) == 0) text = library[i].text;
-        sprintf(path, "%s.tla", S(name));
-        if (!text) text = file = monolith_module(S(name));
         for (int i = 0; !text && apalache_modules[i].name; i++)
             if (strcmp(apalache_modules[i].name, S(name)) == 0) text = apalache_modules[i].text;
     }

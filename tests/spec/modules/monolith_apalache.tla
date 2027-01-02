@@ -1,5 +1,5 @@
 ---- MODULE monolith_apalache ----
-\* Apalache is built in as it was: a module of that name in the spec's own file does not replace it.
+\* As TLC, a module of the spec's own file named Apalache is read before the built-in one.
 EXTENDS Naturals, Apalache
 VARIABLE x
 Init == x = Skolem(4)
