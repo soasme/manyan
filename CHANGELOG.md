@@ -1,5 +1,9 @@
 Unreleased:
 
+Changed:
+
+- `@soasme/manyan-cli` holds no binary: it lists one optional package for each platform, such as `@soasme/manyan-cli-linux-x64`, and `npm install` fetches only the one that matches, 4 to 5 MB, not all five builds. Use it as before; `--no-optional` now leaves it with no binary, and it says which package to install.
+
 2027-01-02 0.40.3:
 
 Manyan 0.40.3: -jit checks the partition model in 1.9 billion instructions, down from 8.0, by keeping sets of sets as bit sets. The default engine takes 3.3 and is unchanged. Install: https://manyan.julin.ai/install.sh

@@ -12,15 +12,20 @@ or measured by hand, is not made.
 
 ## Names not yet published
 
-The `npm-cli` job publishes `@soasme/manyan-cli`, and the `crates` job the
+The `npm-cli` job publishes `@soasme/manyan-cli` and its platform packages
+(`@soasme/manyan-cli-linux-x64`, `-linux-arm64`, `-darwin-x64`, `-darwin-arm64`,
+`-win32-x64`), the platform packages first, and the `crates` job the
 `manyan-cli` crate, by trusted publishing, which works only for a package that
-exists. So both jobs fail at 0.38.0, the first release with them. Then, from a
+exists. So both jobs fail at 0.38.0, the first release with them, and the
+`npm-cli` job at the first release with a new package. Then, from a
 clean worktree of the tag:
 
 ```sh
 gh release download v0.38.0 --dir /tmp/manyan-dist
-python3 npm/stage.py /tmp/manyan-dist /tmp/manyan-cli
-(cd /tmp/manyan-cli && npm publish --access public)
+python3 npm/stage.py /tmp/manyan-dist /tmp/manyan-npm
+for dir in /tmp/manyan-npm/manyan-cli-* /tmp/manyan-npm/manyan-cli; do
+  (cd $dir && npm publish --access public)
+done
 cp /tmp/manyan-dist/SHA256SUMS crates/manyan-cli/SHA256SUMS
 cargo publish --manifest-path crates/Cargo.toml -p manyan-cli --allow-dirty
 ```

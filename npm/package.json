@@ -8,22 +8,12 @@
   },
   "files": [
     "manyan.js",
-    "bin/",
     "README.md",
     "LICENSE"
   ],
   "engines": {
     "node": ">=18"
   },
-  "os": [
-    "linux",
-    "darwin",
-    "win32"
-  ],
-  "cpu": [
-    "x64",
-    "arm64"
-  ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/soasme/manyan.git",
