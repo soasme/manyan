@@ -46827,8 +46827,14 @@ static void tlc_order(int s, const int *edges, int n, int stutter, int *order) {
     tlc_table(succ_table_size(s), tlc_fps, edges, n, tlc_fps[s], stutter, NULL, order);
 }
 
+static int steps_unordered;   /* the steps of a state in the order the search found them: pem_group's first pass */
+
 static void succ_order(int p, const int *edges, int n, int stutter, int *order) {
     int s = pnodes[p].state;
+    if (steps_unordered && !pnodes[p].late) {
+        for (int e = 0; e < n + stutter; e++) order[e] = e;
+        return;
+    }
     if (pnodes[p].late || sim_n) {
         int k = 0, self = n;
         for (int e = 0; e < n && self == n && !sim_n; e++) if (edges[2 * e] == s) self = e;
@@ -50422,7 +50428,7 @@ static void pem_print(int root, int *roots, int nroots) {
    error models first. */
 static TFList pem_filled;   /* the <>[] actions evaluated on every edge */
 
-static int pem_group(Pem *pems, int n, int i, int prune) {
+static int pem_group_run(Pem *pems, int n, int i, int prune) {
     int forks = nworkers > 1 && !in_worker && !view_pem;
     if (forks) stop_workers();   /* idle, they hold the pages this process writes to next, as copies */
     TF *tf = pem_tableau(&pems[i]);
@@ -50498,6 +50504,32 @@ static int pem_group(Pem *pems, int n, int i, int prune) {
     }
     if (found) unmap(found);
     return violated;
+}
+
+/* Whether a group is a violation, as pem_group_run finds out, and if so
+   prints its counterexample. Whether one exists does not depend on the
+   order of the steps of each state in the product, which takes TLC's
+   fingerprints of all the states and a sort of each state's steps: the
+   group is first checked with the steps in the order the search found
+   them, and where that finds none, or fails, nothing more is done. Only
+   where a violation is found is the group checked again in TLC's order, as
+   that decides which counterexample is printed. */
+static int pem_group(Pem *pems, int n, int i, int prune) {
+    if (nworkers > 1 || in_worker || sim_n || view_expr || nsymmetry || minimize || live_partial || lncheck_end || coverage >= 0 || dump_file || nprint_groups)
+        return pem_group_run(pems, n, i, prune);
+    int quiet = live_quiet, found = 1;
+    EvalState es = eval_save();
+    ErrorState er = error_save();
+    sigjmp_buf here;
+    handler = &here;
+    silent_errors = 1;
+    steps_unordered = live_quiet = 1;
+    if (!sigsetjmp(here, 0)) found = pem_group_run(pems, n, i, prune);   /* else an error, which the second takes in order */
+    steps_unordered = 0;
+    live_quiet = quiet;
+    eval_restore(es);
+    error_restore(&er);
+    return found ? pem_group_run(pems, n, i, prune) : 0;
 }
 
 /* The groups the workers check, each to whether one of its error models
@@ -51027,7 +51059,7 @@ static int live_violated(void) {
                 "satisfies F's state predicates, so whether F is satisfiable is not known.\n");
         stop(MANYAN_ERROR);
     }
-    if (!sim_n) tlc_fps_fill();   /* once, before the workers fork to check */
+    if (!sim_n && nworkers > 1) tlc_fps_fill();   /* once, before the workers fork to check; else when a step is ordered */
     int shortest = minimize ? min_violated() : -1;
     if (shortest > 0) return MANYAN_VIOLATION_LIVENESS;
     int cut = live_cut_violated();   /* TLC's first, where -minimize gives way to it */

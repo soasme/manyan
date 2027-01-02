@@ -85,6 +85,7 @@ In the order they were made.
 | A set of more than 32 elements built in order is taken as sorted after one comparison per element, not sorted | MisraReachability/MCReachabilityTestAllGraphs, -jit: 1.456 → 1.213 s |
 | A set of function sets a check enumerates more than once (each comparison of sets, as in a UNION of them or a map to them) keeps its elements the first time, as a UNION or a filter does | MisraReachability/MCReachabilityTestAllGraphs, -jit: 1.27 → 1.07 s |
 | A call of a constant operator the configuration replaces, or of the root module's made inside an instance, is kept by its arguments as any other; a lazy set it gives (a UNION of function sets) is kept in the permanent arena, with the elements it enumerates, and given as it is | MisraReachability/MCReachabilityTestAllGraphs, -jit: 1.03 → 0.69 s (the ASSUME's Seq <- LimitedSeq was made again at each of 252,624 calls) |
+| A group of error models that a check has no counterexample for is found so with the steps of each state in the order the search found them, with no fingerprints of TLC's made for the states and no sort of any state's steps; a group where one is found is checked again in TLC's order, which picks the counterexample | dijkstra-mutex LSpec, -jit: 0.53 → 0.38 s, 5.15 → 4.33 G instructions |
 
 ## Tried and dropped
 
