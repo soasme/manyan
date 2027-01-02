@@ -22283,11 +22283,16 @@ static int holds_infinite(Value *v) {
 }
 
 /* A state's values as a key: equal states have equal keys, as their
-   fingerprints have without symmetry or a view. */
+   fingerprints have without symmetry or a view. Where TLC's fingerprint
+   takes two strings for one (strings_wide), so does the key: it is that
+   fingerprint. Otherwise it is the values' hashes, which a value keeps. */
 static uint64_t state_key(Value **st) {
     uint64_t h = fp_polys[fp_poly];
     for (int i = 0; i < nvars; i++) {
-        if (!(view_expr && !nsymmetry && holds_infinite(st[i]))) { h = fp_value(h, st[i]); continue; }
+        if (!(view_expr && !nsymmetry && holds_infinite(st[i]))) {
+            h = strict || !strings_wide ? fmix(h + elem_hash(st[i])) : fp_value(h, st[i]);
+            continue;
+        }
         Buf b = {0};   /* its values cannot be fingerprinted: the bytes kept for it */
         encode(&b, st[i]);
         h = hash_bytes(b.s, b.n, h);
