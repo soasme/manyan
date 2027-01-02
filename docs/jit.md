@@ -16,12 +16,6 @@ name, is the same and will go.
   does not runs as the engine with the JIT below.
 - A set or a sequence of records of several shapes (a protocol's messages) has the
   layout of an atom for each value seen, as an atom of strings has.
-- A successor's constraints and invariants that read only variables its step left
-  alone are not run again: the state the step is from passed them.
-- A set or a sequence of records of several shapes (a protocol's messages) has the
-  layout of an atom for each value seen, as an atom of strings has.
-- A successor's constraints and invariants that read only variables its step left
-  alone are not run again: the state the step is from passed them.
 - On a variable that is a subset, `S \cup {...}` and `S \ {...}` set and clear
   bits in the successor's words, and `\E` and `\A` over `S \ T`, T a variable,
   run over S and test `\notin T`: the sets themselves are never made.
