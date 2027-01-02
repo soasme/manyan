@@ -30729,7 +30729,7 @@ static Ln *ly_steps(Expr *e, Ctx c, LyEnv *env, Layout *l) {
    each e lowered with d bound to the key, and as words of l; NULL if y is not one, or a slot
    does not lower. */
 static Ln *ly_fcn_value(Expr *y, Layout *l, Ctx c, LyEnv *env) {
-    if (l->kind != LY_FCN || l->n > 256 || !l->n) return NULL;
+    if (l->kind != LY_FCN || !l->n) return NULL;
     Def *d = y->kind == K_CALL && !y->def->replacement ? y->def : NULL;
     Expr *f = d ? d->body : y;
     if (d && (d->kind != D_OP || d->native || d->recursive || d->local == 2 || d->nparams != y->n || !f)) return NULL;
