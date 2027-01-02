@@ -26160,19 +26160,21 @@ static inline int fg_bool(Fast *f, Value **s) {
 }
 
 static int mark_steps(Expr *e, int on, int depth);
-static Fast *gform(GNode *g) {
-    if (!g->f) {
-        int budget = fast_budget, depth = fast_depth, open = fast_open, slots = fast_slots;
-        fast_budget = 5000, fast_depth = 0, fast_open = fg_open, fast_slots = *fg_slots, fast_inst = g->inst;
-        mark_steps(g->e, 1, 0);
-        g->f = fast_compile(g->e, g->env);
-        mark_steps(g->e, 0, 0);
-        fast_inst = NULL;
-        if (!g->f || fast_slots > 256) g->f = &fast_none;
-        else *fg_slots = fast_slots;
-        fast_budget = budget, fast_depth = depth, fast_open = open, fast_slots = slots;
-    }
-    if (g->f == &fast_none) fg_bail();
+static __attribute__((noinline)) void gform_made(GNode *g) {   /* g's formula, compiled once */
+    int budget = fast_budget, depth = fast_depth, open = fast_open, slots = fast_slots;
+    fast_budget = 5000, fast_depth = 0, fast_open = fg_open, fast_slots = *fg_slots, fast_inst = g->inst;
+    mark_steps(g->e, 1, 0);
+    g->f = fast_compile(g->e, g->env);
+    mark_steps(g->e, 0, 0);
+    fast_inst = NULL;
+    if (!g->f || fast_slots > 256) g->f = &fast_none;
+    else *fg_slots = fast_slots;
+    fast_budget = budget, fast_depth = depth, fast_open = open, fast_slots = slots;
+}
+
+static inline Fast *gform(GNode *g) {
+    if (__builtin_expect(!g->f, 0)) gform_made(g);
+    if (__builtin_expect(g->f == &fast_none, 0)) fg_bail();
     return g->f;
 }
 
