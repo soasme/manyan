@@ -28733,6 +28733,7 @@ static void lid_put(int *tab, uint64_t h, int id) {
 }
 
 static int lid(Value *v);
+static int lid_known(Value *v, uint64_t h);
 
 /* The id of the value encoded as the n bytes at b. */
 static int lid_encoded(const char *b, size_t n) {
@@ -28751,10 +28752,10 @@ static int lid_encoded(const char *b, size_t n) {
     arena = &scratch_arena;   /* lid keeps what of it is new */
     Value *v = decode(&q);
     arena = saved;
-    return lid(v);
+    return lid_known(v, h);   /* its encoding is b's, found by no id */
 }
 
-static int lid_guarded(Value *v);
+static int lid_guarded(Value *v, const uint64_t *known);
 
 /* The part y of a value being interned, in the permanent arena. A set, a
    tuple or a function is the value of its own id, so that equal parts are
@@ -28762,7 +28763,7 @@ static int lid_guarded(Value *v);
 static Value *lid_part(Value *y) {
     if (y->kind == V_MODEL) return y;   /* outside the arenas */
     if (y->kind != V_SET && y->kind != V_TUPLE && y->kind != V_FCN) return kept_for_good(y);
-    int id = lid_guarded(y);
+    int id = lid_guarded(y, NULL);
     return lid_v[id];
 }
 
@@ -28793,20 +28794,24 @@ static Value *lid_keep(Value *v) {
 static sigjmp_buf *ly_fail_to;
 static _Noreturn void ly_fail_at(int line);
 
-/* v's id, interned if it is not yet; what lowered code cannot intern (a
-   lazy value too large to write, say) fails it. */
-static int lid(Value *v) {
+/* v's id, interned if it is not yet (known: the hash of its encoding, of
+   which no id is); what lowered code cannot intern (a lazy value too large
+   to write, say) fails it. */
+static int lid_of(Value *v, const uint64_t *known) {
     EvalState es = eval_save();
     sigjmp_buf here, *was = handler;
     int silent = silent_errors;
     volatile int id = -1;
     handler = &here, silent_errors = 1;
     if (sigsetjmp(here, 0)) eval_restore(es), error_reset();
-    else id = lid_guarded(v);
+    else id = lid_guarded(v, known);
     handler = was, silent_errors = silent;
     if (id < 0) ly_fail_at(__LINE__);
     return id;
 }
+
+static int lid(Value *v) { return lid_of(v, NULL); }
+static int lid_known(Value *v, uint64_t h) { return lid_of(v, &h); }
 
 static void lid_room(void) {   /* for one more id */
     if ((size_t)(lid_n + 1) * 2 > lid_size) {
@@ -28822,11 +28827,12 @@ static void lid_room(void) {   /* for one more id */
     if (lid_n == lid_cap) lid_cap = lid_cap ? 2 * lid_cap : 256, lid_v = xrealloc(lid_v, sizeof(Value *) * (size_t)lid_cap), lid_cls = xrealloc(lid_cls, sizeof(int) * (size_t)lid_cap), lid_eh = xrealloc(lid_eh, sizeof(uint64_t) * (size_t)lid_cap);
 }
 
-static int lid_guarded(Value *v) {
+static int lid_guarded(Value *v, const uint64_t *known) {
     lid_room();
-    uint64_t h = lid_enc_hash(v);
-    for (size_t j = h & (lid_size - 1); lid_enc[j]; j = (j + 1) & (lid_size - 1))
-        if (lid_eh[lid_enc[j] - 1] == h && lid_same_enc(lid_enc[j] - 1)) return lid_enc[j] - 1;
+    uint64_t h = known ? *known : lid_enc_hash(v);
+    if (!known)
+        for (size_t j = h & (lid_size - 1); lid_enc[j]; j = (j + 1) & (lid_size - 1))
+            if (lid_eh[lid_enc[j] - 1] == h && lid_same_enc(lid_enc[j] - 1)) return lid_enc[j] - 1;
     Arena *saved = arena;
     arena = &perm_arena;
     Value *kept = lid_keep(v);   /* its parts may be interned first */
