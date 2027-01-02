@@ -1,0 +1,6 @@
+manyan: warning: Gen is read as the empty set, as TLC reads Apalache's module; Apalache's Gen is an arbitrary value of its type, so the verdict may not hold for Apalache
+Finished computing initial states: 1 distinct state generated.
+Model checking completed. No error has been found.
+2 states generated, 1 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+exit 0

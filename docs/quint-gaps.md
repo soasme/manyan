@@ -35,7 +35,7 @@ F=examples/classic/distributed/TeachingConcurrency/mutex.qnt        # in Quint's
 quint compile --target tlaplus $F --out mutex.tla                    # add --main, --invariant, --temporal
 printf 'INIT q_init\nNEXT q_step\n' > mutex.cfg                      # INVARIANT q_inv, PROPERTY q_temporalProps
 manyan -config mutex.cfg -deadlock mutex                             # explicit state, as TLC runs it
-manyan -DTLA-Library=lib -config mutex.cfg -deadlock mutex           # lib/ holds Apalache's Variants.tla
+manyan -config mutex.cfg -deadlock mutex                             # Apalache and Variants are built in
 manyan -symbolic -length 10 -config mutex.cfg mutex                  # bounded, as Apalache runs it
 manyan -simulate num=1000 -depth 20 -config mutex.cfg -deadlock mutex   # against quint run
 quint verify --backend tlc $F                                        # reference A
@@ -50,22 +50,33 @@ confirmation before it gives them to Apalache.
 
 | | Reference | Manyan | Decided (ok, violation) | Same verdict |
 |---|---|---|---:|---:|
-| A | `verify --backend tlc` | `manyan` on Quint's TLA+, as shipped | 71 (48, 23; 45 temporal) | **0 of 71** |
+| A | `verify --backend tlc` | `manyan` on Quint's TLA+, as shipped in 0.40.2 | 71 (48, 23; 45 temporal) | **0 of 71** |
 | A | the same | the same, with Apalache's `Variants.tla` on `-DTLA-Library` | 71 | **71 of 71** |
+| A | the same, the cases rebuilt from Quint 0.35.1's repository | `manyan` 0.40.3, with `Apalache` and `Variants` built in | 72 (48, 24; 41 temporal) | **72 of 72** |
+| A | the same 72 | `manyan -backend tlc`, which gives TLC both modules | 72 | **72 of 72** |
 | B | `verify` (Apalache) | `-symbolic -length` of `--max-steps` | 40 (34, 6) | **36 of 40** |
 | C | `run`, 1000 samples of 20 steps | `-simulate num=1000 -depth 20`, as shipped | 41 (37, 4) | **0 of 41** |
 | C | the same | the same, with `Variants.tla` | 41 | **33 of 41** |
 
-`Variants.tla` is in `tla2sany/StandardModules/` of Apalache's jar. Every
-module Quint writes extends it, and `manyan` reports `Cannot find source file
-for module Variants`; `-symbolic` has it built in. With the file found, every
-decided case of A gives TLC's verdict.
+Every module Quint writes extends `Apalache` and `Variants`. Manyan 0.40.2
+reported `Cannot find source file for module Variants` for all of them; with
+Apalache's `Variants.tla` (in `tla2sany/StandardModules/` of its jar) found,
+every decided case of A gave TLC's verdict. Both modules are now built in
+([std.md](std.md#apalache-and-variants)), and `-backend` gives them to a checker
+with a library path, so the first rows of A are from before that. A is
+measured again on the cases that `quint/integration-tests/verification.md` and
+`examples/` of Quint 0.35.1 hold, with the arguments of
+`examples/.scripts/run-example.sh`: 72 are decided, against 71 of the rows
+above, which were not kept with their case list, so one case is in this count
+that was not in that. Every one is the same verdict as Quint's, 48 ok and 24
+violations, with `manyan` and with `manyan -backend tlc`. C is not measured
+again: its rows are from 0.40.2.
 
 ### Mismatches
 
 | Count | Case | Smallest example | Why |
 |---|---|---|---|
-| A, C | every module | `examples/language-features/booleans.qnt` | `EXTENDS ... Variants` is not found in explicit state |
+| A, C | every module, in 0.40.2 | `examples/language-features/booleans.qnt` | `EXTENDS ... Variants` was not found in explicit state; it is built in now |
 | B | `lists.qnt` | `List().indices() == Set()` in `lists.qnt:19`: TLA+ `DOMAIN (<<>>)` | `-symbolic` reads types from the text, where `<<>>` has none; Apalache has them from Quint's IR |
 | B | `tuples.qnt` | `Set((1, 4), (2, 3)).map(((p, g)) => p + g)` (`val` in a module with `init`, `step`): `quintTupledLambdaParam[2]` | Snowcat port: `Cannot apply the function to its argument` |
 | B | `option.qnt` | the module | `-symbolic` refuses: `cannot combine an integer and a function in one value` (`List[Option[int]]` with a polymorphic `match`) |
@@ -133,18 +144,19 @@ module indinv {
 | 25 | `[ok]`, `[violation]` and the trace in Quint's form | all | gap: Manyan prints TLC's report | |
 | 26 | a module with no state variable, or an invariant that is a constant | `run`, Apalache | gap: TLC's `q_init cannot be a constant`; Quint and Apalache take it | `defaultOpNames.qnt`, see the mismatches |
 | 27 | names that collide in TLA+ (QNT410) | Apalache | gap: the TLA+ path refuses them, Apalache through the IR takes them | `tlcNameCollision.qnt` |
-| 28 | `Variants` in explicit state | TLC, `run` | gap: 0 of 71 | row A |
+| 28 | `Variants` in explicit state | TLC, `run` | works: built in; A is 72 of 72 | row A |
 
-28 rows: 7 work, 6 have no meaning, 15 are gaps.
+28 rows: 8 work, 6 have no meaning, 14 are gaps.
 
 ## Plan
 
 Each step names the rows it closes and the count it raises (A, B, C of the
 table). Counts after a step that is not built are expected, not measured.
 
-1. **`Variants` in explicit state.** Give `manyan` the module `-symbolic` has
-   built in, so a module Quint writes loads with no `-DTLA-Library`. Row 28.
-   A: 0 to 71 of 71. C: 0 to 33 of 41.
+1. **`Variants` in explicit state.** Built: `Apalache` and `Variants` load with
+   no `-DTLA-Library`, and `-backend` gives them to a checker with a library
+   path. Row 28. A: 0 to 71 of 71 (72 of 72 measured again). C: 0 to 33 of 41,
+   expected, not measured again.
 2. **`manyan quint verify FILE.qnt [Quint's flags]`.** Run `quint compile
    --target tlaplus`, write the configuration, check, and print Quint's lines
    (`[ok]`, `[violation]`, the trace) with its exit status (0, else 1). It reads
@@ -181,7 +193,7 @@ table). Counts after a step that is not built are expected, not measured.
    Quint. It answers the Apalache path only: the TLC path still starts java.
    Row 15.
 
-After step 8, 14 of the 15 gaps are closed. Row 16 needs `manyan` in Quint's
+After step 8, 13 of the 14 gaps are closed. Row 16 needs `manyan` in Quint's
 list of backends, which is for Quint to decide; steps 2 and 8 give the same
 result to a user. A, B and C stand at 71 of 71, 40 of 40 and 40 of 41.
 

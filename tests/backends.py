@@ -35,6 +35,10 @@ printf '%s\\n' "$0" "$@" > "$FAKE_LOG"
 [ -n "$TLA_LIBRARY" ] && echo "$TLA_LIBRARY" > "$FAKE_LOG.lib"
 [ -n "$TLA_LIBRARY_PATH" ] && echo "$TLA_LIBRARY_PATH" > "$FAKE_LOG.libpath"
 pwd -P > "$FAKE_LOG.cwd"
+for a in "$@" "$TLA_LIBRARY" "$TLA_LIBRARY_PATH"; do
+  d=${a#-DTLA-Library=}
+  case "$d" in */library) [ -d "$d" ] && for f in "$d"/*.tla; do echo "$(basename "$f") $(readlink -f "$f")"; done > "$FAKE_LOG.library" && cat "$d"/*.tla > "$FAKE_LOG.library.text";; esac
+done
 for last; do :; done
 for a; do case "$a" in *.cfg) cp "$a" "$FAKE_LOG.cfg" 2>/dev/null;; esac; done
 [ -f "$last.tla" ] && cp "$last.tla" "$FAKE_LOG.module"
@@ -291,6 +295,65 @@ def library(m):
     for name in "apalache", "tla-rs", "moon-tla":
         check(notice not in m.run("-backend", name, "Spec.tla", cwd=p), f"{name}: a notice, with links")
     check(notice not in m.run("-backend", "manyan", "Spec.tla", cwd=p) and m.argv()[1] == ["Spec.tla"], "manyan reads them itself")
+
+
+def builtin(m):
+    """A spec that EXTENDS Apalache or Variants, which Manyan has built in and
+    a checker has not, gives a checker that takes a library one of the
+    project's tlasm_modules and those modules' text, unless a file of the spec's
+    directory or of tlasm_modules has the module."""
+    names = ["diodor", "tlac", "tlc", "aemiformal", "apalache", "tla-rs", "moon-tla"]
+    m.index(*(archive(m.base, name, "1.0.0") for name in names))
+    for name in names:
+        m.run("-backend-install", name)
+    p = m.base / "builtin"
+    (p / "tlasm_modules").mkdir(parents=True)
+    (p / "tlasm.json").write_text(json.dumps({"tlasm": 1}))
+    (p / "Spec.tla").write_text("---- MODULE Spec ----\nEXTENDS Apalache, Variants\n====\n")
+    (p / "tlasm_modules" / "Helper.tla").write_text("")
+    library = Path(f"{m.log}.library")
+
+    def held(name, *args, **env):
+        """The checker's arguments, and the modules its library held, each with the file it is."""
+        library.unlink(missing_ok=True)
+        path, got = m.ran("-backend", name, *args, "Spec.tla", cwd=p, **env)
+        return got, {k: v.replace(str(m.base), "BASE") for k, v in dict(line.split() for line in library.read_text().split("\n") if line).items()} if library.exists() else {}
+
+    got, mods = held("diodor")
+    check(got == ["--library", "TMP", "Spec.tla"], got)
+    check(sorted(mods) == ["Apalache.tla", "Helper.tla", "Variants.tla"], mods)
+    check(mods["Helper.tla"] == str(p / "tlasm_modules/Helper.tla").replace(str(m.base), "BASE"), "Helper is the project's own, linked")
+    check(all("/library/" in mods[f"{n}.tla"] for n in ("Apalache", "Variants")), f"the built-in modules are written in the library: {mods}")
+    text = Path(f"{library}.text").read_text()
+    check("---- MODULE Apalache ----" in text and "Guess(" in text and "---- MODULE Variants ----" in text and "VariantTag(" in text, "the text of both modules")
+    # TLC runs its Java with the library; tlac takes it from TLA_LIBRARY
+    library.unlink(missing_ok=True)
+    path, got = m.ran("-backend", "tlc", "Spec.tla", cwd=p)
+    check(path.endswith("tlc/jre/bin/java") and got[1].startswith("-DTLA-Library=") and sorted(dict(line.split() for line in library.read_text().split("\n") if line)) == ["Apalache.tla", "Helper.tla", "Variants.tla"], got)
+    library.unlink(missing_ok=True)
+    m.run("-backend", "tlac", "Spec.tla", cwd=p)
+    check(Path(f"{m.log}.lib").read_text().startswith(str(m.base)) and "Variants.tla" in library.read_text(), "tlac: TLA_LIBRARY")
+    # a module of tlasm_modules is the project's, and a file beside the spec is the spec's: neither is written
+    (p / "tlasm_modules" / "Variants.tla").write_text("---- MODULE Variants ----\n====\n")
+    got, mods = held("diodor")
+    check(mods["Variants.tla"].endswith("/builtin/tlasm_modules/Variants.tla") and "/library/" in mods["Apalache.tla"], mods)
+    (p / "Apalache.tla").write_text("---- MODULE Apalache ----\n====\n")
+    got, mods = held("diodor")
+    check(sorted(mods) == ["Helper.tla", "Variants.tla"], mods)
+    # the user's TLA-Library stands, and a spec that names neither is given none
+    check(m.ran("-backend", "tlc", "Spec.tla", cwd=p, JAVA_TOOL_OPTIONS="-DTLA-Library=mine")[0].endswith("tlc/bin/tlc"), "the user's TLA-Library was replaced")
+    (p / "Spec.tla").write_text("---- MODULE Spec ----\n====\n")
+    (p / "Apalache.tla").unlink()
+    (p / "tlasm_modules" / "Variants.tla").unlink()
+    (p / "tlasm_modules" / "Helper.tla").unlink()
+    check(m.ran("-backend", "diodor", "Spec.tla", cwd=p)[1] == ["Spec.tla"], "a spec that names neither module is given no library")
+    # a checker with no way to take a library is told
+    (p / "Spec.tla").write_text("---- MODULE Spec ----\nEXTENDS Variants\n====\n")
+    m.run("-backend", "aemiformal", "Spec.tla", cwd=p, says=["has no library path: Apalache, Variants and the modules of tlasm_modules are not visible to it"])
+    for name in "tla-rs", "moon-tla":
+        m.run("-backend", name, "Spec.tla", cwd=p, says=["has no library path: Apalache and Variants are not visible to it"])
+    check("has no library path" not in m.run("-backend", "apalache", "Spec.tla", cwd=p), "Apalache has both of its own")
+    check(not m.leftovers(), m.leftovers())
 
 
 def linked(m):
@@ -1230,7 +1293,7 @@ def main():
     manyan = str(Path(args.manyan).resolve())
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
-        for test in [install, odd_names, exits_zero, tlc_family, length_bound, run_dir_itf, jars, library, linked, entered, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, pin_every_system, rebuilt_release, old_release, versions_file, list_all, registry, registry_skipped, other_systems, removal_stopped, races_and_removal, removed_between_checks, no_tar, unsafe_entries, pin_bare]:
+        for test in [install, odd_names, exits_zero, tlc_family, length_bound, run_dir_itf, jars, library, builtin, linked, entered, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, pin_every_system, rebuilt_release, old_release, versions_file, list_all, registry, registry_skipped, other_systems, removal_stopped, races_and_removal, removed_between_checks, no_tar, unsafe_entries, pin_bare]:
             (tmp / test.__name__).mkdir()
             m = Manyan(manyan, tmp / test.__name__)
             test(m)
