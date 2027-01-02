@@ -59245,7 +59245,10 @@ static void limit_reached(void) {
 }
 
 /* Every global as the program starts, but for what manyan_define and
-   manyan_module registered: each check is the first. */
+   manyan_module registered: each check is the first. The first check of a
+   process finds them so, the zeros of its image, and clears none (the
+   tables are megabytes, a page fault each). */
+static int ran_check;
 static void reset_check(void) {
     init_goes_on = 0, initial_count = 0;
     jit_abandon(), ly_comp_abandon();   /* a build of the check before */
@@ -59254,7 +59257,7 @@ static void reset_check(void) {
     layout_reset();
     if (user_file) fclose(user_file);
     if (dump_file) fclose(dump_file);
-#define Z(x) memset(&(x), 0, sizeof(x))
+#define Z(x) do { if (ran_check) memset(&(x), 0, sizeof(x)); } while (0)
     Z(op_memo); Z(nop_memo);
     Z(jit_nodes); Z(njit_nodes); Z(capjit_nodes); Z(jit_builds); Z(jit_last); Z(jit_looked); Z(jit_loads); Z(forked_jit); xfree(jit_twins); Z(jit_twins); Z(jit_twin_cap); Z(njit_twins); Z(jit_checked); jit_pass = -1; Z(perm_arena); Z(scratch_arena); Z(scratch_resets); Z(regions); Z(nregions); Z(strs); Z(nstrs);
     Z(capstrs); Z(str_table); Z(str_table_size); Z(shared_nstrs); Z(str_chars); Z(str_chars_used); Z(str_chars_size); Z(str_atoms); Z(typed_models); Z(in_worker); Z(exit_requested); Z(handler);
@@ -59391,6 +59394,7 @@ static void reset_check(void) {
     sym_length = 10;
     sym_max_error = 1;
     ty_int = (Type){.kind = TY_INT}, ty_bool = (Type){.kind = TY_BOOL}, ty_str = (Type){.kind = TY_STR}, ty_real = (Type){.kind = TY_REAL};
+    ran_check = 1;
 }
 
 /* The module of TLC's that writes -dumpTrace FORMAT: _JsonTrace, _TLAPlusCounterExample. */
