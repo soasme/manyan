@@ -18619,7 +18619,7 @@ static void bind_natives(int first) {
                                named ? "" : cls, named ? "" : ".", m);
                     d->java = buf_take(&b);
                 }
-            for (int k = 0; k < ndefined && !(symbolic_mode && !strcmp(S(m->name), "Apalache")); k++)   /* -symbolic has Apalache's operators as its own */
+            for (int k = 0; k < ndefined && !(!strcmp(S(m->name), "Apalache") && (symbolic_mode || m->supplied)); k++)   /* -symbolic has Apalache's operators as its own; a user's Apalache.tla, TLC has no Java for */
                 if (!strcmp(defined[k].module, S(m->name)) && !strcmp(defined[k].name, S(d->name))
                     && (defined[k].arity == MANYAN_LAZY || d->nparams == defined[k].arity)) {
                     d->native = n_defined, d->api = defined[k].fn, d->api_pure = (char)defined[k].pure;
