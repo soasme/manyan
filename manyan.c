@@ -24112,13 +24112,16 @@ static uint64_t least_fp_distance(void) {
 static uint64_t part_least_distance(void);   /* -partitions' states are the partitions' */
 #endif
 
+static long depth_bound = -1;   /* -length: the steps of the behaviors searched, of an explicit search; -1 for no bound */
+
 /* TLC's report of success, with its estimates that two of the distinct
    states had one fingerprint: from their number, and, where that is not
    below 1E-10, or with -dfid, from the closest two found. */
 static void report_success(int64_t generated, int64_t distinct) {
     limits_stop();   /* the verdict is in */
     begin_message(2193, M_INFO);
-    printf("Model checking completed. No error has been found.\n");
+    if (depth_bound > 0) printf("Model checking completed. No error has been found in the bounded search: behaviors of up to %ld steps.\n", depth_bound);
+    else printf("Model checking completed. No error has been found.\n");
     /* each of -fpwidth's further bits halves both */
     double p = ldexp(distinct * ((generated - distinct) / 18446744073709551616.0), -32 * fp_more);
     char text[64];
@@ -58021,7 +58024,9 @@ static SVal *sym_gen(Expr *e, SCtx sc) {
    extends the root, N the time in milliseconds as the first is named,
    and one more for each after it: inv_first, which a worker that joins
    is sent. */
-static int inv_name(const char *expr) {
+/* The name of a definition of expr, of the root module's scope and of the
+   modules in also ("TLC", for TLCGet): a name in the module is itself. */
+static int expr_name(const char *expr, const char *also) {
     Sym *s = root_sym(intern(expr));
     if (s && s->def->kind == D_OP) return s->name;
     if (!inv_first) {
@@ -58032,9 +58037,9 @@ static int inv_name(const char *expr) {
     long long n = inv_next ? inv_next : inv_first;
     char name[64];
     do sprintf(name, "__DebuggerModule__%lld", n++); while (find_module(intern(name)));
-    char *text = xmalloc(strlen(expr) + strlen(S(root->name)) + 128);
+    char *text = xmalloc(strlen(expr) + strlen(S(root->name)) + strlen(also) + 128);
     inv_next = n;
-    sprintf(text, "---- MODULE %s ----\nEXTENDS %s\n\n__DebuggerExpr__%lld == %s\n====\n", name, S(root->name), n - 1, expr);
+    sprintf(text, "---- MODULE %s ----\nEXTENDS %s%s\n\n__DebuggerExpr__%lld == %s\n====\n", name, S(root->name), also, n - 1, expr);
     breakpoint = expr;
     Module *m = parse_text(text, xstrdup(name));
     modules = xrealloc(modules, sizeof(Module *) * (size_t)(nmodules + 1));
@@ -58048,6 +58053,8 @@ static int inv_name(const char *expr) {
     add_sym(root, s->name, s->def, NULL, 0, 0, NULL);
     return s->name;
 }
+
+static int inv_name(const char *expr) { return expr_name(expr, ""); }
 
 /* ---------------------------------------------------------------- formatter */
 
@@ -59394,7 +59401,7 @@ static void reset_check(void) {
     Z(sym_cinit); Z(at_mark); Z(infos); Z(ninfos); Z(capinfos); Z(level_busy); Z(nlevel_busy);
     Z(sym_witnesses); Z(nsym_witnesses); Z(sym_failed); Z(nsym_failed); Z(asg_unknown); Z(asg_depth);
     Z(asg_env); Z(nasg_env); Z(asg_env_cap); Z(sym_enableds); Z(nsym_enableds); Z(sym_enabled_query);
-    Z(itf_dir); Z(itf_typed); Z(itf_count); Z(sym_negated); Z(sym_disabled); Z(ty_bind); Z(ty_nvars); Z(ty_trail); Z(ty_ntrail);
+    Z(itf_dir); Z(itf_typed); Z(itf_count); depth_bound = -1; Z(sym_negated); Z(sym_disabled); Z(ty_bind); Z(ty_nvars); Z(ty_trail); Z(ty_ntrail);
     Z(tc_unwind); Z(tc_status); Z(tp_toks); Z(tp_n); Z(tp_memo); Z(tp_memoized); Z(tc_entries);
     Z(tc_nentries); Z(tc_capentries); Z(tc_frames); Z(tc_nframes); Z(tc_solver); Z(tc_frame); Z(tc_env);
     Z(tc_nenv); Z(tc_cached); Z(tc_cached_path); Z(tc_at); Z(tc_made); Z(gen_types); Z(ngen_types);
@@ -59757,6 +59764,17 @@ static int check_model(const ManyanOptions *o) {
         invs = xrealloc(invs, sizeof(int) * (size_t)(ninvs + 1));
         invs[ninvs++] = inv_name(*p);
     }
+    int bound_name = 0;
+    depth_bound = o->length_given && !o->symbolic && !o->simulate ? o->length : -1;
+    if (depth_bound == 0) {
+        fputs("manyan: -length 0 is refused without -symbolic: a state a refused step reaches is checked, so the initial states' steps would be; give 1 or more\n", stderr);
+        return MANYAN_ERROR;
+    }
+    if (depth_bound > 0) {   /* TLC's level is 1 for an initial state: steps are taken from states of level below N. The state a refused step reaches is checked and not expanded, so the last checked are N steps from an initial one */
+        char text[64];
+        snprintf(text, sizeof text, "TLCGet(\"level\") < %ld", depth_bound);
+        bound_name = expr_name(text, ", TLC");
+    }
     for (int i = 0; i < nfinished; i++) {
         Expr *e = finished[i]->outer ? NULL : odd_literal(finished[i]);
         if (e && e->num == NUM_REAL) config_error("TLC can't handle real numbers.\n%s%s", S(e->op), what_instead(R_REAL));
@@ -59774,6 +59792,7 @@ static int check_model(const ManyanOptions *o) {
     if (cur_ir) ir_config(0);
     if (ir_roundtrip) ir_again_config();
     for (int i = 0; i < ninvs; i++) cfg_add("INVARIANT", invs[i], 'i', NULL, 0, 0, NULL);   /* op: -inv's */
+    if (bound_name) cfg_add("ACTION_CONSTRAINT", bound_name, 0, NULL, 0, 0, NULL);
     for (const char *const *p = o->postconditions; p && *p; p++)
         cfg_add("POSTCONDITION", intern(strchr(*p, '!') + 1), 0, NULL, 0, intern_n(*p, (int)(strchr(*p, '!') - *p)), NULL);
     for (int k = 0; k < ntraces; k += 2) {   /* as TLC, a postcondition of its module, the file its constant */

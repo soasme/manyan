@@ -36,6 +36,8 @@ printf '%s\\n' "$0" "$@" > "$FAKE_LOG"
 [ -n "$TLA_LIBRARY_PATH" ] && echo "$TLA_LIBRARY_PATH" > "$FAKE_LOG.libpath"
 pwd -P > "$FAKE_LOG.cwd"
 for last; do :; done
+for a; do case "$a" in *.cfg) cp "$a" "$FAKE_LOG.cfg" 2>/dev/null;; esac; done
+[ -f "$last.tla" ] && cp "$last.tla" "$FAKE_LOG.module"
 for f in "$(dirname "$last")"/*.tla; do echo "$(basename "$f") $(readlink -f "$f")"; done > "$FAKE_LOG.modules" 2>/dev/null
 [ -n "$FAKE_SIGNAL" ] && kill -$FAKE_SIGNAL $$
 [ -n "$FAKE_SLEEP" ] && echo $$ > "$FAKE_LOG.pid" && exec sleep "$FAKE_SLEEP"
@@ -912,6 +914,44 @@ State 2: <Next line 7, col 9 to line 9, col 63 of module Spec>
 """
 
 
+def length_bound(m):
+    """-length with a checker that takes TLC's command line: the constraint it is given, and the summary that says bounded."""
+    standard(m)
+    m.run("-backend-install", "tlc"), m.run("-backend-install", "tlc-rs"), m.run("-backend-install", "dive")
+    (m.base / "Spec.tla").write_text("")
+    (m.base / "Spec.cfg").write_text("INIT Init\nNEXT Next\n")
+    (m.base / "Other.cfg").write_text("SPECIFICATION Spec\n")
+    # a module of its own beside a link to the spec's, and the configuration with the constraint added
+    m.run("-backend", "tlc", "-length", "3", "-workers", "2", "Spec")
+    path, got = m.argv()
+    scratch = got[3]
+    check(got == ["-workers", "2", "-metadir", scratch, "-config", f"{scratch}/ManyanLength.cfg", f"{scratch}/ManyanLength"] and scratch.startswith(str(m.base)), got)
+    module = Path(f"{m.log}.module").read_text()
+    check(module == '---- MODULE ManyanLength ----\nEXTENDS Spec, TLC\nManyanSteps == TLCGet("level") < 3\n====\n', module)
+    check(Path(f"{m.log}.cfg").read_text() == "INIT Init\nNEXT Next\n\nACTION_CONSTRAINT ManyanSteps\n", Path(f"{m.log}.cfg").read_text())
+    check("Spec.tla" in Path(f"{m.log}.modules").read_text() and "ManyanLength.tla" in Path(f"{m.log}.modules").read_text(), "the spec is linked beside the module")
+    check(list(m.base.glob(".tmp-*")) == [], "the scratch directory is gone")
+    # the user's configuration is the one added to, -length in any place
+    m.run("-backend", "tlc-rs", "-config", "Other.cfg", "-length", "5", "Spec")
+    path, got = m.argv()
+    scratch = got[3]
+    check(got == ["-config", f"{scratch}/ManyanLength.cfg", "-metadir", scratch, f"{scratch}/ManyanLength"], got)
+    check(Path(f"{m.log}.cfg").read_text() == "SPECIFICATION Spec\n\nACTION_CONSTRAINT ManyanSteps\n" and "< 5" in Path(f"{m.log}.module").read_text(), "Other.cfg")
+    # a bound TLC cannot give, and one that is not a number, run nothing
+    for bad in ("0", "-1", "x", "3x", ""):
+        m.run("-backend", "tlc", "-length", bad, "Spec", status=255, says=["-length takes"])
+        check(not m.log.exists(), f"-length {bad!r} ran the checker")
+    m.run("-backend", "tlc", "-length", status=255, says=["no module"])
+    m.run("-backend", "dive", "-length", "3", "Spec", status=255, says=["no counterpart of -length"])
+    # its summary says the search was bounded, and a violation says nothing of it
+    done = "Model checking completed. No error has been found."
+    out = m.run("-backend", "tlc", "-length", "3", "Spec", FAKE_OUT=done)
+    check("No error has been found in the bounded search: behaviors of up to 3 steps.\n" in out and done not in out, out)
+    check(done in m.run("-backend", "tlc", "Spec", FAKE_OUT=done), "no -length, TLC's own line")
+    out = m.run("-backend", "tlc", "-length", "3", "Spec", status=12, FAKE_STATUS="12", FAKE_OUT="Error: Invariant Inv is violated.\n" + done + " x")
+    check("bounded" not in out and done + " x" in out, out)
+
+
 def run_dir_itf(m):
     """-run-dir with a checker that takes TLC's command line: the counterexample it prints, as ITF."""
     standard(m)
@@ -958,6 +998,22 @@ def run_dir_itf(m):
 
 
 
+def net_length(manyan, base, env):
+    """The real checkers on a counter that violates at step 5: -length 3 and 4 pass, saying so; -length 5 finds it."""
+    spec = "---- MODULE Count ----\nEXTENDS Naturals\nVARIABLE\n  \\* @type: Int;\n  n\nInit == n = 0\nNext == n' = n + 1\nInv == n < 5\n====\n"
+    (base / "Count.tla").write_text(spec)
+    (base / "Count.cfg").write_text("INIT Init\nNEXT Next\nINVARIANT Inv\n")
+    for checker in ("tlc", "tlc-rs", "bbcvc-tla-rs"):
+        for n in (3, 4):
+            p = subprocess.run([manyan, "-backend", checker, "-length", str(n), "-config", "Count.cfg", "Count"], cwd=base, env=env, capture_output=True, text=True, timeout=900)
+            check(p.returncode == 0 and f"No error has been found in the bounded search: behaviors of up to {n} steps." in p.stdout
+                  and not re.search(r"No error has been found(?! in the bounded)", p.stdout), f"{checker} -length {n}: {p.returncode}\n{p.stdout[-1500:]}{p.stderr[-1500:]}")
+        for n in (5, 9):
+            p = subprocess.run([manyan, "-backend", checker, "-length", str(n), "-config", "Count.cfg", "Count"], cwd=base, env=env, capture_output=True, text=True, timeout=900)
+            check(p.returncode == 12 and "Invariant Inv is violated." in p.stdout and "State 6:" in p.stdout and "State 7:" not in p.stdout, f"{checker} -length {n}: {p.returncode}\n{p.stdout[-1500:]}{p.stderr[-1500:]}")
+        print(f"{checker}: -length 3 and 4 pass and say bounded, 5 finds it", flush=True)
+
+
 def net_itf(manyan, base, env):
     """The real checkers on a counter that violates at step 5: each writes its counterexample as ITF, the same states
     as Manyan's own search writes; Apalache writes its own, which is left as it is."""
@@ -1000,6 +1056,7 @@ def net(manyan, base):
             check(p.returncode == want, f"{checker} {name}: exit {p.returncode}, not {want}:\n{p.stdout[-2000:]}{p.stderr[-2000:]}")
         check((base / "home/backends" / checker).is_dir(), f"{checker} was not installed")
         print(f"{checker}: Ok 0, Bad 12, Dead 11", flush=True)
+    net_length(manyan, base, env)
     net_itf(manyan, base, env)
     # a project whose spec EXTENDS a module only tlasm_modules has, checked from its parent directory (#2075, #2076):
     # each checker's verdict, 12 for a violation (tlaplus-mc-standalone#99 wraps those that exit 1)
@@ -1164,7 +1221,7 @@ def main():
     manyan = str(Path(args.manyan).resolve())
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
-        for test in [install, odd_names, exits_zero, tlc_family, run_dir_itf, jars, library, linked, entered, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, pin_every_system, rebuilt_release, old_release, versions_file, list_all, registry, registry_skipped, other_systems, removal_stopped, races_and_removal, removed_between_checks, no_tar, unsafe_entries, pin_bare]:
+        for test in [install, odd_names, exits_zero, tlc_family, length_bound, run_dir_itf, jars, library, linked, entered, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, pin_every_system, rebuilt_release, old_release, versions_file, list_all, registry, registry_skipped, other_systems, removal_stopped, races_and_removal, removed_between_checks, no_tar, unsafe_entries, pin_bare]:
             (tmp / test.__name__).mkdir()
             m = Manyan(manyan, tmp / test.__name__)
             test(m)
