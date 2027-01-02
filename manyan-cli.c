@@ -4704,7 +4704,7 @@ static void bk_bounded(CliBuf *line, const char *chunk, size_t n, const char *bo
         if (n) put(line, chunk + i, 1);
         if (n && chunk[i] != '\n') continue;
         if (line->n == sizeof done && !memcmp(line->s, done, sizeof done - 1)) printf("%.*s %s.\n", (int)sizeof done - 2, done, bound);
-        else fwrite(line->s, 1, line->n, stdout);
+        else (void)fwrite(line->s, 1, line->n, stdout);
         line->n = 0;
         if (!n) break;
     }
@@ -4742,8 +4742,8 @@ static int bk_exec(char **argv, int scan, char tail[8192], CliBuf *all, const ch
         for (ssize_t got; (got = read(fd[0], chunk, sizeof chunk)) > 0;) {
             if (all) put(all, chunk, (size_t)got);
             if (bound) bk_bounded(&line, chunk, (size_t)got, bound);
-            else fwrite(chunk, 1, (size_t)got, stdout);
-            fflush(stdout);
+            else (void)fwrite(chunk, 1, (size_t)got, stdout);
+            (void)fflush(stdout);
             if (n + (size_t)got > 8191) {
                 size_t drop = n + (size_t)got - 8191;
                 memmove(tail, tail + drop, n - drop), n -= drop;
@@ -4751,7 +4751,7 @@ static int bk_exec(char **argv, int scan, char tail[8192], CliBuf *all, const ch
             memcpy(tail + n, chunk, (size_t)got), n += (size_t)got;
         }
         close(fd[0]);
-        if (bound) bk_bounded(&line, "", 0, bound), fflush(stdout);
+        if (bound) bk_bounded(&line, "", 0, bound), (void)fflush(stdout);
         tail[n] = 0;
     }
     int status = 0;

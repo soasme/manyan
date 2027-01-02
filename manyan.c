@@ -57889,15 +57889,16 @@ static void itf_document(Buf *b, ItfCol *cols, int ncols, int n, int loop, int t
 
 /* The document in b as dir/violation<index>.itf.json and violation.itf.json,
    as Apalache writes them. */
-static void itf_files(Buf *b, const char *dir, int index) {
-    mkdir(dir, 0777);
+static void itf_files(Buf b, const char *dir, int index) {
+    (void)mkdir(dir, 0777);   /* it may be there: the fopen after it reports one that was not made */
     for (int i = 0; i < 2; i++) {
-        char *path = xmalloc(strlen(dir) + 64);
-        if (i) sprintf(path, "%s/violation.itf.json", dir);
-        else sprintf(path, "%s/violation%d.itf.json", dir, index);
+        size_t room = strlen(dir) + 64;
+        char *path = xmalloc(room);
+        if (i) snprintf(path, room, "%s/violation.itf.json", dir);
+        else snprintf(path, room, "%s/violation%d.itf.json", dir, index);
         FILE *f = fopen(path, "wb");
         if (!f) fail("Cannot write the counterexample to %s: %s.", path, strerror(errno));
-        fwrite(b->s, 1, b->n, f);
+        fwrite(b.s, 1, b.n, f);
         close_written(f, path);
         xfree(path);
     }
@@ -57925,7 +57926,7 @@ static void itf_write(Value ***s, int n, int loop, int index) {
     }
     Buf b = {0};
     itf_document(&b, cols, ncols, n, loop, itf_typed, "Created by Manyan");
-    itf_files(&b, itf_dir, index);
+    itf_files(b, itf_dir, index);
     xfree(b.s);
 }
 
@@ -58114,7 +58115,7 @@ int manyan_itf_from_text(const char *output, const char *dir, const char **why) 
     }
     Buf b = {0};
     itf_document(&b, columns, cols, n, loop, 0, "Created by Manyan from a checker's text");
-    itf_files(&b, dir, index);
+    itf_files(b, dir, index);
     xfree(b.s);
     return 1;
 }
@@ -58151,9 +58152,10 @@ static int expr_name(const char *expr, const char *also) {
     long long n = inv_next ? inv_next : inv_first;
     char name[64];
     do sprintf(name, "__DebuggerModule__%lld", n++); while (find_module(intern(name)));
-    char *text = xmalloc(strlen(expr) + strlen(S(root->name)) + strlen(also) + 128);
+    size_t room = strlen(expr) + strlen(S(root->name)) + strlen(also) + 128;
+    char *text = xmalloc(room);
     inv_next = n;
-    sprintf(text, "---- MODULE %s ----\nEXTENDS %s%s\n\n__DebuggerExpr__%lld == %s\n====\n", name, S(root->name), also, n - 1, expr);
+    snprintf(text, room, "---- MODULE %s ----\nEXTENDS %s%s\n\n__DebuggerExpr__%lld == %s\n====\n", name, S(root->name), also, n - 1, expr);
     breakpoint = expr;
     Module *m = parse_text(text, xstrdup(name));
     modules = xrealloc(modules, sizeof(Module *) * (size_t)(nmodules + 1));
