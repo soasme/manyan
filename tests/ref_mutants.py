@@ -622,7 +622,7 @@ MUTANTS = [
     ("a module's definitions not read with a quantifier over all values written as its bounded form", 'Manyanlib/Check.lean',
      'pure (m.rewriteForms, cfg)', 'pure (m, cfg)'),
     ("an expression's quantifier over all values not written as its bounded form before it is evaluated", 'Main.lean',
-     'answer (checkValue e *> Val.show <$> evalE e.rewriteForms)', 'answer (checkValue e *> Val.show <$> evalE e)'),
+     'answer (checkValue e *> Val.show <$> evalE e.rewriteForms.beta)', 'answer (checkValue e *> Val.show <$> evalE e)'),
     ("a module's assumptions not read with a quantifier over all values written as its bounded form", 'Manyanlib/Ref/Spec/OnePoint.lean',
      ['assumes := m.assumes.map (·.rewriteForms T r.1)', 'assumes := m.assumes.map (·.rewriteForms T)'],
      ['assumes := m.assumes', 'assumes := m.assumes']),
