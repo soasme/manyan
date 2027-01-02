@@ -24373,13 +24373,13 @@ FRUN(fr_apply_var_slot) {   /* v[x], x a slot */
     return g && x ? apply_node(f, g, x) : NULL;
 }
 static inline __attribute__((always_inline)) Value *apply_node(Fast *f, Value *g, Value *x) {
+    if (g->kind == V_FCN && g->n && (x->kind == V_INT || x->kind == V_MODEL)) {   /* fcn_index's consecutive keys: x is that far from the first, if it is a key of that kind at all */
+        Value **keys = g->u.fcn.keys;
+        uint64_t i = (uint64_t)(x->u.i - keys[0]->u.i);
+        if (i < (uint64_t)g->n && keys[i]->kind == x->kind && keys[i]->u.i == x->u.i) return g->u.fcn.vals[i];
+    }
     if (g->kind == V_TUPLE && x->kind == V_INT && x->u.i >= 1 && x->u.i <= g->n) return g->u.fcn.vals[x->u.i - 1];
     if (g->kind == V_LAMBDA) return lambda_apply(g, x);   /* as fcn_apply */
-    if (g->kind == V_FCN && g->n && (x->kind == V_INT || x->kind == V_MODEL) && g->u.fcn.keys[0]->kind == x->kind &&
-        (x->kind == V_INT || g->u.fcn.keys[g->n - 1]->kind == V_MODEL)) {   /* fcn_index's consecutive keys */
-        int64_t i = x->u.i - g->u.fcn.keys[0]->u.i;
-        if (i >= 0 && i < g->n && g->u.fcn.keys[i]->kind == x->kind && g->u.fcn.keys[i]->u.i == x->u.i) return g->u.fcn.vals[i];
-    }
     if (g->kind == V_FCN && fast_atom(x) && g->n <= 64)   /* a key it has: of its kind, found by any of fcn_index's ways */
         for (int i = 0; i < g->n; i++)
             if (g->u.fcn.keys[i]->kind == x->kind && g->u.fcn.keys[i]->u.i == x->u.i) return g->u.fcn.vals[i];
@@ -26112,7 +26112,7 @@ static int fast_guards(Expr *e, Ctx c) {
    formula too, which the generator evaluates once every variable has a
    value. */
 typedef struct GNode GNode;
-typedef struct GCont { GNode *g; struct GCont *next; Value **vals; } GCont;   /* vals: g's binding, a \A's (gn_forall) */
+typedef struct GCont { GNode *g; struct GCont *next; Value **vals; int rest; } GCont;   /* vals: g's binding, a \A's (gn_forall); rest: 1 + the first of g's conjuncts still to run, then next (gn_and), or 0 for g alone */
 typedef int (*GenFn)(GNode *g, Value **s, GCont *k);
 struct GNode {
     GenFn gen;
@@ -26160,19 +26160,21 @@ static inline int fg_bool(Fast *f, Value **s) {
 }
 
 static int mark_steps(Expr *e, int on, int depth);
-static Fast *gform(GNode *g) {
-    if (!g->f) {
-        int budget = fast_budget, depth = fast_depth, open = fast_open, slots = fast_slots;
-        fast_budget = 5000, fast_depth = 0, fast_open = fg_open, fast_slots = *fg_slots, fast_inst = g->inst;
-        mark_steps(g->e, 1, 0);
-        g->f = fast_compile(g->e, g->env);
-        mark_steps(g->e, 0, 0);
-        fast_inst = NULL;
-        if (!g->f || fast_slots > 256) g->f = &fast_none;
-        else *fg_slots = fast_slots;
-        fast_budget = budget, fast_depth = depth, fast_open = open, fast_slots = slots;
-    }
-    if (g->f == &fast_none) fg_bail();
+static __attribute__((noinline)) void gform_made(GNode *g) {   /* g's formula, compiled once */
+    int budget = fast_budget, depth = fast_depth, open = fast_open, slots = fast_slots;
+    fast_budget = 5000, fast_depth = 0, fast_open = fg_open, fast_slots = *fg_slots, fast_inst = g->inst;
+    mark_steps(g->e, 1, 0);
+    g->f = fast_compile(g->e, g->env);
+    mark_steps(g->e, 0, 0);
+    fast_inst = NULL;
+    if (!g->f || fast_slots > 256) g->f = &fast_none;
+    else *fg_slots = fast_slots;
+    fast_budget = budget, fast_depth = depth, fast_open = open, fast_slots = slots;
+}
+
+static inline Fast *gform(GNode *g) {
+    if (__builtin_expect(!g->f, 0)) gform_made(g);
+    if (__builtin_expect(g->f == &fast_none, 0)) fg_bail();
     return g->f;
 }
 
@@ -26254,6 +26256,10 @@ static int fg_cont(Value **s, GCont *k) {
     Value *old[16];
     if (fg_assigned == nvars && !nowarning) {
         for (; k; k = k->next) {
+            if (k->rest) {
+                for (int j = k->rest - 1; j < k->g->n; j++) if (!fg_bool(gform(k->g->a[j]), s)) return 0;
+                continue;
+            }
             int n = k->vals ? *fg_slots : 0, t;
             Value *frame[n ? n : 1];
             if (n) memcpy(frame, s, sizeof(Value *) * (size_t)n), fg_bind(k, s, old);
@@ -26262,6 +26268,11 @@ static int fg_cont(Value **s, GCont *k) {
             if (!t) return 0;
         }
         return fg_emit();
+    }
+    if (k->rest) {   /* the next conjunct, which goes on to those after it */
+        GNode *g = k->g, *a = g->a[k->rest - 1];
+        GCont c = {g, k->next, NULL, k->rest + 1};
+        return a->gen(a, s, k->rest < g->n ? &c : k->next);
     }
     if (!k->vals) return k->g->gen(k->g, s, k->next);
     int n = *fg_slots;
@@ -26287,15 +26298,13 @@ static int gn_formula(GNode *g, Value **s, GCont *k) { return fg_bool(gform(g), 
 
 /* g's conjuncts after the first, which holds. */
 static int gn_and_after(GNode *g, Value **s) {
-    GCont c[g->n], *k = NULL;
-    for (int i = g->n - 1; i >= 1; i--) c[i] = (GCont){g->a[i], k, NULL}, k = &c[i];
-    return fg_cont(s, k);
+    GCont c = {g, NULL, NULL, 2};
+    return fg_cont(s, g->n > 1 ? &c : NULL);
 }
 
 static int gn_and(GNode *g, Value **s, GCont *k) {
-    GCont c[g->n];
-    for (int i = g->n - 1; i >= 1; i--) c[i] = (GCont){g->a[i], k, NULL}, k = &c[i];
-    return g->a[0]->gen(g->a[0], s, k);
+    GCont c = {g, k, NULL, 2};
+    return g->a[0]->gen(g->a[0], s, g->n > 1 ? &c : k);
 }
 
 static int gn_or(GNode *g, Value **s, GCont *k) {
@@ -26374,8 +26383,8 @@ static int gn_forall(GNode *g, Value **s, GCont *k) {
         for (int j = 0; j < nb && ++index[j] == sets[j]->n; j++) index[j] = 0;
     }
     GCont *c = NEWN(GCont, (size_t)total);
-    for (int i = 1; i < total; i++) c[i] = (GCont){body, k, vals + i * nb}, k = &c[i];
-    c[0] = (GCont){body, NULL, vals};
+    for (int i = 1; i < total; i++) c[i] = (GCont){body, k, vals + i * nb, 0}, k = &c[i];
+    c[0] = (GCont){body, NULL, vals, 0};
     Value *old[16];
     fg_bind(&c[0], s, old);
     int r = body->gen(body, s, k);
@@ -27152,9 +27161,8 @@ static Value *jit_rest_holds(Fast *f, Value **s) {   /* as fg_cont tests them: i
 
 static int jit_rest_gen(GNode *r, Value **s, GCont *k) {
     JitRest *q = (JitRest *)r->f;
-    GCont c[q->g->n];
-    for (int j = q->g->n - 1; j >= q->i; j--) c[j] = (GCont){q->g->a[j], k, NULL}, k = &c[j];
-    return fg_cont(s, k);
+    GCont c = {q->g, k, NULL, q->i + 1};
+    return fg_cont(s, q->i < q->g->n ? &c : k);
 }
 
 static GNode *jit_rest(GNode *g, int i) {
@@ -27673,7 +27681,7 @@ static void jit_compile(void) {
     }
     Buf b = {0};
     buf_puts(&b, "#include <stdint.h>\ntypedef struct V V;\ntypedef V *(*Fn)(void *, V **);\n");
-    buf_puts(&b, "typedef struct GC { void *g; struct GC *next; V **vals; } GC;\ntypedef int (*GenF)(void *, V **, GC *);\n");
+    buf_puts(&b, "typedef struct GC { void *g; struct GC *next; V **vals; int rest; } GC;\ntypedef int (*GenF)(void *, V **, GC *);\n");
     buf_puts(&b, "typedef struct { V **v; int n, cap; } LIST;\n");
     buf_printf(&b, "typedef struct { V *t, *f, ***cur, ***next; int (*eq)(V *, V *); int (*in)(V *, V *); V *(*mk_int)(int64_t); int *wide;\n"
                "  V *(*apply)(void *, V *, V *); int (*index)(V *, V *); V **small; int *assigned, *nvars; V ***succ;\n"
