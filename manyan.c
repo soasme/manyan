@@ -32778,7 +32778,7 @@ static void layout_reset(void) {
     LZ(ly_checked); LZ(ly_misses); LZ(ly_wrong); LZ(ly_badhash); LZ(ly_emit_words); LZ(ly_emit_vals); LZ(ly_woff);
     ly_search_keep = (LyKeep){.arena = &ids_arena}, ly_decoded_keep = (LyKeep){.arena = &decoded_arena};
     LZ(lid_v); LZ(lid_cls); LZ(lid_n); LZ(lid_cap); LZ(lid_enc); LZ(lid_val); LZ(lid_size); LZ(ly_bool_ids); LZ(ly_int_ids);
-    LZ(ly_fail_to); LZ(ly_nslots); LZ(ly_priming); LZ(ly_at); LZ(ly_free_vars); LZ(ly_shared_defs); LZ(ly_shared); LZ(ly_nshared); LZ(ly_sharing); LZ(ly_stamp);
+    LZ(ly_fail_to); LZ(ly_excepts); LZ(ly_free_next); LZ(ly_nslots); LZ(ly_priming); LZ(ly_at); LZ(ly_free_vars); LZ(ly_shared_defs); LZ(ly_shared); LZ(ly_nshared); LZ(ly_sharing); LZ(ly_stamp);
     LZ(ly_cur); LZ(ly_next); LZ(ly_assigned); LZ(ly_nassigned); LZ(ly_capframe); LZ(ly_frame); LZ(ly_nframe); LZ(ly_own); LZ(ly_pairs); LZ(ly_cappairs); LZ(ly_npairs);
     LZ(ly_acts); LZ(ly_ninit_held); LZ(ly_asked); LZ(ly_syml); LZ(ly_vh); LZ(ly_vq); LZ(ly_sfps); LZ(ly_csym); LZ(ly_inv_code); LZ(ly_init_run); LZ(ly_init_code); LZ(ly_build_init); LZ(ly_compiled); LZ(ln_chunk); LZ(ln_left); LZ(ln_cold); LZ(ln_cold_left); LZ(ly_build_tick); LZ(ly_unit); LZ(ly_unit_due); LZ(ly_build_t); LZ(ly_build_made); LZ(ly_build_imade); LZ(ly_build_ninv); LZ(ly_comp_from); LZ(ly_why); LZ(ly_words); LZ(ly_cw); LZ(ly_nw); LZ(ly_cid); LZ(ly_cidgen); LZ(ly_cgen); LZ(ly_out); LZ(ly_nout); LZ(ly_capout); LZ(ly_nrefused); LZ(ly_nloaded); ly_loaded = ly_refused = -1;
     LZ(ly_chash); LZ(ly_chashed); LZ(ly_csum); LZ(ly_cn); LZ(ly_csummed);
