@@ -47,7 +47,7 @@ repository, or with that file and
 
 ```sh
 $ manyan examples/DieHard
-manyan version 0.40.2
+manyan version 0.40.3
 Finished computing initial states: 1 distinct state generated.
 Error: Invariant NotSolved is violated.
 Error: The behavior up to this point is:
@@ -185,6 +185,7 @@ docs/benchmark.md           Manyan against TLC
 docs/fullbench.md           tlaplus/Examples, Manyan against TLC
 docs/symbolic-bench.md      tlaplus/Examples, -symbolic against Apalache
 docs/apalache-gaps.md       what -symbolic does not do yet that Apalache does
+docs/quint-gaps.md          what quint verify and quint run do through TLC or Apalache that Manyan does not yet do
 docs/etcd.md                etcd's trace validation, Manyan against TLC
 docs/traces.md              checking a running system's traces: emit, validate, run in CI
 docs/optimizations.md       what made Manyan fast, and what did not
