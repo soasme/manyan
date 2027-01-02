@@ -27894,6 +27894,7 @@ typedef struct Layout {
     int *kslot, nkslot;    /* LY_FCN: the slot of each id class + 1, -1 none, 0 not yet known */
     int irange;            /* LY_ATOM: 1 if its universe is the integers ilo.., 2 not, 0 not known */
     struct LyWords *wc;    /* a value of LY_WORDS_BITS or less: its packed words, by id */
+    int nrows;             /* LY_FCN: the entries ly_hash_rows keeps the pairs of its slots in, + 1 (0 not yet counted) */
     uint64_t *wh;          /* a value of LY_SMALL bits or less: its hash by its bits, where whas */
     char *whas;
     uint64_t *whv;         /* wh for ly_hash_all, of the layout permuted by the first permutation: a hash by each permutation */
@@ -31023,6 +31024,9 @@ static StateId ly_loaded = -1;    /* the state ly_cw holds, -1 none */
 static StateId ly_refused = -1;   /* the last state some value of which does not pack, -1 none: its other actions are the engine's at once */
 static long ly_nrefused, ly_nloaded;   /* the states refused, the states loaded */
 static int ly_asked;
+static uint32_t ly_hgen = 1;        /* the state's number, for what is found once for it */
+static uint32_t **ly_slotgen;     /* a function variable's slots: the state each slot's pair was found for, and the pair */
+static uint64_t **ly_slotpair;
 static uint64_t *ly_chash;        /* each variable's hash in it, once found */
 static char *ly_chashed;
 static uint64_t *ly_csum, *ly_cn; /* a subset variable's: its elements' hashes' sum, their number */
@@ -31514,6 +31518,7 @@ static void ly_words_setup(void) {
     ly_assigned = xcalloc((size_t)nvars, 1);
     ly_cid = xcalloc((size_t)nvars, sizeof *ly_cid), ly_cidgen = xcalloc((size_t)nvars, sizeof *ly_cidgen);
     ly_chash = xcalloc((size_t)nvars, sizeof(uint64_t)), ly_chashed = xcalloc((size_t)nvars, 1);
+    ly_slotgen = xcalloc((size_t)nvars, sizeof *ly_slotgen), ly_slotpair = xcalloc((size_t)nvars, sizeof *ly_slotpair);
     ly_csum = xcalloc((size_t)nvars, sizeof(uint64_t)), ly_cn = xcalloc((size_t)nvars, sizeof(uint64_t)), ly_csummed = xcalloc((size_t)nvars, 1);
 }
 
@@ -31526,6 +31531,7 @@ static int ly_load(StateId idx) {
     memset(ly_cw, 0, sizeof(uint64_t) * (size_t)ly_words);
     memset(ly_chashed, 0, (size_t)nvars);
     memset(ly_csummed, 0, (size_t)nvars);
+    ly_hgen++;
     const char *p = store.s + state_off(idx), *q;
     for (int i = 0; i < nvars; i++) {
         if (*p != 'P' || (q = p + 1, get_int(&q) != i)) {
@@ -31751,6 +31757,70 @@ static uint64_t ly_fp_sym(const uint64_t *w) {
     return cut_fp(best);
 }
 
+/* Whether the n bits (n > 0) of v and c from bit at are the same. */
+static inline int ly_bits_same(const uint64_t *v, const uint64_t *c, int64_t at, int64_t n) {
+    int64_t lo = at >> 6, hi = (at + n - 1) >> 6;
+    uint64_t first = ~(uint64_t)0 << (at & 63), last = ~(uint64_t)0 >> (63 - ((at + n - 1) & 63));
+    if (lo == hi) return !((v[lo] ^ c[lo]) & first & last);
+    if ((v[lo] ^ c[lo]) & first) return 0;
+    for (int64_t k = lo + 1; k < hi; k++) if (v[k] != c[k]) return 0;
+    return !((v[hi] ^ c[hi]) & last);
+}
+
+/* A function variable's slots of more than LY_SMALL bits (a row of a
+   network, a log of a server): the pair of each that the current state has,
+   found once for it, as ly_hgen counts the states. A successor's slot that
+   is the current one's adds that pair to the hash; the others are hashed. */
+
+static int ly_rows(Layout *l) { return l->kind == LY_FCN && l->n > 1 && l->sub[0]->kind != LY_ATOM && l->sub[0]->bits > LY_SMALL; }
+
+/* The slots of the function l and of the slots that are themselves of that kind, all: the entries its pairs are kept in. */
+static int ly_nrows(Layout *l) {
+    if (!ly_rows(l)) return 0;
+    if (!l->nrows) l->nrows = 1 + l->n + l->n * ly_nrows(l->sub[0]);
+    return l->nrows - 1;
+}
+
+/* Whether the pairs of variable i's slots are kept, as what lowered code keeps is held to LY_MEMO_BYTES. */
+static uint32_t ly_nokept[1];
+static int ly_slots_kept(int i, Layout *l) {
+    if (ly_slotgen[i]) return ly_slotgen[i] != ly_nokept;
+    size_t n = (size_t)ly_nrows(l), bytes = n * (sizeof(uint32_t) + sizeof(uint64_t));
+    if (bytes > LY_MEMO_BYTES - ly_memo_bytes) return ly_slotgen[i] = ly_nokept, 0;
+    ly_memo_bytes += bytes;
+    ly_slotgen[i] = xcalloc(n, sizeof(uint32_t)), ly_slotpair[i] = xmalloc(n * sizeof(uint64_t));
+    return 1;
+}
+
+/* The hash of the function l at bit at of the successor's words v, given that the current state c has
+   a value of l there, whose slots' entries start at the entry base. A slot of the successor that is the
+   current state's adds the pair that state's has (found once, then kept); the others are hashed. */
+static uint64_t ly_hash_rows(int i, Layout *l, const uint64_t *v, const uint64_t *c, int64_t at, int base) {
+    Layout *e = l->sub[0];
+    int64_t eb = e->bits;
+    int inner = ly_nrows(e);
+    uint64_t sum = 0, y;
+    if (!l->kh) ly_keys(l);
+    at += 2;
+    for (int j = 0; j < l->n; j++, at += eb) {
+        int64_t a = at;
+        int q = base + j, sub = base + l->n + j * inner;
+        if (ly_bits_same(v, c, at, eb)) {
+            if (ly_slotgen[i][q] != ly_hgen) {
+                if (inner) y = ly_hash_rows(i, e, c, c, at, sub);
+                else ly_hash(e, c, &a, &y);
+                ly_slotpair[i][q] = wymix(l->kh[j] ^ 0x8ebc6af09c88c6e3ULL, y ^ 0x589965cc75374cc3ULL), ly_slotgen[i][q] = ly_hgen;
+            }
+            sum += ly_slotpair[i][q];
+        } else {
+            if (inner) y = ly_hash_rows(i, e, v, c, at, sub);
+            else ly_hash(e, v, &a, &y);
+            sum += wymix(l->kh[j] ^ 0x8ebc6af09c88c6e3ULL, y ^ 0x589965cc75374cc3ULL);
+        }
+    }
+    return fmix(sum ^ (0x06 | (uint64_t)l->n << 8));
+}
+
 /* Successor j's fingerprint, as fingerprint finds it of its values. */
 static uint64_t ly_fp(int j) {
     const uint64_t *w = ly_out + (size_t)j * (size_t)ly_words;
@@ -31782,7 +31852,8 @@ static uint64_t ly_fp(int j) {
             uint64_t added, removed;
             uint64_t sum = ly_csum[i] + ly_bits_sum(layouts[i], v, c, 1, &added) - ly_bits_sum(layouts[i], c, v, 1, &removed);
             eh = fmix(sum ^ (0x05 | (ly_cn[i] + added - removed) << 8));
-        } else eh = ly_hash(layouts[i], v, &at, &x);
+        } else if (ly_rows(l) && ly_slots_kept(i, l)) eh = ly_hash_rows(i, l, v, c, 0, 0);   /* the state's slots that the successor keeps */
+        else eh = ly_hash(layouts[i], v, &at, &x);
         h = fmix(h + eh);
     }
     return cut_fp(h);
@@ -32713,7 +32784,7 @@ static void layout_reset(void) {
     LZ(ly_fail_to); LZ(ly_nslots); LZ(ly_priming); LZ(ly_at); LZ(ly_free_vars); LZ(ly_shared_defs); LZ(ly_shared); LZ(ly_nshared); LZ(ly_sharing); LZ(ly_stamp);
     LZ(ly_cur); LZ(ly_next); LZ(ly_assigned); LZ(ly_nassigned); LZ(ly_capframe); LZ(ly_frame); LZ(ly_nframe); LZ(ly_own); LZ(ly_pairs); LZ(ly_cappairs); LZ(ly_npairs);
     LZ(ly_acts); LZ(ly_ninit_held); LZ(ly_asked); LZ(ly_syml); LZ(ly_vh); LZ(ly_vq); LZ(ly_sfps); LZ(ly_csym); LZ(ly_inv_code); LZ(ly_init_run); LZ(ly_init_code); LZ(ly_build_init); LZ(ly_compiled); LZ(ln_chunk); LZ(ln_left); LZ(ln_cold); LZ(ln_cold_left); LZ(ly_build_tick); LZ(ly_unit); LZ(ly_unit_due); LZ(ly_build_t); LZ(ly_build_made); LZ(ly_build_imade); LZ(ly_build_ninv); LZ(ly_comp_from); LZ(ly_why); LZ(ly_words); LZ(ly_cw); LZ(ly_nw); LZ(ly_cid); LZ(ly_cidgen); LZ(ly_cgen); LZ(ly_out); LZ(ly_nout); LZ(ly_capout); LZ(ly_nrefused); LZ(ly_nloaded); ly_loaded = ly_refused = -1;
-    LZ(ly_chash); LZ(ly_chashed); LZ(ly_csum); LZ(ly_cn); LZ(ly_csummed);
+    LZ(ly_slotgen); LZ(ly_slotpair); LZ(ly_chash); LZ(ly_chashed); LZ(ly_csum); LZ(ly_cn); LZ(ly_csummed);
     LZ(ly_invs); LZ(ly_invs_known); LZ(ly_ifilt); LZ(ly_ninit_cands); LZ(ly_ninit_packed); LZ(ly_nifilt_asked); LZ(ly_nifilt); LZ(ly_inv_slots); LZ(ly_nknown); LZ(ly_nadded); LZ(ly_noutside_found); LZ(ly_nengine); LZ(ly_inv_why);
     LZ(ly_memo_bytes); LZ(ly_outside); LZ(ly_capoutside); LZ(ly_noutside); LZ(ly_compared); LZ(ly_mismatched); LZ(ly_cmp_j); LZ(ly_cmp_bad); LZ(init_tab_now); LZ(init_cmp_tabs); LZ(init_cmp_all); LZ(init_cmp_ids); LZ(init_cmp_n); LZ(init_cmp_j); LZ(init_cmp_bad);
 #undef LZ
