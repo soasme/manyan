@@ -48942,8 +48942,9 @@ static int tlc_real_succ(int s) {
         v[c] = st, same[c] = h, dup[c] = 0, pairs[2 * c] = c;
         for (int i = 0; i < c && !dup[c]; i++) dup[c] = same[i] == h;
         self |= h == key;
-        fps[c] = tlc_state_fp(st, state_depth(s) + 1);
-        at[c++] = fp_find(fingerprint(st, state_depth(s) + 1), st, state_depth(s) + 1);
+        at[c] = fp_find(fingerprint(st, state_depth(s) + 1), st, state_depth(s) + 1);
+        fps[c] = at[c] >= 0 && !view_expr ? tlc_fps[at[c]] : tlc_state_fp(st, state_depth(s) + 1);   /* a state kept is its permutations' least, as st is */
+        c++;
     }
     v[c] = state_values(s), at[c] = s;
     int len = 16 * print_mult;
