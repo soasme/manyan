@@ -34664,9 +34664,16 @@ static Value *kept_for_good(Value *v) {
     return c ? c : v;
 }
 
+static void itf_write(Value ***s, int n, int loop, int index);
+static const char *itf_dir;   /* -run-dir: where a counterexample is written in ITF */
+static int itf_typed;         /* its values have types: -symbolic's */
+static int itf_count;         /* the counterexamples written by found_behavior */
+
 /* The first behavior TLC prints of an error, printed whole, kept for good
    as the result. */
 static void found_behavior(Value ***st, const int *act, int n, int loop, int loop_act) {
+    if (itf_dir && !itf_typed)   /* -symbolic writes its own, as it finds them */
+        itf_write(st, n, loop > 0 ? loop - 1 : -1, strncmp(first_error, "Deadlock reached", 16) ? ++itf_count : 0);
     if (!found || found->length) return;
     Arena *saved = arena;
     arena = &perm_arena;
@@ -54086,7 +54093,6 @@ static int sym_solve(int *assume, int n) {
 
 static long sym_length = 10;
 static long sym_max_error = 1;   /* -max-error */
-static const char *sym_run_dir;   /* -run-dir */
 
 static void sym_print(Value ***s, int *act_of, int n) {
     message(2121, M_ERROR, "The behavior up to this point is:\n");
@@ -57548,8 +57554,10 @@ static int sym_types(void) {
 
 /* Counterexamples in the Informal Trace Format, as Apalache writes them
    (its ADR-015), laid out as its JSON library does: each value by its
-   type, a sequence as a list, a tuple as #tup. A lasso's loop is the
-   ADR's "loop", not Apalache's own variables. */
+   type, a sequence as a list, a tuple as #tup. A value with no type, as
+   the explicit search's, by its shape: a tuple a list, a function a
+   record where TLC prints one. A lasso's loop is the ADR's "loop", not
+   Apalache's own variables. */
 
 static void itf_item(Buf *b, int *count, int depth) {
     buf_printf(b, "%s\n%*s", (*count)++ ? "," : "", 2 * depth + 2, "");
@@ -57587,7 +57595,7 @@ static void itf_value(Buf *b, Value *v, Type *t, int depth);
 
 /* The elements of v, a set, a function or a tuple: {"tag": [...]}, or
    with no tag a list; a function's as [key, value] pairs. */
-static void itf_elems(Buf *b, Value *v, const char *tag, Type *key, Type *val, int depth) {
+static void itf_elems(Buf *b, Value *v, const char *tag, int pairs, Type *key, Type *val, int depth) {
     int count = 0, d = depth + !!tag;
     if (tag) { buf_puts(b, "{"); itf_key(b, &count, depth, tag); }
     buf_puts(b, "[");
@@ -57596,7 +57604,7 @@ static void itf_elems(Buf *b, Value *v, const char *tag, Type *key, Type *val, i
         itf_item(b, &n, d);
         Value *k = v->kind == V_SET ? v->u.set.elems[i] : v->kind == V_TUPLE ? mk_int(i + 1) : v->u.fcn.keys[i];
         Value *x = v->kind == V_SET ? NULL : v->u.fcn.vals[i];
-        if (!key) { itf_value(b, x ? x : k, val, d); continue; }
+        if (!pairs) { itf_value(b, x ? x : k, val, d); continue; }
         int pair = 0;
         buf_puts(b, "[");
         itf_item(b, &pair, d + 1), itf_value(b, k, key, d + 2);
@@ -57607,6 +57615,39 @@ static void itf_elems(Buf *b, Value *v, const char *tag, Type *key, Type *val, i
     if (tag) itf_close(b, count, depth, '}');
 }
 
+static void itf_int(Buf *b, Value *v, int depth) {
+    int count = 0;
+    buf_puts(b, "{");
+    itf_key(b, &count, depth, "#bigint");
+    buf_puts(b, "\"");
+    print_value(b, v);
+    buf_puts(b, "\"");
+    itf_close(b, count, depth, '}');
+}
+
+/* A record, or with variant a variant's one field, its fields by name; row
+   gives their types, NULL where the value has none. */
+static void itf_record(Buf *b, Value *v, Type *row, int variant, int depth) {
+    int count = 0;
+    Value **keys = NEWN(Value *, v->n);
+    memcpy(keys, v->u.fcn.keys, sizeof *keys * (size_t)v->n);
+    qsort(keys, (size_t)v->n, sizeof *keys, itf_by_name);
+    buf_puts(b, "{");
+    for (int i = 0; i < v->n; i++) {
+        Type *f = NULL;
+        for (int k = 0; row && k < row->n; k++) if (row->keys[k] == keys[i]->u.i) f = row->args[k];
+        Value *x = v->u.fcn.vals[0];
+        for (int k = 0; k < v->n; k++) if (v->u.fcn.keys[k] == keys[i]) x = v->u.fcn.vals[k];
+        if (variant) {
+            itf_key(b, &count, depth, "tag");
+            itf_string(b, S(keys[i]->u.i));
+            itf_key(b, &count, depth, "value");
+        } else itf_key(b, &count, depth, S(keys[i]->u.i));
+        itf_value(b, x, f, depth + 1);
+    }
+    itf_close(b, count, depth, '}');
+}
+
 static void itf_value(Buf *b, Value *v, Type *t, int depth) {
     v = realize(v);
     if (v->kind == V_INTERVAL) v = enumerate(v);
@@ -57614,12 +57655,7 @@ static void itf_value(Buf *b, Value *v, Type *t, int depth) {
     switch (t ? (t = ty_zonk(t))->kind : -1) {
     case TY_INT:
         if (v->kind != V_INT && v->kind != V_BIG) break;
-        buf_puts(b, "{");
-        itf_key(b, &count, depth, "#bigint");
-        buf_puts(b, "\"");
-        print_value(b, v);
-        buf_puts(b, "\"");
-        itf_close(b, count, depth, '}');
+        itf_int(b, v, depth);
         return;
     case TY_BOOL:
         if (v->kind != V_BOOL) break;
@@ -57631,11 +57667,11 @@ static void itf_value(Buf *b, Value *v, Type *t, int depth) {
         return;
     case TY_SET:
         if (v->kind != V_SET) break;
-        itf_elems(b, v, "#set", NULL, t->args[0], depth);
+        itf_elems(b, v, "#set", 0, NULL, t->args[0], depth);
         return;
     case TY_SEQ: case TY_TUP:
         if (v->kind != V_TUPLE) break;
-        if (t->kind == TY_SEQ) { itf_elems(b, v, NULL, NULL, t->args[0], depth); return; }
+        if (t->kind == TY_SEQ) { itf_elems(b, v, NULL, 0, NULL, t->args[0], depth); return; }
         buf_puts(b, "{");
         itf_key(b, &count, depth, "#tup");
         buf_puts(b, "[");
@@ -57646,30 +57682,26 @@ static void itf_value(Buf *b, Value *v, Type *t, int depth) {
         return;
     case TY_FUN:
         if (!fcn) break;
-        itf_elems(b, v, "#map", t->args[0], t->args[1], depth);
+        itf_elems(b, v, "#map", 1, t->args[0], t->args[1], depth);
         return;
-    case TY_REC: case TY_OLDREC: case TY_VARIANT: {
-        Type *row = t->kind == TY_OLDREC ? t : t->args[0];
+    case TY_REC: case TY_OLDREC: case TY_VARIANT:
         if (!fcn_is_record(v) || (t->kind == TY_VARIANT && v->n != 1)) break;
-        Value **keys = NEWN(Value *, v->n);
-        memcpy(keys, v->u.fcn.keys, sizeof *keys * (size_t)v->n);
-        qsort(keys, (size_t)v->n, sizeof *keys, itf_by_name);
-        buf_puts(b, "{");
-        for (int i = 0; i < v->n; i++) {
-            Type *f = NULL;
-            for (int k = 0; k < row->n; k++) if (row->keys[k] == keys[i]->u.i) f = row->args[k];
-            Value *x = v->u.fcn.vals[0];
-            for (int k = 0; k < v->n; k++) if (v->u.fcn.keys[k] == keys[i]) x = v->u.fcn.vals[k];
-            if (t->kind == TY_VARIANT) {
-                itf_key(b, &count, depth, "tag");
-                itf_string(b, S(keys[i]->u.i));
-                itf_key(b, &count, depth, "value");
-            } else itf_key(b, &count, depth, S(keys[i]->u.i));
-            itf_value(b, x, f, depth + 1);
-        }
-        itf_close(b, count, depth, '}');
+        itf_record(b, v, t->kind == TY_OLDREC ? t : t->args[0], t->kind == TY_VARIANT, depth);
         return;
-    }
+    case -1:   /* no type: by the value's shape, as TLC prints it */
+        switch (v->kind) {
+        case V_BOOL: buf_puts(b, v->u.i ? "true" : "false"); return;
+        case V_INT: case V_BIG: itf_int(b, v, depth); return;
+        case V_STR: case V_MODEL: itf_string(b, S(v->u.i)); return;
+        case V_SET: itf_elems(b, v, "#set", 0, NULL, NULL, depth); return;
+        case V_TUPLE: itf_elems(b, v, NULL, 0, NULL, NULL, depth); return;
+        case V_FCN:
+            if (printed_as_record(v)) itf_record(b, v, NULL, 0, depth);
+            else itf_elems(b, v, "#map", 1, NULL, NULL, depth);
+            return;
+        default: break;
+        }
+        break;
     default: break;
     }
     buf_puts(b, "{");
@@ -57678,84 +57710,296 @@ static void itf_value(Buf *b, Value *v, Type *t, int depth) {
     itf_close(b, count, depth, '}');
 }
 
-/* Writes the behavior of the n states s, a lasso back to state loop if
-   loop >= 0, as violation<index>.itf.json and violation.itf.json of the
-   run directory, as Apalache does. */
-static void itf_write(Value ***s, int n, int loop, int index) {
-    if (!sym_run_dir) return;
-    Buf b = {0};
-    int top = 0, meta = 0, types = 0;
-    buf_puts(&b, "{");
-    itf_key(&b, &top, 0, "#meta");
-    buf_puts(&b, "{");
-    itf_key(&b, &meta, 1, "format"), itf_string(&b, "ITF");
-    itf_key(&b, &meta, 1, "format-description"), itf_string(&b, "https://apalache-mc.org/docs/adr/015adr-trace.html");
-    itf_key(&b, &meta, 1, "description"), itf_string(&b, "Created by Manyan");
-    itf_key(&b, &meta, 1, "varTypes");
-    buf_puts(&b, "{");
-    for (int v = 0; v < nvars; v++) {
-        TEntry *t = tc_find(NULL, vars[v]);
-        itf_key(&b, &types, 2, S(vars[v]->name));
-        itf_string(&b, t ? ty_text(t->t) : "");
+/* A name of a trace, with its value in each state: a parameter (a
+   constant) is the same in all, a variable changes. type is NULL where the
+   value has none, and a value NULL where an error left a state without one. */
+typedef struct { const char *name; Type *type; Value **vals; int param; } ItfCol;
+
+static int itf_by_col(const void *a, const void *b) { return strcmp(((const ItfCol *)a)->name, ((const ItfCol *)b)->name); }
+
+/* The n states of cols, a lasso back to state loop if loop >= 0, in ITF. */
+static void itf_document(Buf *b, ItfCol *cols, int ncols, int n, int loop, int typed, const char *description) {
+    int top = 0, meta = 0, types = 0, count = 0;
+    buf_puts(b, "{");
+    itf_key(b, &top, 0, "#meta");
+    buf_puts(b, "{");
+    itf_key(b, &meta, 1, "format"), itf_string(b, "ITF");
+    itf_key(b, &meta, 1, "format-description"), itf_string(b, "https://apalache-mc.org/docs/adr/015adr-trace.html");
+    itf_key(b, &meta, 1, "description"), itf_string(b, description);
+    if (typed) {   /* else the values have none */
+        itf_key(b, &meta, 1, "varTypes");
+        buf_puts(b, "{");
+        for (int i = 0; i < ncols; i++)
+            if (!cols[i].param) itf_key(b, &types, 2, cols[i].name), itf_string(b, cols[i].type ? ty_text(cols[i].type) : "");
+        itf_close(b, types, 2, '}');
     }
-    itf_close(&b, types, 2, '}');
-    itf_close(&b, meta, 1, '}');
-    Def **names = NEWN(Def *, root->ndecls + nvars);   /* the constants with values, then the variables */
-    int nconsts = 0, nnames, count = 0;
-    for (int i = 0; i < root->ndecls; i++) {
-        Def *d = root->decls[i];
-        if (d->kind == D_CONST && !d->arity && d->value) names[nconsts++] = d;
-    }
-    for (int i = 0; i < 2; i++) {
-        int from = i ? nconsts : 0, to = i ? nconsts + nvars : nconsts;
-        if (i) memcpy(names + nconsts, vars, sizeof *vars * (size_t)nvars);
-        if (from == to) continue;
-        itf_key(&b, &top, 0, i ? "vars" : "params");
-        buf_puts(&b, "[");
+    itf_close(b, meta, 1, '}');
+    for (int i = 0; i < 2; i++) {   /* the parameters, then the variables, as declared */
+        int any = 0;
+        for (int k = 0; k < ncols; k++) any |= cols[k].param == !i;
+        if (!any) continue;
+        itf_key(b, &top, 0, i ? "vars" : "params");
+        buf_puts(b, "[");
         count = 0;
-        for (int k = from; k < to; k++) itf_item(&b, &count, 1), itf_string(&b, S(names[k]->name));
-        itf_close(&b, count, 1, ']');
+        for (int k = 0; k < ncols; k++) if (cols[k].param == !i) itf_item(b, &count, 1), itf_string(b, cols[k].name);
+        itf_close(b, count, 1, ']');
     }
-    nnames = nconsts + nvars;
-    for (int i = 1; i < nnames; i++)   /* a state's fields, by name */
-        for (int j = i; j > 0 && strcmp(S(names[j - 1]->name), S(names[j]->name)) > 0; j--) { Def *t = names[j]; names[j] = names[j - 1]; names[j - 1] = t; }
-    itf_key(&b, &top, 0, "states");
-    buf_puts(&b, "[");
+    ItfCol *by_name = memcpy(NEWN(ItfCol, ncols + 1), cols, sizeof *cols * (size_t)ncols);   /* a state's fields, by name */
+    qsort(by_name, (size_t)ncols, sizeof *by_name, itf_by_col);
+    itf_key(b, &top, 0, "states");
+    buf_puts(b, "[");
     count = 0;
     for (int i = 0; i < n; i++) {
         int fields = 0, index_meta = 0;
-        itf_item(&b, &count, 1);
-        buf_puts(&b, "{");
-        itf_key(&b, &fields, 2, "#meta");
-        buf_puts(&b, "{");
-        itf_key(&b, &index_meta, 3, "index");
-        buf_printf(&b, "%d", i);
-        itf_close(&b, index_meta, 3, '}');
-        for (int k = 0; k < nnames; k++) {
-            Def *d = names[k];
-            int v = d->kind == D_CONST ? -1 : 0;
-            while (v >= 0 && vars[v] != d) v++;
-            TEntry *t = tc_find(NULL, d);
-            itf_key(&b, &fields, 2, S(d->name));
-            itf_value(&b, v < 0 ? d->value : s[i][v], t ? t->t : NULL, 3);
+        itf_item(b, &count, 1);
+        buf_puts(b, "{");
+        itf_key(b, &fields, 2, "#meta");
+        buf_puts(b, "{");
+        itf_key(b, &index_meta, 3, "index");
+        buf_printf(b, "%d", i);
+        itf_close(b, index_meta, 3, '}');
+        for (int k = 0; k < ncols; k++) {
+            if (!by_name[k].vals[i]) continue;
+            itf_key(b, &fields, 2, by_name[k].name);
+            itf_value(b, by_name[k].vals[i], typed ? by_name[k].type : NULL, 3);
         }
-        itf_close(&b, fields, 2, '}');
+        itf_close(b, fields, 2, '}');
     }
-    itf_close(&b, count, 1, ']');
-    if (loop >= 0) itf_key(&b, &top, 0, "loop"), buf_printf(&b, "%d", loop);
-    itf_close(&b, top, 0, '}');
-    mkdir(sym_run_dir, 0777);
+    itf_close(b, count, 1, ']');
+    if (loop >= 0) itf_key(b, &top, 0, "loop"), buf_printf(b, "%d", loop);
+    itf_close(b, top, 0, '}');
+}
+
+/* The document in b as dir/violation<index>.itf.json and violation.itf.json,
+   as Apalache writes them. */
+static void itf_files(Buf *b, const char *dir, int index) {
+    mkdir(dir, 0777);
     for (int i = 0; i < 2; i++) {
-        char *path = xmalloc(strlen(sym_run_dir) + 64);
-        if (i) sprintf(path, "%s/violation.itf.json", sym_run_dir);
-        else sprintf(path, "%s/violation%d.itf.json", sym_run_dir, index);
+        char *path = xmalloc(strlen(dir) + 64);
+        if (i) sprintf(path, "%s/violation.itf.json", dir);
+        else sprintf(path, "%s/violation%d.itf.json", dir, index);
         FILE *f = fopen(path, "wb");
         if (!f) fail("Cannot write the counterexample to %s: %s.", path, strerror(errno));
-        fwrite(b.s, 1, b.n, f);
+        fwrite(b->s, 1, b->n, f);
         close_written(f, path);
         xfree(path);
     }
+}
+
+/* Writes the behavior of the n states s, a lasso back to state loop if
+   loop >= 0, to the run directory. */
+static void itf_write(Value ***s, int n, int loop, int index) {
+    if (!itf_dir) return;
+    ItfCol *cols = NEWN(ItfCol, root->ndecls + nvars);   /* the constants with values, then the variables */
+    int ncols = 0;
+    for (int i = 0; i < root->ndecls; i++) {
+        Def *d = root->decls[i];
+        if (d->kind != D_CONST || d->arity || !d->value) continue;
+        TEntry *t = itf_typed ? tc_find(NULL, d) : NULL;
+        cols[ncols] = (ItfCol){S(d->name), t ? t->t : NULL, NEWN(Value *, n), 1};
+        for (int k = 0; k < n; k++) cols[ncols].vals[k] = d->value;
+        ncols++;
+    }
+    for (int v = 0; v < nvars; v++) {
+        TEntry *t = itf_typed ? tc_find(NULL, vars[v]) : NULL;
+        cols[ncols] = (ItfCol){S(vars[v]->name), t ? t->t : NULL, NEWN(Value *, n), 0};
+        for (int k = 0; k < n; k++) cols[ncols].vals[k] = s[k][v];
+        ncols++;
+    }
+    Buf b = {0};
+    itf_document(&b, cols, ncols, n, loop, itf_typed, "Created by Manyan");
+    itf_files(&b, itf_dir, index);
     xfree(b.s);
+}
+
+/* A counterexample as TLC prints it, in ITF: each state's variables, as
+   values, by their text. TLC's text has no types, so the values are read by
+   their shape and written as the explicit search's are. */
+
+typedef struct { const char *p, *why; } TextIn;
+
+static int text_is(TextIn *in, const char *s) {
+    while (isspace((unsigned char)*in->p)) in->p++;
+    size_t n = strlen(s);
+    if (strncmp(in->p, s, n)) return 0;
+    in->p += n;
+    return 1;
+}
+
+static int text_name(const char *p) { return isalpha((unsigned char)*p) || *p == '_'; }
+
+static Value *text_value(TextIn *in, int depth);
+
+/* The values of a list of them closed by end: after an open bracket. */
+static int text_list(TextIn *in, const char *end, List *l, int depth) {
+    if (text_is(in, end)) return 1;
+    do {
+        Value *v = text_value(in, depth + 1);
+        if (!v) return 0;
+        list_add(l, v);
+    } while (text_is(in, ","));
+    if (text_is(in, end)) return 1;
+    in->why = "a collection that is not closed";
+    return 0;
+}
+
+static Value *text_value(TextIn *in, int depth) {
+    if (depth > 100) { in->why = "a value nested too deep"; return NULL; }
+    while (isspace((unsigned char)*in->p)) in->p++;
+    const char *p = in->p;
+    List l = {0};
+    if (*p == '"') {
+        Buf b = {0};
+        for (p++; *p && *p != '"'; p++) {
+            char c = *p;
+            if (c == '\\' && p[1]) {
+                const char *esc = strchr("ntrf", *++p);
+                c = esc && *p ? "\n\t\r\f"[esc - "ntrf"] : *p;
+            }
+            buf_add(&b, &c, 1);
+        }
+        if (*p != '"') { in->why = "a string that is not closed"; return NULL; }
+        in->p = p + 1;
+        buf_add(&b, "", 1);
+        return mk_str(intern(b.s));
+    }
+    if (*p == '-' || isdigit((unsigned char)*p)) {
+        char *end;
+        errno = 0;
+        long long x = strtoll(p, &end, 10);
+        if (errno || end == p) { in->why = "a number past 64 bits"; return NULL; }
+        in->p = end;
+        return mk_int(x);
+    }
+    if (text_name(p)) {
+        const char *end = p;
+        while (isalnum((unsigned char)*end) || *end == '_') end++;
+        in->p = end;
+        if (end - p == 4 && !strncmp(p, "TRUE", 4)) return TRUEV;
+        if (end - p == 5 && !strncmp(p, "FALSE", 5)) return FALSEV;
+        return mk_model(intern_n(p, (int)(end - p)));   /* a model value, which ITF writes as a string */
+    }
+    if (text_is(in, "<<")) {
+        if (!text_list(in, ">>", &l, depth)) return NULL;
+        Value *t = mk_tuple(l.n);
+        for (int i = 0; i < l.n; i++) t->u.fcn.vals[i] = l.v[i];
+        return t;
+    }
+    if (text_is(in, "{")) return text_list(in, "}", &l, depth) ? list_set(&l) : NULL;
+    if (text_is(in, "[")) {   /* a record: name |-> value, ... */
+        List keys = {0};
+        do {
+            while (isspace((unsigned char)*in->p)) in->p++;
+            const char *name = in->p, *end = name;
+            while (isalnum((unsigned char)*end) || *end == '_') end++;
+            in->p = end;
+            Value *v;
+            if (end == name || !text_is(in, "|->") || !(v = text_value(in, depth + 1))) { in->why = in->why ? in->why : "a record that is not one"; return NULL; }
+            list_add(&keys, mk_str(intern_n(name, (int)(end - name))));
+            list_add(&l, v);
+        } while (text_is(in, ","));
+        if (!text_is(in, "]")) { in->why = "a record that is not closed"; return NULL; }
+        return mk_fcn_from(&keys, &l);
+    }
+    if (text_is(in, "(")) {   /* a function: key :> value @@ ... */
+        List keys = {0};
+        do {
+            Value *k = text_value(in, depth + 1), *v;
+            if (!k || !text_is(in, ":>") || !(v = text_value(in, depth + 1))) { in->why = in->why ? in->why : "a function that is not one"; return NULL; }
+            list_add(&keys, k);
+            list_add(&l, v);
+        } while (text_is(in, "@@"));
+        if (!text_is(in, ")")) { in->why = "a function that is not closed"; return NULL; }
+        return mk_fcn_from(&keys, &l);
+    }
+    in->why = "a value it does not know";
+    return NULL;
+}
+
+/* The end of the line at p. */
+static const char *text_line_end(const char *p) { return p + strcspn(p, "\n"); }
+
+static int text_blank(const char *p) {
+    for (; *p && *p != '\n'; p++) if (!isspace((unsigned char)*p)) return 0;
+    return 1;
+}
+
+/* The state at p, as lines up to a blank one: its variables, each named
+   "/\ name = value" (a state of one variable: "name = value"), their values
+   read into names and vals. The first state's names are those of all. */
+static int text_state(const char *p, const char *end, int ncols, const char **names, Value **vals, int *got, const char **why) {
+    char *body = xmalloc((size_t)(end - p) + 1);
+    memcpy(body, p, (size_t)(end - p)), body[end - p] = 0;
+    const char *q = body;
+    int n = 0;
+    do {
+        const char *next = !strncmp(q, "/\\ ", 3) ? q + 3 : q;
+        const char *from = next, *stop;
+        for (stop = next; *stop; stop++) if (*stop == '\n' && !strncmp(stop + 1, "/\\ ", 3)) break;
+        const char *name_end = from;
+        while (isalnum((unsigned char)*name_end) || *name_end == '_') name_end++;
+        TextIn in = {name_end, NULL};
+        if (name_end == from || !text_is(&in, "=")) { *why = "a variable it cannot read"; xfree(body); return 0; }
+        char *name = xstrndup(from, (size_t)(name_end - from));
+        Value *v = text_value(&in, 0);
+        while (v && in.p < stop && isspace((unsigned char)*in.p)) in.p++;
+        if (!v || in.p != stop) { *why = in.why ? in.why : "text after a value"; xfree(body); return 0; }
+        int at = 0;
+        if (ncols) {
+            while (at < ncols && strcmp(names[at], name)) at++;
+            if (at == ncols || vals[at]) { *why = "a state that does not have the variables of the first"; xfree(body); return 0; }
+        } else at = n;
+        names[at] = name, vals[at] = v, n++;
+        q = *stop ? stop + 1 : stop;
+    } while (*q);
+    xfree(body);
+    *got = n;
+    return 1;
+}
+
+int manyan_itf_from_text(const char *output, const char *dir, const char **why) {
+    static const char *const marks[] = {"The behavior up to this point is:\n", "The following behavior constitutes a counter-example:\n", "is violated by the initial state:\n"};
+    const char *at = NULL;
+    for (int i = 0; i < 3; i++) {
+        const char *m = strstr(output, marks[i]);
+        if (m && (!at || m + strlen(marks[i]) < at)) at = m + strlen(marks[i]);
+    }
+    *why = NULL;
+    if (!at) return 0;
+    const char *dead = strstr(output, "Deadlock reached.");
+    int index = dead && dead < at ? 0 : 1, n = 0, loop = -1, cols = 0, cap = 1;
+    for (const char *q = at; (q = strstr(q, "/\\ ")); q += 3) cap++;   /* more variables than any state has */
+    const char **names = NEWN(const char *, cap);
+    Value ***st = NULL;
+    for (const char *p = at; *p;) {
+        while (*p == '\n') p++;
+        if (!strncmp(p, "Back to state ", 14)) { loop = atoi(p + 14) - 1; break; }
+        int header = !strncmp(p, "State ", 6);
+        if (!header && n) break;
+        const char *line_end = text_line_end(p);
+        if (header && line_end - p >= 10 && !strncmp(line_end - 10, "Stuttering", 10)) { loop = n - 1; break; }
+        const char *body = header && *line_end ? line_end + 1 : header ? line_end : p, *end = body;
+        while (*end && !text_blank(end)) end = text_line_end(end), end += *end == '\n';
+        Value **vals = memset(NEWN(Value *, cap), 0, sizeof(Value *) * (size_t)cap);
+        int got = 0;
+        if (!text_state(body, end, cols, names, vals, &got, why)) return -1;
+        if (n && got != cols) { *why = "a state that does not have the variables of the first"; return -1; }
+        cols = got;
+        st = xrealloc(st, sizeof *st * (size_t)(n + 1));
+        st[n++] = vals;
+        p = end;
+    }
+    if (!n) { *why = "a counterexample with no state"; return -1; }
+    ItfCol *columns = NEWN(ItfCol, cols);
+    for (int v = 0; v < cols; v++) {
+        columns[v] = (ItfCol){names[v], NULL, NEWN(Value *, n), 0};
+        for (int i = 0; i < n; i++) columns[v].vals[i] = st[i][v];
+    }
+    Buf b = {0};
+    itf_document(&b, columns, cols, n, loop, 0, "Created by Manyan from a checker's text");
+    itf_files(&b, dir, index);
+    xfree(b.s);
+    return 1;
 }
 
 static SVal *sym_gen(Expr *e, SCtx sc) {
@@ -59150,7 +59394,7 @@ static void reset_check(void) {
     Z(sym_cinit); Z(at_mark); Z(infos); Z(ninfos); Z(capinfos); Z(level_busy); Z(nlevel_busy);
     Z(sym_witnesses); Z(nsym_witnesses); Z(sym_failed); Z(nsym_failed); Z(asg_unknown); Z(asg_depth);
     Z(asg_env); Z(nasg_env); Z(asg_env_cap); Z(sym_enableds); Z(nsym_enableds); Z(sym_enabled_query);
-    Z(sym_run_dir); Z(sym_negated); Z(sym_disabled); Z(ty_bind); Z(ty_nvars); Z(ty_trail); Z(ty_ntrail);
+    Z(itf_dir); Z(itf_typed); Z(itf_count); Z(sym_negated); Z(sym_disabled); Z(ty_bind); Z(ty_nvars); Z(ty_trail); Z(ty_ntrail);
     Z(tc_unwind); Z(tc_status); Z(tp_toks); Z(tp_n); Z(tp_memo); Z(tp_memoized); Z(tc_entries);
     Z(tc_nentries); Z(tc_capentries); Z(tc_frames); Z(tc_nframes); Z(tc_solver); Z(tc_frame); Z(tc_env);
     Z(tc_nenv); Z(tc_cached); Z(tc_cached_path); Z(tc_at); Z(tc_made); Z(gen_types); Z(ngen_types);
@@ -59657,7 +59901,7 @@ static int check_model(const ManyanOptions *o) {
     if (o->length < 0) { fprintf(stderr, "manyan: -length must be non-negative\n"); return MANYAN_ERROR; }
     sym_length = o->length_given ? o->length : (o->length ? o->length : 10);
     sym_max_error = o->max_error > 0 ? o->max_error : 1;
-    sym_run_dir = o->symbolic ? o->run_dir : NULL;
+    itf_dir = o->run_dir, itf_typed = o->symbolic;
     if (coverage >= 0 && !o->symbolic && !cov_start()) {
         message(1001, M_ERROR, "%s", OUT_OF_MEMORY);
         return MANYAN_ERROR;

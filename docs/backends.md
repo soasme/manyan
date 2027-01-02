@@ -226,8 +226,10 @@ option goes through as written, except:
   `states/` in the current directory;
 - `-Dk=v` is refused: TLC takes it before its class name, not after. Set
   `JAVA_TOOL_OPTIONS=-Dk=v` for a Java checker;
+- `-run-dir` means what it means to Manyan (see
+  [below](#options-that-depend-on-the-checker)), and is not passed on;
 - these are Manyan's own and refused: `-coordinator`, `-join`, `-jit`,
-  `-symbolic`, `-length`, `-cinit`, `-max-error`, `-run-dir`, `-typecheck`,
+  `-symbolic`, `-length`, `-cinit`, `-max-error`, `-typecheck`,
   `-lint`, `-fmt`, `-allow-io`, `-vacuity`, `-strict`, `-minimize`,
   `-stack`, `-integers`, `-validateTrace`, `-mcp`, `-result`, `-timeout`,
   `-memory`.
@@ -246,6 +248,31 @@ An option TLC has that Manyan does not is passed on, and the checker answers
 for it. A checker may refuse an option that TLC takes: tlc-rs
 and bbcvc-tla-rs run a part of TLC's, and say so.
 
+#### Options that depend on the checker
+
+| Manyan | TLC, tlc-rs, bbcvc-tla-rs | Apalache | any other checker |
+|---|---|---|---|
+| `-length N` | refused | `--length=N`: a bounded symbolic search (10 if you give none) | refused |
+| `-run-dir DIR` | write the counterexample to `DIR` as ITF, translated from the text the checker prints | `--run-dir=DIR`: Apalache's own ITF, as it wrote it | refused |
+
+With `-run-dir DIR`, Manyan reads the first counterexample in the checker's
+output, as TLC prints it, and writes `violation1.itf.json` and
+`violation.itf.json` to `DIR`, or `violation0.itf.json` for a deadlock, as
+`-run-dir` of Manyan's own search does ([manual.md](manual.md#counterexamples-in-itf)):
+the same states for the same model as Manyan's own search writes, but for the
+constants, which the text does not have. The text has no types, so each value is read by its shape: a
+record `[a |-> 1]` is an object, `(k :> v @@ ...)` a `#map`, `{...}` a `#set`,
+`<<...>>` a list, an integer a `#bigint`, and a name a string; the
+variables are in the order the checker printed them. A lasso's `Back to state
+K` is `"loop": K - 1`, and `Stuttering` is a loop to the last state. The
+checker's output, its status and its own files are unchanged. A counterexample
+that Manyan cannot read (a value it does not know, a state with other
+variables than the first) is not written, and standard error
+says why: `manyan: the counterexample is not written to DIR: the text of tlc
+has a value it does not know`. Apalache writes its ITF to `DIR` itself, and
+Manyan does not touch it. `-run-dir` is from where `manyan` is run, also for
+a spec in another directory.
+
 ### Apalache
 
 Apalache checks symbolically, as `manyan -symbolic` does, and takes these:
@@ -258,7 +285,7 @@ Apalache checks symbolically, as `manyan -symbolic` does, and takes these:
 | `-inv NAMES` | `--inv=NAMES`: operator names, as `Inv` or `InvA,InvB`; Manyan's `-inv` also takes an expression, which Apalache cannot |
 | `-cinit NAME` | `--cinit=NAME` |
 | `-max-error N` | `--max-error=N` |
-| `-run-dir DIR` | `--run-dir=DIR` |
+| `-run-dir DIR` | `--run-dir=DIR`: Apalache writes its ITF there, and Manyan leaves it |
 | `-symbolic` | nothing: it is always symbolic |
 
 Anything else is refused, `-workers` and `-metadir` among them. The module

@@ -4536,8 +4536,9 @@ static BkChecker bk_resolve(const char *dir, const char *name, const char *versi
     return bk_obtain(dir, name, version, release, sha);
 }
 
-/* Manyan's own: no other checker has them. */
-static const char *const bk_own[] = {"-coordinator", "-join", "-partitions", "-jit", "-jit-check", "-comp", "-symbolic", "-length", "-cinit", "-max-error", "-run-dir", "-typecheck", "-lint", "-fmt", "-allow-io", "-vacuity",
+/* Manyan's own: no other checker has them. -run-dir is too, but a TLC-family
+   run gives it meaning (BkAsked); another checker is refused it. */
+static const char *const bk_own[] = {"-coordinator", "-join", "-partitions", "-jit", "-jit-check", "-comp", "-symbolic", "-length", "-cinit", "-max-error", "-typecheck", "-lint", "-fmt", "-allow-io", "-vacuity",
     "-strict", "-minimize", "-stack", "-integers", "-validateTrace", "-mcp", "-result", "-timeout", "-memory", "-fpwidth", "-fpstop", NULL};
 
 /* Apalache's spelling of what Manyan's flags mean there; "" takes the flag and
@@ -4547,6 +4548,10 @@ static const struct { const char *flag; int arity; const char *to; } bk_apalache
     {"-cinit", 1, "--cinit=%s"}, {"-max-error", 1, "--max-error=%s"}, {"-run-dir", 1, "--run-dir=%s"}, {"-symbolic", 0, ""}};
 
 typedef struct { char **v; int n; } BkArgs;
+
+/* What a TLC-family run is asked that its command line has no word for: the
+   directory its counterexample is written to in ITF (-run-dir). */
+typedef struct { const char *run_dir; } BkAsked;
 static void bk_push(BkArgs *a, const char *s) {
     a->v = cli_realloc(a->v, sizeof *a->v * (size_t)(a->n + 2));
     a->v[a->n++] = cli_strdup(s), a->v[a->n] = NULL;
@@ -4556,7 +4561,7 @@ static void bk_push(BkArgs *a, const char *s) {
    mean to it, and what follows a -- as written. A flag it has no counterpart for ends the run here, exit 255.
    family: 1 takes TLC's command line, 2 is Apalache's, 0 has only what its
    checker.json says, and -config. The last argument is the module. */
-static BkArgs bk_translate(const char *name, int family, CliJson *run, int argc, char **argv, const char *tmp, int *scan) {
+static BkArgs bk_translate(const char *name, int family, CliJson *run, int argc, char **argv, const char *tmp, int *scan, BkAsked *asked) {
     BkArgs a = {0};
     const char *config = NULL, *metadir = NULL, *spec = argc ? argv[argc - 1] : NULL;
     if (!spec || *spec == '-') bk_die("%s: no module to check", name);
@@ -4575,6 +4580,11 @@ static BkArgs bk_translate(const char *name, int family, CliJson *run, int argc,
         if (family == 1) {
             if (*f != '-') {   /* an option's value, as -config MDP.cfg's (#324) */
                 bk_push(&a, f);
+                continue;
+            }
+            if (!strcmp(f, "-run-dir")) {
+                if (i + 1 >= argc - 1) bk_die("%s takes an argument", f);
+                asked->run_dir = argv[++i];
                 continue;
             }
             for (int k = 0; bk_own[k]; k++) if (!strcmp(f, bk_own[k])) bk_die("%s is Manyan's own, which %s has no counterpart of; nothing was run", f, name);
@@ -4651,7 +4661,7 @@ static int bk_status(const char *name, int family, int status, int deadlock) {
 
 /* argv run, its output going on as it comes; with scan, its last lines are
    kept for the caller, in tail. The exit status, minus the signal for a signal. */
-static int bk_exec(char **argv, int scan, char tail[8192]) {
+static int bk_exec(char **argv, int scan, char tail[8192], CliBuf *all) {
     int fd[2] = {-1, -1};
     if (scan && pipe(fd)) bk_die("cannot make a pipe");
     fflush(NULL);
@@ -4678,6 +4688,7 @@ static int bk_exec(char **argv, int scan, char tail[8192]) {
         close(fd[1]);
         char chunk[4096];
         for (ssize_t got; (got = read(fd[0], chunk, sizeof chunk)) > 0;) {
+            if (all) put(all, chunk, (size_t)got);
             fwrite(chunk, 1, (size_t)got, stdout), fflush(stdout);
             if (n + (size_t)got > 8191) {
                 size_t drop = n + (size_t)got - 8191;
@@ -4792,7 +4803,7 @@ static char *bk_links(const char *links, const char *dir, const char *spec) {
    working directory, in the one the checker will have. What follows -- is the
    checker's, as written. */
 static void bk_absolute(char **v, int n) {
-    static const char *const paths[] = {"-config", "-metadir", "-userFile", "-recover", "-dump", NULL};
+    static const char *const paths[] = {"-config", "-metadir", "-userFile", "-recover", "-dump", "-run-dir", NULL};
     for (int i = 0; i + 1 < n && strcmp(v[i], "--"); i++) {
         if ((!cli_casecmp(v[i], "-dumpTrace") || !cli_casecmp(v[i], "-loadTrace")) && i + 2 < n) {   /* FORMAT FILE, in any case as TLC takes them */
             v[i + 2] = bk_abs(v[i + 2]), i += 2;
@@ -4883,7 +4894,9 @@ static int bk_run(int argc, char **argv) {
     CliJson *words = single && !family ? command : !single && run && run->kind == 'a' ? run : NULL;
     if (bk_in(bk_linked, name) && bk_has_modules(dir)) av[argc - 1] = bk_links(tmp, dir, spec);
     if (enter && chdir(dir)) bk_die("cannot enter %s", dir);
-    BkArgs a = bk_translate(name, family, words, argc - 3, av + 3, tmp, &scan);
+    BkAsked asked = {0};
+    BkArgs a = bk_translate(name, family, words, argc - 3, av + 3, tmp, &scan, &asked);
+    scan |= family == 1 && asked.run_dir;   /* its output is kept for the counterexample */
     int prefix = 0;   /* the run's leading words, as bk_translate puts them first */
     for (int i = 0; !family && words && i < words->n && words->v[i]->kind == 's' && words->v[i]->s[0] != '-' && !strchr(words->v[i]->s, '{'); i++) prefix++;
     if (strcmp(name, "tlc")) bk_give_library(name, dir, &a, prefix);
@@ -4909,7 +4922,11 @@ static int bk_run(int argc, char **argv) {
     bk_warn_exit(&c);
     fprintf(stderr, "manyan: running %s %s\n", name, c.version);
     char tail[8192] = "";
-    int status = bk_exec(args, scan, tail);
+    CliBuf all = {0};
+    int status = bk_exec(args, scan, tail, asked.run_dir ? &all : NULL);
+    const char *why = NULL;
+    if (family == 1 && asked.run_dir && status > 0 && manyan_itf_from_text(all.s ? all.s : "", asked.run_dir, &why) < 0)
+        fprintf(stderr, "manyan: the counterexample is not written to %s: the text of %s has %s\n", asked.run_dir, name, why);
     return bk_status(name, family, status, scan && strstr(tail, "The outcome is: Deadlock"));
 }
 
