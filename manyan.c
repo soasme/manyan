@@ -28070,19 +28070,32 @@ typedef struct LyShape {
 
 static void ly_shape_free(LyShape *s);
 
-/* v among the values of a shape's atom, or of the one it becomes: the distinct ones kept, found again when the list has doubled. */
+/* v among the values of a shape's atom, or of the one it becomes: the distinct ones kept, found again when the list has doubled.
+   Values TLC does not compare (an integer and a string) are not ordered: the shape then has no layout. */
 static void ly_keep(LyShape *s, Value *v) {
     if (s->over) return;
     list_add(&s->v, v);
     if (s->v.n < s->room) return;
-    Value *r = mk_set(s->v.n);
-    memcpy(r->u.set.elems, s->v.v, sizeof(Value *) * (size_t)s->v.n);
-    s->v.n = set_normalize(r)->n;
-    memcpy(s->v.v, r->u.set.elems, sizeof(Value *) * (size_t)s->v.n);
-    s->room = 2 * s->v.n > 1024 ? 2 * s->v.n : 1024;
-    if (s->v.n <= LY_ATOM_MAX) return;
-    s->over = 1, s->v.n = 0;
-    if (s->kind == LY_ATOM) s->kind = -1;
+    EvalState es = eval_save();
+    sigjmp_buf here, *was = handler;
+    int silent = silent_errors;
+    volatile int n = s->v.n;
+    handler = &here, silent_errors = 1;
+    if (sigsetjmp(here, 0)) eval_restore(es), error_reset(), n = -1;
+    else {
+        Value *r = mk_set(s->v.n);
+        memcpy(r->u.set.elems, s->v.v, sizeof(Value *) * (size_t)s->v.n);
+        n = set_normalize(r)->n;
+        memcpy(s->v.v, r->u.set.elems, sizeof(Value *) * (size_t)n);
+    }
+    handler = was, silent_errors = silent;
+    if (n < 0 || n > LY_ATOM_MAX) {
+        s->over = 1, s->v.n = 0;
+        if (n > 0 || s->kind == LY_ATOM) s->kind = -1;
+        return;
+    }
+    s->v.n = n;
+    s->room = 2 * n > 1024 ? 2 * n : 1024;
 }
 
 static void ly_see(LyShape *s, Value *v) {
