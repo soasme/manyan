@@ -1132,6 +1132,9 @@ structure Module where
   vars : List String := []
   defs : List (String × List String × Expr) := []
   assumes : List Expr := []
+  /-- Of each assumption, how many definitions, and which constants and variables, are before it
+  (none, where a module has been joined to others: all of them). -/
+  assumeAt : List (Nat × List String) := []
   arities : List (String × Nat) := []   -- of the constants declared Op(_, _)
   /-- The names of its `LOCAL` definitions. -/
   locals : List String := []
@@ -1281,6 +1284,7 @@ partial def moduleP (scope : List (String × String) := []) (path := "") : P (Mo
           { n with extends_ := m.extends_ ++ n.extends_, consts := m.consts ++ n.consts, vars := m.vars ++ n.vars,
                    declAt := m.declAt ++ n.declAt.map fun (x, k) => (x, m.defs.length + k),
                    defs := m.defs ++ n.defs, surface := m.surface ++ n.surface,
+                   assumeAt := n.assumeAt.map fun (k, ds) => (m.defs.length + k, m.consts ++ m.vars ++ ds),
                    instances := m.instances ++ n.instances.map fun i => { i with after := m.defs.length + i.after } }
         let n := within n
         inner := inner ++ n :: ns.map within
@@ -1304,11 +1308,12 @@ partial def moduleP (scope : List (String × String) := []) (path := "") : P (Mo
         let x ← ident
         let _ ← next
         m := { m with theorems := m.theorems ++ [x] }
-        m := { m.define x [] (← expr) with assumes := m.assumes ++ [.name x] }
+        m := { m.define x [] (← expr) with assumes := m.assumes ++ [.name x],
+                                           assumeAt := m.assumeAt ++ [(m.defs.length + 1, m.consts ++ m.vars)] }
       else
         let e := lower (← expr)
         assumed := assumed ++ [(m.defs.length, e)]
-        m := { m with assumes := m.assumes ++ [e] }
+        m := { m with assumes := m.assumes ++ [e], assumeAt := m.assumeAt ++ [(m.defs.length, m.consts ++ m.vars)] }
     | .id "THEOREM" | .id "LEMMA" | .id "PROPOSITION" | .id "COROLLARY" =>
       outsideRecursion recursive m "a THEOREM"
       -- ref checks no proofs: the statement and its proof are skipped, up to a token
