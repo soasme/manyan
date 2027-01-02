@@ -1,26 +1,26 @@
 #!/usr/bin/env node
-// Runs the manyan release binary for this platform, which the package carries,
-// with the arguments, streams, exit status and signals passed through.
+// Runs the manyan release binary of this platform's package, with the
+// arguments, streams, exit status and signals passed through.
 import { spawn } from "node:child_process";
 import { chmodSync } from "node:fs";
 import { constants } from "node:os";
-import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
 
-const builds = {
-  "linux x64": "linux-x86_64",
-  "linux arm64": "linux-arm64",
-  "darwin x64": "macos-x86_64",
-  "darwin arm64": "macos-arm64",
-  "win32 x64": "windows-x86_64",
-  "win32 arm64": "windows-x86_64",   // emulated, as the release ships it
-};
-const build = builds[`${process.platform} ${process.arch}`];
-if (!build) {
-  console.error(`manyan: no build for ${process.platform} ${process.arch}`);
+const require = createRequire(import.meta.url);
+const { arch, platform } = process;
+// Windows on ARM runs the x86_64 build, emulated, as the release ships it.
+const name = `@soasme/manyan-cli-${platform}-${platform === "win32" && arch === "arm64" ? "x64" : arch}`;
+let exe;
+try {
+  exe = require.resolve(`${name}/bin/manyan${platform === "win32" ? ".exe" : ""}`);
+} catch {
+  const { version } = require("./package.json");
+  console.error(`manyan: ${name} is not installed, and it is the package of ${platform} ${arch}.\n` +
+    `Install it with: npm install ${name}@${version}\n` +
+    `(npm skips it under --no-optional or --omit=optional; linux, macOS and Windows on x64 and arm64 have one.)`);
   process.exit(1);
 }
-const exe = fileURLToPath(new URL(`bin/${build}/manyan${process.platform === "win32" ? ".exe" : ""}`, import.meta.url));
-if (process.platform !== "win32") {
+if (platform !== "win32") {
   try { chmodSync(exe, 0o755); } catch { /* another user's install: as packed */ }
 }
 

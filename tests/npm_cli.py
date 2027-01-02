@@ -2,10 +2,13 @@
 
 usage: npm_cli.py DIST
 
-Stages the package from DIST's archives (npm/stage.py), packs it, installs it
-into a scratch prefix, and compares it with the binary it carries: -version,
-a check that ends in a violation, and, but on Windows, one whose configuration is
-standard input."""
+Stages the packages from DIST's archives (npm/stage.py) and packs each. The
+main package must be small and hold no binary. It and this platform's package
+are installed into an empty project from the tarballs, offline, and `npx manyan`
+is compared with the binary the platform package carries: -version, a check that
+ends in a violation, and, but on Windows, one whose configuration is standard
+input. Installed alone, it says which package is missing."""
+import json
 import platform
 import shutil
 import subprocess
@@ -15,6 +18,9 @@ import tempfile
 import zipfile
 from pathlib import Path
 import tmpdirs  # noqa: E402,F401  (#1744)
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "npm"))
+import stage  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 MODEL = "---- MODULE D ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = x + 1\nInv == x < 3\n====\n"
@@ -52,38 +58,65 @@ def missing(dist, directory):
     return sorted(n for n in wanted if not (directory / n).is_file())
 
 
+def npm_install(npm, project, *packages, omit=False):
+    """Installs PACKAGES (tarballs) into PROJECT from disk alone."""
+    project.mkdir()
+    (project / "package.json").write_text("{}")
+    subprocess.run([npm, "install", "--offline", "--silent", "--no-audit", "--no-fund", *(["--omit=optional"] if omit else []),
+                    *map(str, packages)], cwd=project, check=True)
+
+
 def main(dist):
-    npm = shutil.which("npm")
+    npm, npx = shutil.which("npm"), shutil.which("npx")
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
-        package = tmp / "package"
-        subprocess.run([sys.executable, str(ROOT / "npm" / "stage.py"), dist, str(package), "--some"], check=True)
-        subprocess.run([npm, "pack", "--silent", str(package)], cwd=tmp, check=True, stdout=subprocess.DEVNULL)
-        tarball = next(tmp.glob("*.tgz"))
-        prefix = tmp / "prefix"
-        subprocess.run([npm, "install", "--silent", "--no-audit", "--no-fund", "--prefix", str(prefix), str(tarball)],
-                       cwd=tmp, check=True)
-        installed = prefix / "node_modules" / ".bin" / ("manyan.cmd" if platform.system() == "Windows" else "manyan")
-        system = build().split("-")[0]
-        native = prefix / "node_modules" / "@soasme" / "manyan-cli" / "bin" / build() / (
-            "manyan.exe" if system == "windows" else "manyan")
-        (tmp / "D.tla").write_text(MODEL)
-        (tmp / "D.cfg").write_text("INIT Init\nNEXT Next\nINVARIANT Inv\n")
-        cfg = (tmp / "D.cfg").read_text()
+        staged = tmp / "staged"
+        subprocess.run([sys.executable, str(ROOT / "npm" / "stage.py"), dist, str(staged), "--some"], check=True)
+        tarballs = {}
+        for package in sorted(staged.iterdir()):
+            subprocess.run([npm, "pack", "--silent", str(package)], cwd=tmp, check=True, stdout=subprocess.DEVNULL)
+            tarballs[package.name] = next(tmp.glob(f"soasme-{package.name}-*.tgz"))
+        failed = []
+        for name, tarball in tarballs.items():
+            print(f"{name:32} {tarball.stat().st_size:>10} bytes")
+        # the main package is the launcher alone, and lists each platform package at its version
+        main_package = json.loads((staged / "manyan-cli" / "package.json").read_text())
+        with tarfile.open(tarballs["manyan-cli"]) as t:
+            files = sorted(m.name for m in t.getmembers())
+        if tarballs["manyan-cli"].stat().st_size > 100_000 or files != ["package/LICENSE", "package/README.md", "package/manyan.js", "package/package.json"]:
+            failed.append(f"the main package is {tarballs['manyan-cli'].stat().st_size} bytes of {files}")
+        for name, version in main_package["optionalDependencies"].items():
+            platform_package = json.loads((staged / name.split("/")[1] / "package.json").read_text())
+            if (version != main_package["version"] or platform_package["version"] != version
+                    or not platform_package["os"] or not platform_package["cpu"]):
+                failed.append(f"{name}: {version}, {platform_package}")
+        target = f"manyan-cli-{stage.target(build())}"
+        host = staged / target
+        native = host / "bin" / ("manyan.exe" if build().startswith("windows") else "manyan")
+        project = tmp / "project"
+        npm_install(npm, project, tarballs["manyan-cli"], tarballs[target])
+        (project / "D.tla").write_text(MODEL)
+        (project / "D.cfg").write_text("INIT Init\nNEXT Next\nINVARIANT Inv\n")
+        cfg = (project / "D.cfg").read_text()
         cases = [(["-version"], "", 0), (["D"], "", 12)]
         # Cygwin opens no native parent's pipe as /dev/stdin, under npm or not.
-        if system != "windows":
+        if not build().startswith("windows"):
             cases.append((["D", "-config", "/dev/stdin"], cfg, 12))
-        failed = []
         for args, stdin, status in cases:
-            ours, theirs = run([str(installed), *args], tmp, stdin), run([str(native), *args], tmp, stdin)
+            ours, theirs = run([npx, "--no-install", "manyan", *args], project, stdin), run([str(native), *args], project, stdin)
             if ours != theirs or ours[0] != status:
                 failed.append(f"{args}: {ours}\n  the binary: {theirs}")
         if absent := missing(dist, native.parent):
             sys.exit(f"npm command line: not beside the binary: {absent}")
+        # without its platform package (npm --omit=optional), it says which and how to install it
+        bare = tmp / "bare"
+        npm_install(npm, bare, tarballs["manyan-cli"], omit=True)
+        done = subprocess.run([npx, "--no-install", "manyan", "-version"], cwd=bare, capture_output=True, text=True)
+        if done.returncode != 1 or f"@soasme/{target}@{main_package['version']}" not in done.stderr or done.stdout:
+            failed.append(f"no platform package: {done.returncode} {done.stdout!r} {done.stderr!r}")
     for line in failed:
         print("FAIL", line)
-    print(f"npm command line           {len(cases) - len(failed)}/{len(cases)}")
+    print(f"npm command line           {len(cases) + 1 - len(failed)}/{len(cases) + 1}")
     return 1 if failed else 0
 
 

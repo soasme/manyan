@@ -459,7 +459,7 @@ uv tool install manyan''')}
 
 <h2 id="npm">3. From npm</h2>
 {_code("bash", "npx @soasme/manyan-cli DieHard  # the binary")}
-<p>The command, as the release has it. For a web page or Node.js, add the WebAssembly package:</p>
+<p>The command, as the release has it. npm installs only the binary of your platform, from an optional package such as <code>@soasme/manyan-cli-linux-x64</code>, so do not install with <code>--no-optional</code>. For a web page or Node.js, add the WebAssembly package:</p>
 {_code("bash", "npm install @soasme/manyan")}
 <p>Manyan compiled to WebAssembly, for a web page or Node.js, on files given in memory. It runs one worker, as WebAssembly cannot fork. The <a href="{{ROOT}}playground/">Playground</a> runs it.</p>
 
