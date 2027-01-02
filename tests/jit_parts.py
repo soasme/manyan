@@ -4,9 +4,11 @@ usage: jit_parts.py ENGINE
 
 A spec of many actions, each lowered, is run with the engine and with -jit
 (its build waited for, its files kept). -jit must end with the engine's
-counts, with every action compiled, and where the machine has two processors
-the build must be of several parts, each a C file of its own, none calling a
-function another defines but the library's own. Exit 1 if a case fails.
+counts, with every action compiled and the successors' fingerprint written
+as code (each variable has few bits), and where the machine has two
+processors the build must be of several parts, each a C file of its own,
+none calling a function another defines but the library's own. -jit-check
+must end with the engine's counts too. Exit 1 if a case fails.
 """
 import os
 import re
@@ -78,6 +80,11 @@ def main():
                 twice = [n for n, fs in defined.items() if len(fs) > 1]
                 if twice:
                     bad.append(f"defined in two parts: {twice[:3]}")
+        if parts and not any(re.search(r"^uint64_t fp_words\(", f.read_text(), re.M) for f in parts[-1]):
+            bad.append("the build has no fingerprint of successors, though each variable has few bits")
+        code, out, err = run(engine, d, ["-jit-check"], env)   # each successor's fingerprint, and each action's, compared with the engine's
+        if code != base[0] or COUNTS.findall(out) != COUNTS.findall(base[1]):
+            bad.append(f"-jit-check ended with {code}, {COUNTS.findall(out)}")
         for b in bad:
             print(f"jit_parts: {b}")
         print(f"jit_parts: {len(parts[-1]) if parts else 0} parts: {'ok' if not bad else 'failed'}")
