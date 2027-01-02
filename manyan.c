@@ -30203,10 +30203,10 @@ static LyPlace ly_place(Ln *x) {
 /* The evaluations the engine does for lowered code, kept by their inputs'
    ids (or Booleans' or integers' values), as words of 32 bits, a slot
    width keys and a value, empty where the value is LY_MEMO_NONE. Many
-   states hold one history, so the same key is asked again (by 2 of 3 of
+   states hold one history, so the same key is asked again (by half of
    the asks in MCSequential), and a node whose entries are not asked again
-   is not kept: its table is dropped once it has as many entries as
-   LY_MEMO_TRIAL, and not 1 in LY_MEMO_HITS of the asks since found one. */
+   is not kept: its table is dropped once it has LY_MEMO_TRIAL entries, and
+   doubled trials after, if fewer than 1 in LY_MEMO_HITS of its asks found one. */
 #define LY_MEMO_NONE INT32_MIN
 #define LY_MEMO_TRIAL 4096
 #define LY_MEMO_HITS 8
@@ -32394,12 +32394,12 @@ static int ly_expand(StateId idx, int a) {
     int added = counted && !naction_constraints && !npicked_explored && !layout_checking && ly_invariants_lower();
     int checks = nconstraints + ninvariants, before = !ly_seen_first();   /* the constraints before the lookup */
     Value **st = NEWN(Value *, nvars);
+    /* A successor's fingerprint, when it is asked: one outside the model
+       whose invariants hold is only counted, and needs none. */
+#define LY_FP() (has_fp ? fp : (has_fp = 1, fp = ly_fp(j)))
     for (int j = 0; j < ly_nout; j++) {
-        /* Its fingerprint, when it is asked: a successor outside the model
-           whose invariants hold is only counted, and needs none. */
         uint64_t fp = 0;
         int has_fp = 0;
-#define LY_FP() (has_fp ? fp : (has_fp = 1, fp = ly_fp(j)))
         /* As next_emit: each step's action properties, whatever it reaches */
         int steps = !counted || !naction_props || ly_checks(j, checks, checks + naction_props, 1) == 1;
         int in = before && added && steps ? ly_checks(j, 0, nconstraints, 0) : -1;
@@ -32433,6 +32433,7 @@ static int ly_expand(StateId idx, int a) {
         emit_fp_known = 0, ly_emit_words = NULL, ly_emit_vals = NULL;
         if (stop) break;
     }
+#undef LY_FP
     memset(succ, 0, sizeof(Value *) * (size_t)nvars);
     return 1;
 }
