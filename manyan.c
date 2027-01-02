@@ -28740,12 +28740,12 @@ static uint64_t lid_enc_hash(Value *v) {
     return fmix(h);
 }
 
+static Buf lid_other;
+
 static int lid_same_enc(int id) {   /* id's encoding is lid_buf's */
-    Buf b = {0};
-    encode(&b, lid_v[id]);
-    int r = b.n == lid_buf.n && !memcmp(b.s, lid_buf.s, b.n);
-    xfree(b.s);
-    return r;
+    lid_other.n = 0;
+    encode(&lid_other, lid_v[id]);
+    return lid_other.n == lid_buf.n && !memcmp(lid_other.s, lid_buf.s, lid_buf.n);
 }
 
 static void lid_put(int *tab, uint64_t h, int id) {
@@ -32625,7 +32625,7 @@ static void layout_lower_report(void) {
    check starts, free_check having let go of what they held. */
 static void layout_reset(void) {
 #define LZ(x) memset(&(x), 0, sizeof(x))
-    LZ(ly_buf); LZ(ly_unpacking); LZ(lid_buf); LZ(ly_read_buf); LZ(ly_record); LZ(ly_cmp_a); LZ(ly_cmp_b); LZ(init_cmp_a); LZ(init_cmp_b);
+    LZ(ly_buf); LZ(ly_unpacking); LZ(lid_buf); LZ(lid_other); LZ(ly_read_buf); LZ(ly_record); LZ(ly_cmp_a); LZ(ly_cmp_b); LZ(init_cmp_a); LZ(init_cmp_b);
     LZ(ly_storing); LZ(ly_capstore); LZ(ly_unpack_w); LZ(ly_capunpack);
     LZ(layout_store); LZ(layout_checking); LZ(layout_lowering); LZ(ly_inferring); LZ(ly_infer_from); LZ(ly_infer_tick); LZ(layout_comparing); LZ(layouts); LZ(layout_why); LZ(layout_from); LZ(ly_dirty); LZ(ly_unrolled); LZ(ly_unrolls); LZ(ly_uses); LZ(ly_free_at); LZ(ly_widened);
     LZ(ly_checked); LZ(ly_misses); LZ(ly_wrong); LZ(ly_badhash); LZ(ly_emit_words); LZ(ly_emit_vals); LZ(ly_woff);
