@@ -156,9 +156,9 @@ No row is counted on an older definition alone. Every one of the 49 has a theore
 ### Checked and found sound
 
 - Whole library on this tree: no axiom beyond the three, no `sorryAx`, no `native_decide`, no `unsafe` and no `@[extern]` under `lean/Manyanlib`. The one `implemented_by` in the sources is in a comment (`Audit.lean:94`). `decide +kernel` appears 103 times and is kernel evaluation, not the compiler.
-- The ported logic. I compared `Spec/Logic.lean` with `PredicateLogic.thy`, `SetTheory.thy`, `Functions.thy`, `Integers.thy`, `IntegerArithmetic.thy`, `IntegerDivision.thy`, `Tuples.thy`, `Strings.thy` and `CaseExpressions.thy` of tlapm: `eq_reflection`, `eqTrueI`, `condI`, `eqBoolean`, `chooseI`, `choose_det`, the set axioms (`extension`, `UNION`, `SUBSET`, `setOfAll`, `subsetOf`, `infinity`, `foundation`), `DOMAIN`, `fapply`, `fcnIsAFcn`, `fcnEqual`, `FuncSet`, `ExtendedPeano`, `Succ`, `zero`, `intCplt`, the integer definitions of `addint`, `multint`, `leq`, `div`, `mod`, `less`, `Seq`, `Len`, `Append`, `emptySeq`, `Nibble`, `Char`, `String`, `Case` and `CaseOther` match. Three differences are deliberate. The constants `refl`, `eq_reflection`, `falseE`, `condI`, `eqBoolean` and `chooseI` are fields of `Model`, not of `Model.Axioms`. `falseE` is `FALSE ≠ TRUE`. `chooseI` is at the one sort of values, where Isabelle has it at every type.
-- The standard modules' operators in `preludeSrc` match `Sequences.tla`, `FiniteSets.tla` and `TLC.tla` of the TLA⁺ tools, including `Tail` with its `CASE s # << >> ->`. `^` is from the book and was not compared.
-- `make mutants-spec` catches what it was run on. I ran two of its 95 mutants on lean-fast: `<=> one way` broke `Facts.holds_iff`, and `CHOOSE of equivalent conditions may differ` broke `Arith.bChoose_congr` and `Models.axiomsAt`. Two mutants took 364 s with the closing rebuild.
+- The ported logic. The review compared `Spec/Logic.lean` with `PredicateLogic.thy`, `SetTheory.thy`, `Functions.thy`, `Integers.thy`, `IntegerArithmetic.thy`, `IntegerDivision.thy`, `Tuples.thy`, `Strings.thy` and `CaseExpressions.thy` of tlapm: `eq_reflection`, `eqTrueI`, `condI`, `eqBoolean`, `chooseI`, `choose_det`, the set axioms (`extension`, `UNION`, `SUBSET`, `setOfAll`, `subsetOf`, `infinity`, `foundation`), `DOMAIN`, `fapply`, `fcnIsAFcn`, `fcnEqual`, `FuncSet`, `ExtendedPeano`, `Succ`, `zero`, `intCplt`, the integer definitions of `addint`, `multint`, `leq`, `div`, `mod`, `less`, `Seq`, `Len`, `Append`, `emptySeq`, `Nibble`, `Char`, `String`, `Case` and `CaseOther` match. Three differences are deliberate. The constants `refl`, `eq_reflection`, `falseE`, `condI`, `eqBoolean` and `chooseI` are fields of `Model`, not of `Model.Axioms`. `falseE` is `FALSE ≠ TRUE`. `chooseI` is at the one sort of values, where Isabelle has it at every type.
+- The standard modules' operators in `preludeSrc` match `Sequences.tla`, `FiniteSets.tla` and `TLC.tla` of the TLA⁺ tools, including `Tail` with its `CASE s # << >> ->`. `^` is from the book and the review did not compare it.
+- `make mutants-spec` catches what it was run on. The review ran two of its 95 mutants on lean-fast: `<=> one way` broke `Facts.holds_iff`, and `CHOOSE of equivalent conditions may differ` broke `Arith.bChoose_congr` and `Models.axiomsAt`. Two mutants took 364 s with the closing rebuild.
 - #2156 changes no trusted file. Its 35 new `#assert_axioms` names exist, and 21 of them state `Spec.Model.den`. The other 14 are soundness statements of checkers (`*Ok?_sound`, `markedBelow_*`) and the two that say what the evaluator does not answer for an open `CHOOSE` (`ev_open`, `connective_or_open`). Its CI is skipped while it is a draft.
 
 ## Verification matrix
@@ -370,12 +370,13 @@ Goal: the evaluator's three answers each have an exact theorem, and the fragment
 **S5 Finite-domain enumeration (E).**
 - For each `SetE` the list `eval` enumerates has, in every model, exactly the members of the set (`ev_set_sound` for the fragment; the rest of the enumerators get theorems).
 - Where a budget cuts enumeration, the answer is `unknown` by a theorem, not by the code.
+- Done when each enumerator of a `SetE` has a theorem listed in the matrix row of its construct.
 
 **S6 Parser and the link to the source text (E, with R).** Depends on P0.7.
 - E: `Ref/Parse.lean` has no `partial` function on the path of `parseModules` (26 today). Each is a structural or well-founded function, or a fuel-bounded one with a theorem that the fuel is enough.
 - E: a relation `Parses : String → Module → Prop` written as an inductive definition of TLA⁺'s concrete syntax (the operator table, the layout rule for `/\` and `\/` columns, `LET`, `CASE`), and `parse_sound : parse s = .ok m → Parses s m`.
 - R: the layout rules of junction lists and the context-dependent operator table are not specified in a form a relation can hold. SANY's parser is the reference, and each rule needs a reading and a test set.
-- The 14,219 definitions in `tests/` are parsed and compared with SANY, as `make sem-sany` does.
+- The round trip of `make sem-print` (14,219 definitions of the specs in `tests/`) and the comparison of `make sem-sany` keep passing.
 
 **S7 Machine-checked apart from empirical (E).**
 - Every public statement about `manyan-sem`'s coverage cites `verification.json` levels. A sentence that says "tested against TLC" says `D` and not `P`.
@@ -386,21 +387,22 @@ Goal: the evaluator's three answers each have an exact theorem, and the fragment
 Goal: the search in Lean has one theorem whose premises say exactly when a pass means the property holds.
 
 **M1 Enumeration of initial states and successors (E).**
-- `Gen` is sound and complete against `den` for the fragment, in every model, under the budget. `genStates_M` and `states_M` exist for the fragment; the theorem is stated for the whole `Model`, including the constraints.
+- `Gen` is sound and complete against `den` for the fragment, in every model, under the budget. `genStates_M` and `states_M` exist for the fragment; the theorem is stated for the whole `Model`, including the constraints. Done when `verification.json` lists it with a statement that reaches `Spec.Model.den`, the `C` level of the enumeration row is `yes`, and the budget and fragment are in its assumptions.
 
 **M2 Reachability and invariants (E).** Depends on P0.2.
-- A pass on an invariant means every behavior of the SPECIFICATION keeps it, in the statement's own terms. The violated direction gives a finite prefix of a behavior of the SPECIFICATION.
+- A pass on an invariant means every behavior of the SPECIFICATION keeps it, in the statement's own terms. The violated direction gives a finite prefix of a behavior of the SPECIFICATION. Done when the 241 invariant lines of `proved as written` in `proofs.out` use the P0.2 theorems and the `P` level of the invariant row is `yes`.
 
 **M3 Deadlock (E).**
-- A definition of deadlock in `Spec` (a reachable state with no successor that is not a stuttering step), as TLC defines it, and both directions stated against it.
+- A definition of deadlock in `Spec` (a reachable state with no successor that is not a stuttering step), as TLC defines it, and both directions stated against it. Done when the 130 proved deadlock lines of `proofs.out` use them.
 
 **M4 Temporal properties, fairness and lasso counterexamples (E).**
 - `tableau_none` and `satisfiable_none` (`Ref/Tableau.lean`) give a soundness theorem for a pass. The statement is stated of `tden` for every property the check accepts, not only those of `tsemOk?` (F2).
 - A lasso counterexample satisfies the specification's fairness as `tden` reads it, and not the property. `validate_sound` is the Ref-level form.
+- Done when `proofsOut` in `verification.json` counts 0 property lines against `toLtl`, or those lines carry their own label and no claim of verification.
 - The liveness verdict may be cross-checked by Lasso's verified checker (#278). Lasso is not a dependency today. The bridge has to encode stuttering and `ENABLED`, and the toolchains differ (4.36 and 4.34).
 
 **M5 Counterexamples valid against the semantics (E).**
-- A reported counterexample is a behavior of the SPECIFICATION by `tsem`, for invariant, deadlock and property violations. The trace text the user sees is `Val.show` of its states.
+- A reported counterexample is a behavior of the SPECIFICATION by `tsem`, for invariant, deadlock and property violations. The trace text the user sees is `Val.show` of its states. Done when `Model.validate_sound` and the trace theorems are restated against `tsem`, and `tests/ref_spec.py` still passes.
 
 **M6 Exact conditions under which a pass implies the property (E).** Depends on P0.2, P0.3, M1, M4.
 - One theorem `check_sound`: if `check` reports the result `pass`, then for every model `M` with `Axioms` and `Fresh`, every behavior with `tsem` of the SPECIFICATION and the constraints satisfies every property and invariant. Its premises are the list of what the result depends on: the fragment, no universe, no `SYMMETRY`, no `VIEW`, the budget not hit, the constants as the configuration gives them. `manyan-sem model` prints `verified` only when they hold.
