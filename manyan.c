@@ -6217,120 +6217,24 @@ int manyan_module(const char *name, const char *text) {
     return 0;
 }
 
-/* The modules Apalache 0.63.0 has in its library, beside its own
-   (manyan-std.c gives Apalache, as TLC finds it on its class path): with
-   -symbolic and -typecheck, a module not found as a file is looked for
-   among them too. */
-static int apalache_library;
+/* The modules Apalache has in its library, beside its own (manyan-std.c gives
+   Apalache, as TLC finds it on its class path): a module not found as a file
+   is looked for among them. Variants is what Quint's TLA+ extends. Its
+   operators are the untyped ones: a variant is a record of one field, named
+   by its tag; the types are Apalache's, for -symbolic and -typecheck. */
 static const struct { const char *name, *text; } apalache_modules[] = {
     {"Variants",
-     "------------------------------- MODULE Variants -------------------------------\n"
-     "(**\n"
-     " * Operators on variants. Variants are a common programming pattern that allows\n"
-     " * one to mix records of various shapes into a single set, sequence,\n"
-     " * or a function.\n"
-     " *\n"
-     " * This module provides the default untyped implementation of the operators.\n"
-     " * Apalache treats these operators as typed, so it enforces type safety of\n"
-     " * variants.\n"
-     " *\n"
-     " * Igor Konnov, Informal Systems, 2021-2022\n"
-     " * Igor Konnov, konnov.phd, 2026\n"
-     " *)\n"
-     "\n"
-     "(**\n"
-     " * A representation of the unit type.\n"
-     " *\n"
-     " * Useful for defining variants that don't need to wrap any values. E.g., to\n"
-     " * define a type of primary colors `Red(UNIT) | Blue(UNIT) | Green(UNIT)`\n"
-     " *\n"
-     " * @type: UNIT;\n"
-     " *)\n"
+     "---- MODULE Variants ----\n"
+     "(** @type: UNIT; *)\n"
      "UNIT == \"U_OF_UNIT\"\n"
-     "\n"
-     "(**\n"
-     " * Wrap a value with a variant.\n"
-     " *\n"
-     " * @param rec a value\n"
-     " * @return the record wrapped in the variant type\n"
-     " *\n"
-     " * The type looks like follows, when __tagName == \"Tag\":\n"
-     " *\n"
-     " *   (Str, a) => Tag(a) | b\n"
-     " *)\n"
-     "Variant(__tagName, __value) ==\n"
-     "    \\* Default untyped implementation.\n"
-     "    \\* See the discussion in https://github.com/tlaplus/tlaplus/pull/1284\n"
-     "    [ t \\in { __tagName } |-> __value ]\n"
-     "\n"
-     "(**\n"
-     " * Filter a set of variants with the provided tag value.\n"
-     " *\n"
-     " * @param `S` a set of variants that are constructed with `Variant(...)`\n"
-     " * @param `tagValue` a constant string that is used to filter the set elements\n"
-     " * @return the set of elements of S that are tagged with `tagValue`.\n"
-     " *\n"
-     " * The type looks like follows, when __tagName == \"Tag\":\n"
-     " *\n"
-     " *   (Str, Set(Tag(a) | b)) => Set(a)\n"
-     " *)\n"
-     "VariantFilter(__tagName, __S) ==\n"
-     "    \\* default untyped implementation\n"
-     "    { __f[__tagName]: __f \\in { __e \\in __S: __tagName \\in DOMAIN __e } }\n"
-     "\n"
-     "(**\n"
-     " * Get the tag name that is associated with a variant.\n"
-     " *\n"
-     " * @param `variant` a variant that is constructed with `Variant(...)`\n"
-     " * @return the tag name associated with a variant\n"
-     " *\n"
-     " * Its type is as follows:\n"
-     " *\n"
-     " *   Variant(a) => Str\n"
-     " *)\n"
-     "VariantTag(__variant) ==\n"
-     "    \\* default untyped implementation\n"
-     "    CHOOSE __tag \\in DOMAIN __variant: TRUE\n"
-     "\n"
-     "(**\n"
-     " * Return the value associated with the tag, when the tag equals to __tagName.\n"
-     " * Otherwise, return __elseValue.\n"
-     " *\n"
-     " * @param `__tagName` the tag attached to the variant\n"
-     " * @param `__variant` a variant that is constructed with `Variant(...)`\n"
-     " * @param `__defaultValue` the default value to return, if not tagged with __tagName\n"
-     " * @return the value extracted from the variant, or the __defaultValue\n"
-     " *\n"
-     " * Its type could look like follows:\n"
-     " *\n"
-     " *   (Str, Tag(a) | b, a) => a\n"
-     " *)\n"
-     "VariantGetOrElse(__tagName, __variant, __defaultValue) ==\n"
-     "    \\* default untyped implementation\n"
-     "    IF __tagName \\in DOMAIN __variant\n"
-     "    THEN __variant[__tagName]\n"
-     "    ELSE __defaultValue\n"
-     "\n"
-     "\n"
-     "(**\n"
-     " * Unsafely return a value of the type associated with __tagName.\n"
-     " * If the variant is tagged with __tagName, then return the associated value.\n"
-     " * Otherwise, return some value of the type associated with __tagName.\n"
-     " *\n"
-     " * @param `tagValue` the tag attached to the variant\n"
-     " * @param `variant` a variant that is constructed with `Variant(...)`\n"
-     " * @return the value extracted from the variant, when tagged __tagName;\n"
-     " *         otherwise, return some value\n"
-     " *\n"
-     " * Its type could look like follows:\n"
-     " *\n"
-     " *   (Str, Tag(a) | b) => a\n"
-     " *)\n"
-     "VariantGetUnsafe(__tagName, __variant) ==\n"
-     "    \\* the default untyped implementation\n"
-     "    __variant[__tagName]\n"
-     "\n"
-     "===============================================================================\n"},
+     "Variant(__tag, __value) == [ __t \\in { __tag } |-> __value ]\n"
+     "VariantTag(__variant) == CHOOSE __tag \\in DOMAIN __variant: TRUE\n"
+     "VariantGetUnsafe(__tag, __variant) == __variant[__tag]\n"
+     "VariantGetOrElse(__tag, __variant, __default) ==\n"
+     "    IF __tag \\in DOMAIN __variant THEN __variant[__tag] ELSE __default\n"
+     "VariantFilter(__tag, __S) ==\n"
+     "    { __v[__tag]: __v \\in { __e \\in __S: __tag \\in DOMAIN __e } }\n"
+     "====\n"},
     {"Option",
      "------------------- MODULE Option -----------------------\n"
      "(**\n"
@@ -7609,10 +7513,10 @@ static Module *read_module(int name, Module *from) {
         for (int i = 0; standard_modules[i].name; i++)
             if (strcmp(standard_modules[i].name, S(name)) == 0) { text = standard_modules[i].text; standard = 1; }
         for (int i = 0; !text && i < nlibrary; i++) if (strcmp(library[i].name, S(name)) == 0) text = library[i].text;
-        for (int i = 0; !text && apalache_library && apalache_modules[i].name; i++)
-            if (strcmp(apalache_modules[i].name, S(name)) == 0) text = apalache_modules[i].text;
         sprintf(path, "%s.tla", S(name));
         if (!text) text = file = monolith_module(S(name));
+        for (int i = 0; !text && apalache_modules[i].name; i++)
+            if (strcmp(apalache_modules[i].name, S(name)) == 0) text = apalache_modules[i].text;
     }
     if (!text) {
         printf("Cannot find source file for module %s imported in module %s.\n\n", S(name), S(from->name));
@@ -59082,7 +58986,7 @@ static void reset_check(void) {
     Z(capstrs); Z(str_table); Z(str_table_size); Z(shared_nstrs); Z(str_chars); Z(str_chars_used); Z(str_chars_size); Z(str_atoms); Z(typed_models); Z(in_worker); Z(exit_requested); Z(handler);
     Z(error_message); Z(error_expr); Z(error_status); Z(error_module); Z(error_java); Z(stackless); Z(silent_errors);
     Z(parse_probe); Z(java_frames); Z(java_fp); Z(java_applying); Z(java_depth); Z(level_nesting); Z(let_levels); Z(nlet_levels); Z(caplet_levels); Z(fp_trace); Z(fp_depth); Z(fp_stack); Z(fp_frames); Z(nframes); Z(tracking); Z(view_eval); Z(replay_too_many);
-    Z(frames); Z(frozen); Z(capframes); Z(small_ints); Z(root); Z(P); Z(stack_limit); Z(stack_floor); Z(breakpoint); Z(initial_count); Z(unassigned_read); Z(unchanged_enabled); Z(deciding); Z(decided); Z(replay_fps); Z(replay_fresh); Z(apalache_library);
+    Z(frames); Z(frozen); Z(capframes); Z(small_ints); Z(root); Z(P); Z(stack_limit); Z(stack_floor); Z(breakpoint); Z(initial_count); Z(unassigned_read); Z(unchanged_enabled); Z(deciding); Z(decided); Z(replay_fps); Z(replay_fresh);
     Z(tf_nonconstants); Z(pc_jmp); Z(pc_src); Z(pc_nsrc); Z(rd); Z(tz_lines); Z(tz_line); Z(tz_tok); Z(tz_n); Z(tz_next); Z(tz_col); Z(tz_ncol); Z(overrides); Z(noverrides);
     Z(tz_depth); Z(tz_quant); Z(tz_define); Z(tz_expr); Z(tz_end); Z(tz_prev); Z(tz_start); Z(tz_at_line); Z(tz_at_col); Z(pc_gen_error); Z(pc_why); Z(pa_called_at); tz_delim = ""; metadir_small = -1; live_error_at = -1; Z(pp_ind); Z(pp_depth); Z(pa); Z(pst);
     Z(eof_tok); Z(unit_section); Z(binary_nesting); Z(cfg_depth); Z(cfg_nul); Z(fmt_comments); Z(nfmt_comments); Z(fmt_mode); Z(fmt_group); Z(symbolic_mode); Z(wide_ints); Z(sym_cinit_name); Z(modules);
@@ -59312,7 +59216,6 @@ static int check_model(const ManyanOptions *o) {
                      o->fp, o->workers > 1 ? o->workers : 1, o->workers > 1 ? "s" : "", cores);
     stack_limit = o->stack > 0 ? o->stack : 0;
     symbolic_mode = o->symbolic;
-    apalache_library = o->symbolic || o->typecheck;
     sym_cinit_name = o->symbolic ? o->cinit : NULL;
     size_t len = strlen(o->spec);
     char *path = xmalloc(len + 5);

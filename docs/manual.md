@@ -572,10 +572,14 @@ a missing or unreadable annotation is a typing input error, and exits
 with 255. The [Type Annotation Standard](standards/types.md) has the
 rules: the grammar of types, where an annotation goes, the type of every
 operator, what a type means, and where Manyan differs from Apalache. Apalache's modules (`Apalache`, `Variants`, `Option`) and the
-types it gives the standard and community modules are built in; with
-`-typecheck` and `-symbolic`, `Variants` and `Option` are found as
-Apalache finds them, with no file beside the specification. Model
-checking finds them as TLC does, as files.
+types it gives the standard and community modules are built in, and
+found with no file beside the specification, so the TLA⁺ that `quint
+compile --target tlaplus` writes, which extends `Apalache` and `Variants`,
+checks with no `-DTLA-Library`. In explicit state the operators are
+the untyped ones: `Skolem`, `Expand` and `ConstCardinality` are the
+identity, `Guess` an element, `Gen` the empty set, a variant a record of one
+field named by its tag ([design](../specs/quint-modules/QuintModules.tla)).
+A file of that name beside the specification wins.
 
 `make test-typecheck` runs Apalache 0.63.0's 71 type checking tests, each
 with Apalache's outcome (`tests/typecheck/apalache`), the tests of each
