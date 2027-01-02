@@ -1,0 +1,9 @@
+Error: TLC found an error in the configuration file at line 2
+It was expecting a keyword, but did not find it.
+exit 151
+--- states.dot
+strict digraph DiskGraph {
+node [shape=box,style=rounded]
+nodesep=0.35;
+subgraph cluster_graph {
+color="white";
