@@ -724,6 +724,13 @@ theorem onePointFree_val {κ : Scope U} {Γ Θ : List _root_.String} (hκ : ValS
     Option.none_or]
   exact onePointFree_prelude o ho
 
+/-- A variable, which no definition, constant or operator of the prelude is named as, is no operator of the scope
+the definitions are read in: `Expr.onePoint` takes it as a name bound to a value (`bs`). -/
+theorem scopeOf_notOp {κ : Scope U} {Γ Θ : List _root_.String} {D : List (_root_.String × List _root_.String × Expr)}
+    {y : _root_.String} (hκ : ValScope κ Γ Θ) (h : unbound? D (Γ ++ Θ) y = true) :
+    NotOp (M.scopeOf (κ ++ M.preludeScope) D) y :=
+  fun f hf => by rw [unbound?_val hκ h] at hf; cases hf
+
 omit M in
 /-- `flatOk?` of `e`, which names none of the overridden operators, in
 the definitions `D` with each parameter `ref` named apart named back and each form it wrote as
