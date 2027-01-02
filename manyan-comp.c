@@ -1011,6 +1011,30 @@ int manyan_comp_formula(ManyanCompUnit *u, const ManyanCompNode *__counted_by(n)
     return 0;
 }
 
+/* The fingerprint of a state's words (manyan_comp_fingerprint). */
+int manyan_comp_fingerprint(ManyanCompUnit *u, const ManyanCompFpVar *v, int nvars, const char *name) {
+    if (nvars < 1 || nvars != u->nvars) return 0;
+    size_t ncode = u->code.n, nentry = u->nentry;
+    Text t = {0};
+    put(&t, "uint64_t %s(const uint64_t *w) {\nuint64_t h = 0, k;\n", name);
+    for (int i = 0; i < nvars; i++) {
+        put(&t, "k = w[%d] & %lluULL;\n", v[i].woff, v[i].bits ? (((unsigned long long)1 << v[i].bits) - 1) : 0ULL);
+        if (v[i].eh) put(&t, "{ const uint64_t *e = *(uint64_t **)T[%d];\nh = FMIX(h + (e ? e[k] : A->fp_var(%d, w + %d))); }\n", tnum(u, v[i].eh), i, v[i].woff);
+        else put(&t, "{ const uint64_t *e = *(uint64_t **)T[%d];\nconst char *m = *(char **)T[%d];\nh = FMIX(h + (e && m[k] ? e[k] : A->fp_var(%d, w + %d))); }\n",
+                 tnum(u, v[i].wh), tnum(u, v[i].whas), i, v[i].woff);
+    }
+    put(&t, "return h;\n}\n");
+    size_t at = u->code.n;
+    add_text(&u->code, &t);
+    exported(u, at);
+    u->code.oom |= t.oom;
+    free(_Take(t.s));
+    if (!u->code.oom) return 1;
+    u->code.n = ncode, u->nentry = nentry;
+    u->code.oom = 0;
+    return 0;
+}
+
 /* Init's count, from the candidate `from` (manyan_comp_init). */
 int manyan_comp_init(ManyanCompUnit *u, const ManyanCompInitTab *__counted_by(ntab) tab, int ntab, const int *__counted_by(ncheck) check, int ncheck, int nfilt, const char *__null_terminated name) {
     if (ntab < 1 || ntab != u->nvars || nfilt < 0 || nfilt > ncheck) return 0;

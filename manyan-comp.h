@@ -114,7 +114,8 @@ struct ManyanCompNode {
     void (*write)(void *layout, uint64_t *w, int64_t at, int id); void (*write_int)(void *layout, uint64_t *w, int64_t at, int64_t v); \
     void (*place)(void *ln, uint64_t **w, int64_t *at); void (*gen)(void *ln, int nk, void *const *ks, const int *is); \
     int64_t (*count)(void *ln); int64_t (*eval)(void *ln, const int64_t *key); int64_t (*read)(void *ln, uint64_t *w, int64_t at); \
-    void (*begin)(void); void (*init_pass)(uint64_t h, const int64_t *ix); int64_t (*toint)(int64_t id);
+    void (*begin)(void); void (*init_pass)(uint64_t h, const int64_t *ix); int64_t (*toint)(int64_t id);\
+    uint64_t (*fp_var)(int i, const uint64_t *w);
 
 typedef struct ManyanCompUnit ManyanCompUnit;   /* C being written */
 
@@ -138,6 +139,12 @@ typedef struct { int var; int64_t n, nw; } ManyanCompInitTab;
    the order they are declared, and the tables' indexes. It returns the candidates
    counted. 1; 0, writing nothing, out of memory or tables that do not fit. */
 int manyan_comp_init(ManyanCompUnit *u, const ManyanCompInitTab *__counted_by(ntab) tab, int ntab, const int *__counted_by(ncheck) check, int ncheck, int nfilt, const char *__null_terminated name);
+/* A variable's hash in a state's words, as the checker finds it (fingerprint's, of its layout): an atom's by its rank, where the checker
+   keeps them in eh (its address); else, of a variable of few bits, by its bits, in wh where made (whas marks them). */
+typedef struct { int woff; int64_t bits; void *_Unchecked eh, *_Unchecked wh, *_Unchecked whas; } ManyanCompFpVar;
+/* Writes the function name(w), a state's words in, its fingerprint's hash out: the fold of each variable's hash, in the order they are
+   declared, each read in place where it is known, else the api's fp_var. 1; 0, writing nothing, out of memory. */
+int manyan_comp_fingerprint(ManyanCompUnit *u, const ManyanCompFpVar *__counted_by(nvars) v, int nvars, const char *__null_terminated name);
 /* T, the checker's nodes the code names, as integers (uintptr_t): at least n. */
 typedef struct { size_t n; uintptr_t *_Owned _Nullable __counted_by(n) t; } ManyanCompTable;
 

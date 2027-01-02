@@ -31676,40 +31676,43 @@ static uint64_t ly_fp_sym(const uint64_t *w) {
     return cut_fp(best);
 }
 
+/* Variable i's hash in the words v, as fingerprint finds it of the value. */
+static inline __attribute__((always_inline)) uint64_t ly_fp_var(int i, const uint64_t *v) {
+    Layout *l = layouts[i];
+    if (l->kind == LY_ATOM && l->eh) return l->eh[l->bits ? v[0] & (((uint64_t)1 << l->bits) - 1) : 0];   /* a rank, at its word's first bit */
+    size_t n = (size_t)(l->bits + 63) / 64;
+    int64_t at = 0;
+    uint64_t eh, x;
+    const uint64_t *c = ly_cur[i];
+    if (l->bits <= LY_SMALL && ly_memo(l, &l->wh, &l->whas, 1)) {   /* by its bits: few, so each one's hash kept */
+        uint64_t k = v[0] & (((uint64_t)1 << l->bits) - 1);
+        if (!l->whas[k]) l->wh[k] = ly_hash(l, v, &at, &x), l->whas[k] = 1;
+        return l->wh[k];
+    }
+    size_t same = 0;
+    while (same < n && v[same] == c[same]) same++;
+    if (same == n) {
+        if (!ly_chashed[i]) ly_chash[i] = ly_hash(layouts[i], c, &at, &x), ly_chashed[i] = 1;
+        eh = ly_chash[i];
+    } else if (layouts[i]->kind == LY_SUBSET && n > 1) {   /* the state's, with elements added or removed */
+        if (!ly_csummed[i]) ly_csum[i] = ly_bits_sum(layouts[i], c, NULL, 1, &ly_cn[i]), ly_csummed[i] = 1;
+        uint64_t added, removed;
+        uint64_t sum = ly_csum[i] + ly_bits_sum(layouts[i], v, c, 1, &added) - ly_bits_sum(layouts[i], c, v, 1, &removed);
+        eh = fmix(sum ^ (0x05 | (ly_cn[i] + added - removed) << 8));
+    } else eh = ly_hash(layouts[i], v, &at, &x);
+    return eh;
+}
+
+/* The code's fingerprint of a successor's words, where every variable is read in place (-jit). */
+static uint64_t (*ly_fp_code)(const uint64_t *);
+
 /* Successor j's fingerprint, as fingerprint finds it of its values. */
 static uint64_t ly_fp(int j) {
     const uint64_t *w = ly_out + (size_t)j * (size_t)ly_words;
+    if (ly_fp_code) return cut_fp(ly_fp_code(w));
     if (nsymmetry) return ly_fp_sym(w);
-    uint64_t h = 0, x;
-    for (int i = 0; i < nvars; i++) {
-        Layout *l = layouts[i];
-        if (l->kind == LY_ATOM && l->eh) {   /* a rank, at its word's first bit */
-            h = fmix(h + l->eh[l->bits ? w[ly_woff[i]] & (((uint64_t)1 << l->bits) - 1) : 0]);
-            continue;
-        }
-        size_t n = (size_t)(l->bits + 63) / 64;
-        int64_t at = 0;
-        uint64_t eh;
-        const uint64_t *v = w + ly_woff[i], *c = ly_cur[i];
-        if (l->bits <= LY_SMALL && ly_memo(l, &l->wh, &l->whas, 1)) {   /* by its bits: few, so each one's hash kept */
-            uint64_t k = v[0] & (((uint64_t)1 << l->bits) - 1);
-            if (!l->whas[k]) l->wh[k] = ly_hash(l, v, &at, &x), l->whas[k] = 1;
-            h = fmix(h + l->wh[k]);
-            continue;
-        }
-        size_t same = 0;
-        while (same < n && v[same] == c[same]) same++;
-        if (same == n) {
-            if (!ly_chashed[i]) ly_chash[i] = ly_hash(layouts[i], c, &at, &x), ly_chashed[i] = 1;
-            eh = ly_chash[i];
-        } else if (layouts[i]->kind == LY_SUBSET && n > 1) {   /* the state's, with elements added or removed */
-            if (!ly_csummed[i]) ly_csum[i] = ly_bits_sum(layouts[i], c, NULL, 1, &ly_cn[i]), ly_csummed[i] = 1;
-            uint64_t added, removed;
-            uint64_t sum = ly_csum[i] + ly_bits_sum(layouts[i], v, c, 1, &added) - ly_bits_sum(layouts[i], c, v, 1, &removed);
-            eh = fmix(sum ^ (0x05 | (ly_cn[i] + added - removed) << 8));
-        } else eh = ly_hash(layouts[i], v, &at, &x);
-        h = fmix(h + eh);
-    }
+    uint64_t h = 0;
+    for (int i = 0; i < nvars; i++) h = fmix(h + ly_fp_var(i, w + ly_woff[i]));
     return cut_fp(h);
 }
 
@@ -32482,6 +32485,7 @@ static void cr_assign_to(void *s, uint64_t *w) { ly_assign_to(s, w); }
 static int cr_assign_holds(void *s) { return ly_assign_holds(s); }
 static int cr_formula(void *s, int by_gen) { return ly_formula_by(s, by_gen); }
 static int64_t cr_dot(void *x, int id) { return ly_dot(x, id); }
+static uint64_t cr_fp_var(int i, const uint64_t *w) { return ly_fp_var(i, w); }
 static int64_t cr_toint(int64_t id) {   /* the integer of an id, as ly_id's LN_TOINT */
     Value *v = lid_v[id];
     if (v->kind != V_INT) ly_fail();
@@ -32506,7 +32510,7 @@ static ManyanCompApi ly_api = {&ly_cur, &ly_next, &ly_frame, &ly_assigned, &ly_n
                                cr_fail, cr_id, cr_b, ly_ids_equal, cr_rid, cr_value_id, cr_slot_of, cr_dom_list, cr_elements,
                                cr_next_passing, ly_found, cr_assign_to, cr_assign_holds, cr_formula, ly_bool_id, ly_int_id,
                                cr_dot, cr_toint_rank, cr_rank_id, cr_rank_put, cr_write, cr_write_int, cr_place, cr_gen, cr_count, cr_eval, cr_read,
-                               ly_begin, ly_init_pass, cr_toint};
+                               ly_begin, ly_init_pass, cr_toint, cr_fp_var};
 
 /* x as the compiler takes it, at the end of the *n nodes of *all (of room *cap): its index. */
 static int ly_comp_node(ManyanCompNode **all, int *n, int *cap, Ln *x) {
@@ -32538,7 +32542,7 @@ static int ly_comp_node(ManyanCompNode **all, int *n, int *cap, Ln *x) {
 /* The build -jit started, and what it is to load. */
 static void **ly_build_t;
 static char *ly_build_made, *ly_build_imade;
-static int ly_build_ninv;
+static int ly_build_ninv, ly_build_fp;
 
 static void ly_comp_abandon(void) {
     if (ly_unit) manyan_comp_unit_free(ly_unit), ly_unit = NULL, xfree(ly_build_made), xfree(ly_build_imade);
@@ -32585,6 +32589,20 @@ static void ly_comp_write(void) {
         for (int i = 0; i < R->ncheck; i++) all &= R->check[i] < ninv && imade[R->check[i]];
         ly_build_init = all && manyan_comp_init(u, tab, nvars, R->check, R->ncheck, R->nfilt, "init_enum");
         xfree(tab);
+    }
+    ly_build_fp = 0;   /* and the fingerprint of the successors, where each variable's hash is kept by its rank or its bits */
+    if (!nsymmetry) {
+        ManyanCompFpVar *fv = xcalloc((size_t)nvars + 1, sizeof *fv);
+        int all = 1;
+        for (int i = 0; i < nvars; i++) {
+            Layout *l = layouts[i];
+            fv[i] = (ManyanCompFpVar){ly_woff[i], l->bits, NULL, NULL, NULL};
+            if (l->kind == LY_ATOM && l->eh) fv[i].eh = &l->eh;
+            else if (l->bits <= LY_SMALL && ly_memo(l, &l->wh, &l->whas, 1)) fv[i].wh = &l->wh, fv[i].whas = &l->whas;
+            else all = 0;
+        }
+        ly_build_fp = all && manyan_comp_fingerprint(u, fv, nvars, "fp_words");
+        xfree(fv);
     }
     ly_unit = u, ly_build_made = made, ly_build_imade = imade, ly_build_ninv = ninv;
     ly_unit_due = ly_comp_from + 2 * (CLOCKS_PER_SEC / 16 + (clock_t)(manyan_comp_unit_size(u) * CLOCKS_PER_SEC / 125000));
@@ -32637,6 +32655,7 @@ static void ly_comp_load(int wait) {
             snprintf(name, sizeof name, "inv%d", i);
             ly_inv_code[i] = (int (*)(void))manyan_comp_symbol(h, name);
         }
+    ly_fp_code = ly_build_fp ? (uint64_t (*)(const uint64_t *))manyan_comp_symbol(h, "fp_words") : NULL;
     ly_init_code = ly_build_init ? (int64_t (*)(int64_t, uint64_t *const *, uint64_t *const *))manyan_comp_symbol(h, "init_enum") : NULL;
     xfree(ly_build_made), xfree(ly_build_imade);
 }
@@ -32665,7 +32684,7 @@ static void layout_reset(void) {
     LZ(lid_v); LZ(lid_cls); LZ(lid_n); LZ(lid_cap); LZ(lid_enc); LZ(lid_val); LZ(lid_size); LZ(ly_bool_ids); LZ(ly_int_ids);
     LZ(ly_fail_to); LZ(ly_nslots); LZ(ly_priming); LZ(ly_at); LZ(ly_free_vars); LZ(ly_shared_defs); LZ(ly_shared); LZ(ly_nshared); LZ(ly_sharing); LZ(ly_stamp);
     LZ(ly_cur); LZ(ly_next); LZ(ly_assigned); LZ(ly_nassigned); LZ(ly_capframe); LZ(ly_frame); LZ(ly_nframe); LZ(ly_own); LZ(ly_pairs); LZ(ly_cappairs); LZ(ly_npairs);
-    LZ(ly_acts); LZ(ly_acts_all); LZ(ly_ninit_held); LZ(ly_asked); LZ(ly_syml); LZ(ly_vh); LZ(ly_vq); LZ(ly_sfps); LZ(ly_csym); LZ(ly_inv_code); LZ(ly_init_run); LZ(ly_init_code); LZ(ly_build_init); LZ(ly_compiled); LZ(ln_chunk); LZ(ln_left); LZ(ln_cold); LZ(ln_cold_left); LZ(ly_build_tick); LZ(ly_unit); LZ(ly_unit_due); LZ(ly_build_t); LZ(ly_build_made); LZ(ly_build_imade); LZ(ly_build_ninv); LZ(ly_comp_from); LZ(ly_why); LZ(ly_words); LZ(ly_cw); LZ(ly_nw); LZ(ly_cid); LZ(ly_cidgen); LZ(ly_cgen); LZ(ly_out); LZ(ly_nout); LZ(ly_capout); LZ(ly_nrefused); LZ(ly_nloaded); ly_loaded = ly_refused = -1;
+    LZ(ly_acts); LZ(ly_acts_all); LZ(ly_ninit_held); LZ(ly_asked); LZ(ly_syml); LZ(ly_vh); LZ(ly_vq); LZ(ly_sfps); LZ(ly_csym); LZ(ly_inv_code); LZ(ly_init_run); LZ(ly_init_code); LZ(ly_build_init); LZ(ly_fp_code); LZ(ly_build_fp); LZ(ly_compiled); LZ(ln_chunk); LZ(ln_left); LZ(ln_cold); LZ(ln_cold_left); LZ(ly_build_tick); LZ(ly_unit); LZ(ly_unit_due); LZ(ly_build_t); LZ(ly_build_made); LZ(ly_build_imade); LZ(ly_build_ninv); LZ(ly_comp_from); LZ(ly_why); LZ(ly_words); LZ(ly_cw); LZ(ly_nw); LZ(ly_cid); LZ(ly_cidgen); LZ(ly_cgen); LZ(ly_out); LZ(ly_nout); LZ(ly_capout); LZ(ly_nrefused); LZ(ly_nloaded); ly_loaded = ly_refused = -1;
     LZ(ly_chash); LZ(ly_chashed); LZ(ly_csum); LZ(ly_cn); LZ(ly_csummed);
     LZ(ly_invs); LZ(ly_invs_known); LZ(ly_ifilt); LZ(ly_ninit_cands); LZ(ly_ninit_packed); LZ(ly_nifilt_asked); LZ(ly_nifilt); LZ(ly_inv_slots); LZ(ly_nknown); LZ(ly_nadded); LZ(ly_noutside_found); LZ(ly_nengine); LZ(ly_inv_why);
     LZ(ly_memo_bytes); LZ(ly_outside); LZ(ly_capoutside); LZ(ly_noutside); LZ(ly_compared); LZ(ly_mismatched); LZ(ly_cmp_j); LZ(ly_cmp_bad); LZ(init_tab_now); LZ(init_cmp_tabs); LZ(init_cmp_all); LZ(init_cmp_ids); LZ(init_cmp_n); LZ(init_cmp_j); LZ(init_cmp_bad);
