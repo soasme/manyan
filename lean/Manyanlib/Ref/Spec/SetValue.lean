@@ -335,24 +335,4 @@ theorem model_lazily_same {θ : Kinds} (hk : fuel + 1000 ≤ θ.depth) {n : _roo
     M.den (M.scopeRec (M.constScope ι [] ++ M.preludeScope) []) (.name n) m
   rw [den_lazily hM n hn [] [] e he _ l1 l2 (fun _ h => by cases h) (fun _ h => by cases h), den, l1 n hn]
 
-universe u in
-/-- `DOMAIN [x \in S |-> e]` means what `S` does, whatever `e` is, in every model of TLAPS's axioms, at every
-moment not primed: where ref keeps `S` unevaluated (`Nat`, `Int`, `STRING`), so is `DOMAIN` of the function, and
-no value written out says so. -/
-theorem model_domain_same {θ : Kinds} (hk : fuel + 1000 ≤ θ.depth) {x : _root_.String} {s b : Expr} (hx : x ∉ reserved) :
-    ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
-      ∀ m : Moment V, M.sem [] [] (.op "DOMAIN" [.bind .fcn x s b]) m = M.sem [] [] s m := by
-  intro V M hM ι hι m
-  have mo : ModOk θ [] [] [] [] [] := modOk?_sound (by simp [modOk?, spanOk?, hk])
-  have hr : EnvRep M ι θ ([] : Env) ({} : World) 0 (opsOf [] []) [] []
-      (M.scopeRec (M.constScope ι [] ++ M.preludeScope) []) :=
-    .nil ((mo.defsRep (fun _ h => by cases h)).congr fun x => rfl)
-  have ⟨l1, l2⟩ := hr.lookup_core (show "DOMAIN" ∈ coreOps by decide)
-  show M.den (M.scopeRec (M.constScope ι [] ++ M.preludeScope) []) (.op "DOMAIN" [.bind .fcn x s b]) m =
-    M.den (M.scopeRec (M.constScope ι [] ++ M.preludeScope) []) s m
-  rw [den_coreOp (show "DOMAIN" ∈ coreOps by decide) l2]
-  simp only [List.map_cons, List.map_nil]
-  rw [den]
-  exact DOMAIN_Fcn hM _ _
-
 end Manyanlib.Ref.Spec.Model
