@@ -31816,6 +31816,7 @@ static int ly_outside_held(int j, uint64_t fp, int add) {
     uint64_t h = 0x9e3779b97f4a7c15ULL;
     for (int i = 0; i < ly_words; i++) h = wymix(h ^ w[i], 0xa0761d6478bd642fULL + (uint64_t)i);
     if (!fp && !h) h = 1;
+    if (add && (ly_noutside + 1) * 2 > ly_capoutside && ly_capoutside >= (size_t)1 << 23) add = 0;   /* 128 MB: none more, as outside_held's */
     if (add && (ly_noutside + 1) * 2 > ly_capoutside) {
         size_t cap = ly_capoutside ? ly_capoutside * 2 : 1024;
         uint64_t *t = xcalloc(2 * cap, sizeof *t);
